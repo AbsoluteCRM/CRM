@@ -2928,6 +2928,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      generate_draft_routes: {
+        Args: { p_date: string; p_organization_id: string }
+        Returns: Json
+      }
       delete_crew: { Args: { p_crew_id: string }; Returns: number }
       generate_visits: {
         Args: { p_dates: string[]; p_job_id: string; p_through: string }
