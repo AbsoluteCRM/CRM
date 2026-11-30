@@ -11,7 +11,7 @@ import {
 import { ServiceAreasEditor } from './ServiceAreasEditor'
 import type { ServiceAreaActions } from './ServiceAreasEditor'
 
-/** The service area editor on live data, for Settings. */
+/** Shared service area editor for Route Builder and Crew Builder. */
 export function ServiceAreasSection() {
   const { organization } = useOrganization()
   const areas = useServiceAreas()

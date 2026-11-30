@@ -72,6 +72,7 @@ const actions = () => ({
   request: fn(() => Promise.resolve(true)),
   record: fn(() => Promise.resolve(true)),
   review: fn(() => Promise.resolve(true)),
+  clear: fn(() => Promise.resolve(true)),
   cancel: fn(() => Promise.resolve(true)),
   setSchedule: fn(() => Promise.resolve(true)),
   busy: false,

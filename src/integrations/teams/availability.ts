@@ -55,6 +55,11 @@ export function useAvailabilityMutations() {
   const review = useMutation(
     trpc.availability.review.mutationOptions(opts('Couldn’t save the review')),
   )
+  const clear = useMutation(
+    trpc.availability.clear.mutationOptions(
+      opts('Couldn’t make them available'),
+    ),
+  )
   const cancel = useMutation(
     trpc.availability.cancel.mutationOptions(opts('Couldn’t cancel')),
   )
@@ -74,6 +79,8 @@ export function useAvailabilityMutations() {
       record.mutateAsync({ ...base, ...input }).then(ok, failed),
     review: (id: string, approve: boolean, note: string | null = null) =>
       review.mutateAsync({ ...base, id, approve, note }).then(ok, failed),
+    clear: (input: { memberId: string; start: string; end: string }) =>
+      clear.mutateAsync({ ...base, ...input }).then(ok, failed),
     cancel: (id: string) =>
       cancel.mutateAsync({ ...base, id }).then(ok, failed),
     setSchedule: (input: {
@@ -86,6 +93,7 @@ export function useAvailabilityMutations() {
       request.isPending ||
       record.isPending ||
       review.isPending ||
+      clear.isPending ||
       cancel.isPending ||
       schedule.isPending,
   }

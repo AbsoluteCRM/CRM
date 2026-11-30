@@ -302,3 +302,48 @@ describe('availability procedures', () => {
     ).rejects.toThrow()
   })
 })
+
+describe('availability.clear', () => {
+  const input = {
+    ...base,
+    memberId: MEMBER,
+    start: '2026-12-02',
+    end: '2026-12-04',
+  }
+
+  it('clears time off for a member of the verified company', async () => {
+    state.rpc = { data: 2, error: null }
+    await expect(caller().availability.clear(input)).resolves.toEqual({
+      changed: 2,
+    })
+    expect(state.calls).toContainEqual([
+      'organization_members.eq',
+      'organization_id',
+      ORG,
+    ])
+    expect(state.rpcCalls).toEqual([
+      [
+        'clear_time_off',
+        { p_member_id: MEMBER, p_start: '2026-12-02', p_end: '2026-12-04' },
+      ],
+    ])
+  })
+
+  it('refuses members of other companies, bad ranges and non-managers', async () => {
+    state.result = { data: [], error: null }
+    await expect(caller().availability.clear(input)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    state.result = { data: [{ id: MEMBER }], error: null }
+    await expect(
+      caller().availability.clear({ ...input, end: '2026-12-01' }),
+    ).rejects.toThrow()
+    for (const role of ['dispatcher', 'worker']) {
+      state.role = role
+      await expect(caller().availability.clear(input)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      })
+    }
+    expect(state.rpcCalls).toHaveLength(0)
+  })
+})

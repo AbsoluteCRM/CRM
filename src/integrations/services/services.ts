@@ -4,6 +4,7 @@ import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import { toast } from '#/lib/toast'
 import type { Service } from '#/integrations/services/types'
 import { settleList, useOrgScope } from '#/integrations/organization/org-query'
+import { useRole } from '#/integrations/organization/use-role'
 import { useTRPC } from '#/integrations/trpc/react'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
@@ -46,6 +47,32 @@ export function useServices() {
     ...trpc.services.list.queryOptions(input),
     enabled,
     select: (rows) => rows.map(toService),
+  })
+}
+
+export type ServiceUsage = { visits: number; revenueCents: number | null }
+
+/**
+ * Completed visits and their value per service over the last 30 days, from
+ * the database. `byId` has no entry for a service with no recent work.
+ */
+export function useServiceUsage() {
+  const trpc = useTRPC()
+  const access = useRole()
+  const { input, enabled } = useOrgScope()
+
+  return useQuery({
+    ...trpc.services.usage.queryOptions(input),
+    enabled: enabled && access.can('manageJobs'),
+    select: (data) => ({
+      days: data.days,
+      byId: new Map<string, ServiceUsage>(
+        data.services.map((s) => [
+          s.serviceId,
+          { visits: s.visits, revenueCents: s.revenueCents },
+        ]),
+      ),
+    }),
   })
 }
 
