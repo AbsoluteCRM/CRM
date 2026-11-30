@@ -178,3 +178,57 @@ export function useRecordPayment() {
       ),
   }
 }
+
+export type ClientProperty =
+  inferRouterOutputs<TRPCRouter>['clients']['properties']['list'][number]
+
+/** A client's properties, with whether each is on the map. */
+export function useClientProperties(clientId: string) {
+  const trpc = useTRPC()
+  const { input, enabled } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.properties.list.queryOptions({ ...input, clientId }),
+    enabled,
+  })
+}
+
+/**
+ * Puts a property on the map: geocode its address, or save a dropped pin.
+ * Both resolve false when they failed (the error is already shown).
+ */
+export function usePropertyLocation() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const { input } = useOrgScope()
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries(trpc.clients.properties.list.pathFilter()),
+      // Service-area coverage counts depend on property locations.
+      queryClient.invalidateQueries(trpc.serviceAreas.pathFilter()),
+    ])
+  const locate = useMutation(
+    trpc.clients.properties.locate.mutationOptions({
+      onError: (e) => toast(e.message, 'warning'),
+      onSettled: refresh,
+    }),
+  )
+  const pin = useMutation(
+    trpc.clients.properties.setLocation.mutationOptions({
+      onError: (e) => toast(`Couldn't save the pin: ${e.message}`),
+      onSettled: refresh,
+    }),
+  )
+  const ok = (p: Promise<unknown>) =>
+    p.then(
+      () => true,
+      () => false,
+    )
+  return {
+    locating: locate.isPending ? locate.variables.propertyId : null,
+    pinning: pin.isPending,
+    locate: (propertyId: string) =>
+      ok(locate.mutateAsync({ ...input, propertyId })),
+    pin: (propertyId: string, lon: number, lat: number) =>
+      ok(pin.mutateAsync({ ...input, propertyId, lon, lat })),
+  }
+}

@@ -426,6 +426,53 @@ export const clientsRouter = {
         }),
       ),
 
+    // Geocodes the property's address now, replacing any earlier point (an
+    // approximate one included). Asked for by a person, so it also replaces
+    // a dropped pin.
+    locate: manageClients
+      .input(z.object({ propertyId: z.uuid() }))
+      .mutation(({ ctx, input }) =>
+        Sentry.startSpan({ name: 'clients.properties.locate' }, async () => {
+          const current = await ctx.supabase
+            .from('properties')
+            .select(
+              'address_line1, address_line2, city, region, postal_code, country',
+            )
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.propertyId)
+            .maybeSingle()
+          if (current.error) throw dbError(current.error)
+          if (!current.data) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Property not found',
+            })
+          }
+          const geocoded = await geocodeForSave(toAddress(current.data))
+          if (!geocoded) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message:
+                'We couldn’t find this address on the map. Drop a pin instead.',
+            })
+          }
+          const { data, error } = await ctx.supabase
+            .from('properties')
+            .update(locationColumns(geocoded))
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.propertyId)
+            .select(PROPERTY_COLUMNS)
+          if (error) throw dbError(error)
+          if (data.length === 0) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Property not found',
+            })
+          }
+          return withLocationStatus(data[0])
+        }),
+      ),
+
     // A dropped pin. Wins over geocoding until the address text changes.
     setLocation: manageClients
       .input(

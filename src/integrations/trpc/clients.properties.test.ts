@@ -450,3 +450,56 @@ describe('clients.properties.setLocation', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 })
+
+describe('clients.properties.locate', () => {
+  const locate = () =>
+    caller().clients.properties.locate({
+      organizationId: ORG,
+      propertyId: PROPERTY,
+    })
+
+  it('geocodes the saved address and replaces the point', async () => {
+    state.current = ADDRESS
+    state.geocode = HIT
+    state.result = { data: [SAVED], error: null }
+    await expect(locate()).resolves.toMatchObject({ location_status: 'ok' })
+    expect(geocodeAddressCached).toHaveBeenCalledWith(
+      expect.objectContaining({ line1: '11220 83 Ave NW', city: 'Edmonton' }),
+      expect.anything(),
+    )
+    expect(writes('update')).toEqual([
+      {
+        location: 'SRID=4326;POINT(-113.5219 53.5186)',
+        geocoded_at: expect.any(String),
+        geocode_source: 'maptiler',
+        geocode_accuracy: 'rooftop',
+      },
+    ])
+    expect(state.calls).toContainEqual([
+      'properties.eq',
+      'organization_id',
+      ORG,
+    ])
+  })
+
+  it('says to drop a pin when the address can’t be found, and writes nothing', async () => {
+    state.current = ADDRESS
+    state.geocode = null
+    await expect(locate()).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: expect.stringContaining('Drop a pin'),
+    })
+    expect(writes('update')).toEqual([])
+  })
+
+  it('returns NOT_FOUND for a property outside the org', async () => {
+    state.current = null
+    await expect(locate()).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(geocodeAddressCached).not.toHaveBeenCalled()
+  })
+
+  it('keeps workers out', async () => {
+    state.role = 'worker'
+    await expect(locate()).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})

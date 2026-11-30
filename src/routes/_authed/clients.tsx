@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   Building2,
   CalendarClock,
+  Crosshair,
   CalendarPlus,
   CheckCircle2,
   DollarSign,
@@ -26,6 +27,7 @@ import AddressFields, {
   toClientAddress,
 } from '#/components/clients/AddressFields'
 import ClientAddressModal from '#/components/clients/ClientAddressModal'
+import PinLocationModal from '#/components/clients/PinLocationModal'
 import { EMPTY_ADDRESS } from '#/components/portal/AddressAutocomplete'
 import {
   Alert,
@@ -51,15 +53,18 @@ import { fmtDate, fmtPhone, fmtTime, money } from '#/components/crm/format'
 import {
   clientAddressLines,
   useClientHistory,
+  useClientProperties,
   useClientMutations,
   useClientSummaries,
   useClients,
+  usePropertyLocation,
   useRecordPayment,
 } from '#/integrations/clients/clients'
 import { cn } from '#/lib/utils'
 import type {
   ClientHistory,
   ClientInvoice,
+  ClientProperty,
   ClientRow,
   ClientVisit,
 } from '#/integrations/clients/clients'
@@ -845,6 +850,7 @@ function OverviewTab({
       </Card>
 
       <AddressCard client={client} />
+      <PropertiesCard clientId={client.id} />
     </div>
   )
 }
@@ -918,6 +924,115 @@ function AddressCard({ client }: { client: ClientRow }) {
             await saveClient(client.id, { address })
             toast(address ? 'Address saved' : 'Address removed', 'info')
           }}
+        />
+      )}
+    </Card>
+  )
+}
+
+const LOCATION_BADGE: Record<
+  ClientProperty['location_status'],
+  { label: string; tone: 'success' | 'sun' | 'danger' }
+> = {
+  ok: { label: 'On the map', tone: 'success' },
+  low_confidence: { label: 'Approximate', tone: 'sun' },
+  missing: { label: 'No location', tone: 'danger' },
+}
+
+/**
+ * The places work is done for this client. Each needs a point on the map to
+ * be matched to a service area: geocode the address, or drop a pin.
+ */
+function PropertiesCard({ clientId }: { clientId: string }) {
+  const properties = useClientProperties(clientId)
+  const { locate, locating, pin, pinning } = usePropertyLocation()
+  const [pinFor, setPinFor] = useState<ClientProperty | null>(null)
+  const rows = properties.data ?? []
+  const line = (p: ClientProperty) =>
+    [p.address_line1, p.address_line2, p.city].filter(Boolean).join(', ')
+
+  return (
+    <Card className="p-5">
+      <p className="mb-1 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
+        Properties
+      </p>
+      <p className="mb-4 text-xs text-(--ink-3)">
+        A property needs a spot on the map to be matched to a service area.
+      </p>
+      {properties.isError ? (
+        <p role="alert" className="text-sm text-(--clay)">
+          Couldn’t load the properties.
+        </p>
+      ) : properties.isPending ? (
+        <p role="status" className="text-sm text-(--ink-3)">
+          Loading…
+        </p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-(--ink-3)">No properties yet.</p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((p) => {
+            const badge = LOCATION_BADGE[p.location_status]
+            return (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-(--line) bg-(--paper) px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">
+                    {p.name ? `${p.name} · ` : ''}
+                    {line(p)}
+                  </p>
+                  <p className="mt-1">
+                    <Badge tone={badge.tone} dot>
+                      {badge.label}
+                    </Badge>
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={Crosshair}
+                    disabled={locating === p.id}
+                    onClick={() =>
+                      void locate(p.id).then(
+                        (ok) => ok && toast('Found it on the map', 'info'),
+                      )
+                    }
+                  >
+                    {locating === p.id ? 'Finding…' : 'Find location'}
+                  </Btn>
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={MapPin}
+                    onClick={() => setPinFor(p)}
+                  >
+                    Drop a pin
+                  </Btn>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {pinFor && (
+        <PinLocationModal
+          address={line(pinFor)}
+          initial={
+            pinFor.latitude !== null && pinFor.longitude !== null
+              ? { lon: pinFor.longitude, lat: pinFor.latitude }
+              : null
+          }
+          saving={pinning}
+          onClose={() => setPinFor(null)}
+          onSave={(pt) =>
+            pin(pinFor.id, pt.lon, pt.lat).then((ok) => {
+              if (ok) toast('Pin saved', 'info')
+              return ok
+            })
+          }
         />
       )}
     </Card>
