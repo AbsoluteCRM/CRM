@@ -1,5 +1,5 @@
 // Pure helpers about an optimized route, shared by the routes procedures
-// (which compute `stale`) and the Route Builder UI. See ADR 0015.
+// (which compute `stale`) and the Route Builder UI. See ADR 0016.
 
 export type OptimizedStopFacts = {
   visitId: string

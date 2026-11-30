@@ -1,4 +1,4 @@
-# 0015. Optimizer integration: a trusted runner and one write-back function
+# 0016. Optimizer integration: a trusted runner and one write-back function
 
 - **Status**: Accepted (2026-11-03)
 - **Date**: 2026-11-03

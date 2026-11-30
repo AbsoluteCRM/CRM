@@ -141,7 +141,7 @@ Agent defaults (minor; Eric may veto them):
 
 - [x] Migration (`supabase/migrations/20261103180000_optimizer_apply_results.sql`)
 - [x] RLS policies / pgTAP tests (`supabase/tests/optimizer_apply_results_test.sql`)
-- [x] `docs/database` (crews-routing.md, rls.md, README, ADR 0015)
+- [x] `docs/database` (crews-routing.md, rls.md, README, ADR 0016)
 - [x] Types (hand-edited in `src/types/database.ts`; regenerate with `pnpm db:types` after applying)
 - [x] Middleware (no change: `manageJobs` via `requireOrgPermission`)
 - [x] tRPC procedures

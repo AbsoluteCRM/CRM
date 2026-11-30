@@ -60,7 +60,7 @@ export function fakeAdmin(
           return { data: null, error: options.insertError }
         const row = {
           id: `run-${runs.length + 1}`,
-          created_at: NOW.toISOString(),
+          created_at: new Date().toISOString(),
           unassigned_visit_ids: [],
           ...payload,
         }

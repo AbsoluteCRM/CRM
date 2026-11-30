@@ -1,6 +1,6 @@
 # Route optimizer (VROOM + OSRM)
 
-Route Builder's **Optimize routes** button orders each open route's stops by real road travel time. The app does not solve anything itself: it calls a self-hosted [VROOM](https://github.com/VROOM-Project/vroom) solver, which uses an [OSRM](https://project-osrm.org/) road-network server for travel times. There are no per-request fees. Design: [ADR 0015](../database/decisions/0015-optimizer-integration.md); plan: [route-optimizer.md](../plans/route-optimizer.md).
+Route Builder's **Optimize routes** button orders each open route's stops by real road travel time. The app does not solve anything itself: it calls a self-hosted [VROOM](https://github.com/VROOM-Project/vroom) solver, which uses an [OSRM](https://project-osrm.org/) road-network server for travel times. There are no per-request fees. Design: [ADR 0016](../database/decisions/0016-optimizer-integration.md); plan: [route-optimizer.md](../plans/route-optimizer.md).
 
 Nothing here is required. With `OPTIMIZER_PROVIDER` unset (or `none`), the button is disabled with an explanation and routes keep the straight-line order from **Build routes**. Hosting is a separate decision: this page is a starting point, and the app was not tested against a live solver when it was written.
 

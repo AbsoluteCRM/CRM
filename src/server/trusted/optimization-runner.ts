@@ -18,7 +18,7 @@ import type {
 } from '#/server/optimizer/types'
 import type { PlanOutcome } from '#/server/optimizer/plan'
 
-// The service-role side of route optimization (ADR 0009, ADR 0015). It is the
+// The service-role side of route optimization (ADR 0009, ADR 0016). It is the
 // only code that writes optimization runs, their payloads and the optimized
 // routes. The caller's tRPC procedure has already checked `can.manageJobs`
 // and read the inputs under RLS; this module checks the caller's active

@@ -1,4 +1,4 @@
-// Server-only route optimizer types. See ADR 0015 and docs/plans/route-optimizer.md.
+// Server-only route optimizer types. See ADR 0016 and docs/plans/route-optimizer.md.
 // Times are Unix seconds, distances metres, durations seconds.
 import type { LonLat } from '#/lib/map/geo'
 

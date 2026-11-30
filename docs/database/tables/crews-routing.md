@@ -280,7 +280,7 @@ makes the run fail with `23505` and change nothing; retrying works.
 
 ## Route optimizer
 
-[ADR 0015](../decisions/0015-optimizer-integration.md). Migration
+[ADR 0016](../decisions/0016-optimizer-integration.md). Migration
 `optimizer_apply_results`; tests `supabase/tests/optimizer_apply_results_test.sql`.
 The solver call is made by server code (`src/server/optimizer/`), never by
 SQL. The database provides the inputs and takes the result.

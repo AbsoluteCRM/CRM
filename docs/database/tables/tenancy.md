@@ -27,7 +27,7 @@ A contractor business, and the tenant boundary. There's no
 | `email`                         | `text`  | yes  |                      |                                                                                                                                                 |
 | `phone`                         | `text`  | yes  |                      |                                                                                                                                                 |
 | `address_line1` … `postal_code` | `text`  | yes  |                      | Same address columns as [properties](clients.md#properties)                                                                                     |
-| `logo_path`                     | `text`  | yes  |                      | Storage path in the `org-files` bucket                                                                                                          |
+| `logo_path`                     | `text`  | yes  |                      | Legacy `org-files` path or complete public HTTPS logo URL                                                                                       |
 | `settings`                      | `jsonb` | no   | `'{}'`               | See settings keys below                                                                                                                         |
 | `stripe_account_id`             | `text`  | yes  |                      | Stripe Connect account (`acct_…`). Unique                                                                                                       |
 | `created_by`                    | `uuid`  | yes  |                      | FK → `auth.users` on delete set null                                                                                                            |
@@ -60,12 +60,24 @@ A contractor business, and the tenant boundary. There's no
 | `embed.compact`                                                      | boolean | `false`                                  | The embedded view shows only services and the form                                                                             |
 | `embed.allowed_origins`                                              | text[]  | `[]`                                     | Origins allowed to frame the form (`https://…`, max 20). Empty allows any site. Enforced by `src/start.ts`                     |
 
-The company logo is `logo_path`: an image under `org-files/<org id>/branding/`, uploaded by office staff through the existing storage policies. `settings.setLogo` only accepts paths in that folder, and the app serves the logo through short-lived signed URLs.
+The company logo is `logo_path`: a complete public HTTPS URL from R2, or a legacy image under `org-files/<org id>/branding/`. Owners/admins manage the reference through `settings.setLogo`; public URLs display directly and legacy paths use short-lived signed URLs.
 
 **On create**: organizations are created only through the
 `public.create_organization(name, slug, timezone, currency, country)` RPC. It inserts the org
 and makes the caller its `owner` member. There's no direct insert policy.
 Deleting an organization is service-role only.
+
+### Company logo references
+
+`organizations.logo_path` contains either a legacy relative path in the private
+`org-files` bucket (`{organizationId}/branding/...`) or the complete public HTTPS
+URL returned by `upload-image`, including its version query. Settings and the
+public request portal sign legacy paths and return public URLs directly.
+Owners/admins may set or clear their organization's reference. New uploads use
+`company_logos/{organizationId}/logo.jpg|png|webp`; no new logos go to `org-files`.
+Replacing or removing a legacy reference cleans up that legacy file only after
+the reference update succeeds. Clearing a public reference does not delete the
+R2 object or revoke a previously shared URL.
 
 ## `profiles`
 
@@ -90,16 +102,18 @@ This is the employee record: time, pay, and crews all hang off it. `user_id`
 is **nullable**, so crew members who never log in can still be rostered and
 have time tracked.
 
-| Column          | Type                    | Null | Default    | Notes                                |
-| --------------- | ----------------------- | ---- | ---------- | ------------------------------------ |
-| `user_id`       | `uuid`                  | yes  |            | FK → `auth.users` on delete set null |
-| `role`          | `org_role`              | no   | `'worker'` |                                      |
-| `status`        | `member_status`         | no   | `'active'` |                                      |
-| `display_name`  | `text`                  | no   |            | Shown on schedules and routes        |
-| `email`         | `text`                  | yes  |            |                                      |
-| `phone`         | `text`                  | yes  |            |                                      |
-| `color`         | `text`                  | yes  |            | Calendar colour, `#rrggbb` (check)   |
-| `home_location` | `geography(Point,4326)` | yes  |            | Optional per-worker route start      |
+| Column                   | Type                    | Null | Default          | Notes                                                     |
+| ------------------------ | ----------------------- | ---- | ---------------- | --------------------------------------------------------- |
+| `user_id`                | `uuid`                  | yes  |                  | FK → `auth.users` on delete set null                      |
+| `role`                   | `org_role`              | no   | `'worker'`       |                                                           |
+| `status`                 | `member_status`         | no   | `'active'`       |                                                           |
+| `display_name`           | `text`                  | no   |                  | Shown on schedules and routes                             |
+| `email`                  | `text`                  | yes  |                  |                                                           |
+| `phone`                  | `text`                  | yes  |                  |                                                           |
+| `color`                  | `text`                  | yes  |                  | Calendar colour, `#rrggbb` (check)                        |
+| `home_location`          | `geography(Point,4326)` | yes  |                  | Optional per-worker route start                           |
+| `work_days`              | `smallint[]`            | no   | `{1,2,3,4,5}`    | Regular work days, ISO weekdays (1 = Monday … 7 = Sunday) |
+| `work_start`, `work_end` | `time`                  | no   | `08:00`, `17:00` | Regular daily hours; start before end                     |
 
 Constraints and indexes:
 
@@ -118,6 +132,13 @@ Constraints and indexes:
   invitation that names an owner row) and `create_organization()`.
 - `my_memberships()` returns the caller's memberships in every status; table
   policies show only active ones.
+
+The hosted member schema also contains `certifications text[]` (default empty),
+`jobs_completed integer` and `hours_worked numeric(8,1)` (both nonnegative,
+default zero), and nullable `rating numeric(2,1)` (1–5). The preserving
+`reconcile_hosted_member_metrics` migration records these pre-existing fields
+for clean replay; only `certifications` has an authenticated column UPDATE
+grant, still constrained by the existing member RLS policies.
 
 ## `organization_invitations`
 
@@ -182,3 +203,35 @@ until the caller commits, and prepends the org's prefix. `before insert`
 triggers on
 `quotes`, `jobs`, and `invoices` call it when `number` is null. There's no
 direct access through the API.
+
+## `time_off`
+
+Sick days, vacation and personal time (`20261029190000_team_availability`).
+Only `approved` rows make someone unavailable; the Team → Availability board
+combines them with each member's `work_days` and the company's
+`settings.business_hours` (a closed day is closed for everyone).
+
+| Column                                            | Type              | Notes                                                           |
+| ------------------------------------------------- | ----------------- | --------------------------------------------------------------- |
+| `member_id`                                       | `uuid`            | Composite FK → `organization_members`, cascade                  |
+| `kind`                                            | `time_off_kind`   | `sick`, `vacation`, `personal`                                  |
+| `start_date`, `end_date`                          | `date`            | Inclusive; at most 366 days                                     |
+| `note`, `review_note`                             | `text`            | ≤ 500 chars                                                     |
+| `status`                                          | `time_off_status` | `pending` → `approved` / `declined`; `cancelled` withdraws it   |
+| `requested_by_member_id`, `reviewed_by_member_id` | `uuid`            | Who asked and who reviewed (set null if that member is removed) |
+| `reviewed_at`                                     | `timestamptz`     | Set when approved or declined                                   |
+
+RLS: office staff (owner, admin, dispatcher) read the company's time off;
+everyone reads their own. There are no write grants; every change goes
+through these `security definer` functions (executable by `authenticated`):
+
+| Function                                          | Who               | Does                                                                    |
+| ------------------------------------------------- | ----------------- | ----------------------------------------------------------------------- |
+| `request_time_off(org, kind, start, end, note)`   | Any active member | Pending request for yourself. No past dates                             |
+| `record_time_off(member, kind, start, end, note)` | Owner, admin      | Approved time off for anyone in the company                             |
+| `review_time_off(id, approve, note)`              | Owner, admin      | Pending → approved / declined. Not your own request (`42501`)           |
+| `cancel_time_off(id)`                             | Member or manager | Members cancel their own pending request; managers cancel anything open |
+
+Overlapping pending or approved time off for the same member is refused
+(`55000`). Owners and admins edit `work_days`, `work_start` and `work_end`
+through the existing member update policy.
