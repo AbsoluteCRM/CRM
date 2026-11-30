@@ -170,6 +170,39 @@ Re-running adds no more jobs; the fix-ups only touch rows that need them.
 The block at the bottom of the file removes the 100 jobs (with their
 invoices and payments) and any routes left without stops.
 
+## Recurring jobs (`supabase/seed/seed_recurring_jobs.sql`)
+
+A second add-on, run the same way (SQL Editor as the postgres user, data
+only, after the main seed and `seed_jobs_history.sql` if you use them). For
+every company with a crew that has members, an active client with a property,
+and a priced service offered weekly, biweekly or monthly (per visit or per
+hour), it adds:
+
+- **About 30 in-season recurring jobs.** The service must be in season on the
+  day you run it (or year-round). Weekly, biweekly or monthly, on one weekday
+  Monday to Saturday, started up to eight weeks ago (or at the start of the
+  season, if later), with visits for the next six weeks.
+- **Up to 12 jobs from the season that just ended** (only if it ended in the
+  last 150 days): `completed`, with an `end_date`, ten weeks of visits, all
+  done.
+- Prices come from the service's listed price. Hourly services use the
+  service's duration as the quantity; companies get 2 to 4 units per visit
+  and monthly (`periodic`) billing. GST is added from the company's tax rate
+  unless the client is tax exempt.
+- Past visits are completed by the crew lead, with a few skipped for weather
+  or no-shows. Completed visits in months that have ended are invoiced per
+  client per month, and most are paid (some part-paid or open). The current
+  month is left unbilled.
+- Route stops for every visit whose job has a crew, and today's visit
+  statuses by the clock (the same fix-ups as the jobs history seed).
+
+Jobs are marked `internal_notes = 'seed_recurring_jobs'`. A company that
+already has them gets no more. The block at the bottom of the file removes
+them, with their invoices and payments. Validated on a local PostgreSQL 16 with
+PostGIS after the main seed and `seed_jobs_history.sql`: 48 jobs, about 700
+visits and about 36 invoices across the two demo orgs, and a second run added
+nothing.
+
 ## Check what was loaded
 
 ```sql
