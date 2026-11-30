@@ -6,7 +6,6 @@ import {
   Check,
   FlaskConical,
   GripVertical,
-  Warehouse,
   Plus,
   RotateCcw,
   Route,
@@ -30,12 +29,10 @@ import {
   EXAMPLE_DATE,
   initialTemplates,
   makeStops,
-  positions,
   visitDetails,
   visits,
 } from '#/components/route-builder/mock-data'
 import type {
-  DraftStop,
   RouteTemplate,
 } from '#/components/route-builder/mock-data'
 
@@ -450,33 +447,6 @@ export function RouteBuilder({
               )
             })}
           </div>
-          {selected && (
-            <Card className="overflow-hidden">
-              <div className="flex flex-wrap justify-between gap-2 p-4">
-                <div>
-                  <h3 className="text-sm font-bold">
-                    {selected.label} · Illustrative preview
-                  </h3>
-                  <p className="mt-1 text-[11px] text-(--ink-3)">
-                    Schematic locations only. No road directions or travel
-                    estimates.
-                  </p>
-                </div>
-                <span className="text-xs text-(--leaf-700)">
-                  {selected.visitIds.length} stops ·{' '}
-                  {fmtDuration(duration(selected))} on site
-                </span>
-              </div>
-              <Schematic
-                stops={makeStops(selected.id, selected.visitIds)}
-                color={
-                  crews.find((c) => c.id === selected.crewId)?.color ??
-                  '#2f7350'
-                }
-              />
-              <div className="h-4" />
-            </Card>
-          )}
         </section>
         <section
           aria-label="Available jobs"
@@ -652,108 +622,6 @@ function MoveControl({
       >
         Move
       </Btn>
-    </div>
-  )
-}
-function Schematic({
-  stops,
-  color,
-}: {
-  stops: Array<DraftStop>
-  color: string
-}) {
-  const points = stops.flatMap((s) => {
-    const propertyId = visitDetails(s.visit_id).property?.id
-    const position = propertyId ? positions[propertyId] : undefined
-    return position ? [{ ...position, sequence: s.sequence, id: s.id }] : []
-  })
-  return (
-    <div
-      role="img"
-      aria-label={`Illustrative route preview with ${points.length} numbered stops`}
-      className="relative mx-4 aspect-[2/1] overflow-hidden rounded-2xl bg-[#e8eedf] "
-    >
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full"
-        aria-hidden
-      >
-        <ellipse cx="18" cy="24" rx="17" ry="11" fill="#d3e3c2" />
-        <ellipse cx="83" cy="78" rx="19" ry="13" fill="#d3e3c2" />
-        <ellipse cx="79" cy="15" rx="10" ry="8" fill="#d3e3c2" />
-        <path
-          d="M-5 68 C20 56 29 85 53 67 S89 49 105 58"
-          fill="none"
-          stroke="#c4dceb"
-          strokeWidth="6"
-        />
-        {[15, 35, 55, 75, 92].map((x) => (
-          <line
-            key={`x${x}`}
-            x1={x}
-            x2={x}
-            y1="0"
-            y2="100"
-            stroke="#fff"
-            strokeWidth="1.4"
-          />
-        ))}
-        {[12, 32, 50, 86].map((y) => (
-          <line
-            key={`y${y}`}
-            x1="0"
-            x2="100"
-            y1={y}
-            y2={y}
-            stroke="#fff"
-            strokeWidth="1.4"
-          />
-        ))}
-        <path d="M0 95 L100 5" stroke="#f6f1df" strokeWidth="4" />
-        {!!points.length && (
-          <>
-            <polyline
-              points={`14,49 ${points.map((p) => `${p.x},${p.y}`).join(' ')}`}
-              fill="none"
-              stroke="white"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            <polyline
-              points={`14,49 ${points.map((p) => `${p.x},${p.y}`).join(' ')}`}
-              fill="none"
-              stroke={color}
-              strokeWidth="1"
-              strokeLinejoin="round"
-              strokeDasharray="2 1"
-            />
-          </>
-        )}
-      </svg>
-      <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[9px] font-bold tracking-widest text-(--ink-3) uppercase">
-        Schematic · Calgary
-      </span>
-      <span
-        style={{ left: '14%', top: '49%' }}
-        className="absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-xl bg-(--leaf-900) text-(--lime) shadow-md"
-      >
-        <Warehouse className="size-4" aria-hidden />
-      </span>
-      {points.map((p) => (
-        <span
-          key={p.id}
-          style={{ left: `${p.x}%`, top: `${p.y}%`, background: color }}
-          className="absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white shadow-md"
-        >
-          {p.sequence}
-        </span>
-      ))}
-      {!points.length && (
-        <span className="absolute right-4 bottom-4 left-4 rounded-xl bg-white/90 p-3 text-center text-xs text-(--ink-2)">
-          Add stops to sketch your route.
-        </span>
-      )}
     </div>
   )
 }
