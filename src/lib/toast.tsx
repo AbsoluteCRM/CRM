@@ -29,7 +29,16 @@ export function toast(message: string, tone: ToastItem['tone'] = 'success') {
 
 const emptyToasts: Array<ToastItem> = []
 
-export function Toaster() {
+/**
+ * `bottom-right` (default) or `below-header`: top-right, just under the
+ * app's 64px header. Mount it outside the header: the header's backdrop blur
+ * would make `fixed` position against the header instead of the window.
+ */
+export function Toaster({
+  placement = 'bottom-right',
+}: {
+  placement?: 'bottom-right' | 'below-header'
+}) {
   const items = useSyncExternalStore(
     (l) => {
       toastListeners.add(l)
@@ -41,7 +50,10 @@ export function Toaster() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-5 bottom-5 z-[80] flex flex-col items-end gap-2"
+      className={cn(
+        'pointer-events-none fixed right-5 z-[80] flex flex-col items-end gap-2',
+        placement === 'below-header' ? 'top-20' : 'bottom-5',
+      )}
     >
       {items.map((t) => {
         const Icon =
