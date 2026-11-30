@@ -25,6 +25,7 @@ export function WeekCalendar({
   depot,
   getWeekRoutes = getMockWeekRoutes,
   onUpdateStop,
+  onWeekChange,
   canReschedule = true,
   completeHint,
 }: {
@@ -38,6 +39,8 @@ export function WeekCalendar({
    * local state so the calendar still works standalone.
    */
   onUpdateStop?: (stop: RouteStop, update: StopUpdate) => void
+  /** Called with the new anchor date when the week changes, to load it. */
+  onWeekChange?: (weekAnchor: Date) => void
   canReschedule?: boolean
   completeHint?: string
 }) {
@@ -104,10 +107,12 @@ export function WeekCalendar({
   const workMinutes = routeStops.reduce((s, x) => s + x.durationMinutes, 0)
   const done = routeStops.filter((s) => s.status === 'completed').length
 
-  const shiftWeek = (n: number) => {
-    setAnchor((a) => addWeeks(a, n))
+  const moveTo = (next: Date) => {
+    setAnchor(next)
     setSelected(null)
+    onWeekChange?.(next)
   }
+  const shiftWeek = (n: number) => moveTo(addWeeks(anchor, n))
 
   const save = (stop: RouteStop, fromDate: string, update: StopUpdate) => {
     if (onUpdateStop) onUpdateStop(stop, update)
@@ -142,10 +147,7 @@ export function WeekCalendar({
           <Btn
             variant="outline"
             size="sm"
-            onClick={() => {
-              setAnchor(new Date())
-              setSelected(null)
-            }}
+            onClick={() => moveTo(new Date())}
             className="rounded-xl border-(--line-2) bg-(--paper) text-(--ink-2) shadow-sm hover:border-(--leaf-500) hover:bg-(--sage) hover:text-(--ink)"
           >
             Today

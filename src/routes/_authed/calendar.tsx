@@ -9,15 +9,23 @@ import type {
   StopUpdate,
 } from '#/components/calendar/mock-routes'
 import { useRole } from '#/integrations/organization/use-role'
+import {
+  serviceNames,
+  useJobBoard,
+  useJobMutations,
+} from '#/integrations/jobs/jobs'
+import type { JobBoard, JobRow } from '#/integrations/jobs/jobs'
 import { WeekCalendar } from '#/components/calendar/WeekCalendar'
-import { addDays, startOfWeek, toISODate } from '#/components/crm/format'
+import {
+  addDays,
+  startOfWeek,
+  toISODate,
+  todayISO,
+} from '#/components/crm/format'
 import JobFormModal from '#/components/crm/JobFormModal'
-import { depotLonLat } from '#/components/crm/route'
 import PageShell from '#/components/crm/PageShell'
-import type { Tenant } from '#/mocks/crm-store'
-import { actions, useTenant } from '#/mocks/crm-store'
-import type { Job } from '#/mocks/crm-types'
-import { Btn } from '#/components/crm/ui'
+import { Alert, Btn } from '#/components/crm/ui'
+import { toast } from '#/lib/toast'
 
 export const Route = createFileRoute('/_authed/calendar')({
   validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
@@ -27,40 +35,50 @@ export const Route = createFileRoute('/_authed/calendar')({
 })
 
 const UNASSIGNED = { id: 'unassigned', name: 'Unassigned', color: '#a3ab9c' }
+const DEFAULT_CREW_COLOR = '#2f7350'
 
-function toStopStatus(status: Job['status']): StopStatus {
+function toStopStatus(status: JobRow['status']): StopStatus {
   if (status === 'completed') return 'completed'
   if (status === 'in_progress') return 'in-progress'
   return 'scheduled'
 }
 
-/** Shapes the tenant's jobs into the calendar's week of routes. */
-function weekRoutes(t: Tenant, anchor: Date): Array<DayRoute> {
+/** Visits that belong on a day's routes: not cancelled, skipped or missed. */
+const onRoute = (r: JobRow) =>
+  r.status !== 'cancelled' && r.status !== 'skipped' && r.status !== 'no_show'
+
+/** Shapes a week of visits into the calendar's days of routes. */
+function weekRoutes(
+  board: JobBoard | undefined,
+  loadedWeek: string,
+  anchor: Date,
+): Array<DayRoute> {
   const monday = startOfWeek(toISODate(anchor))
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i)
-    const stops = t.visibleJobs
-      .filter((j) => j.date === date && j.status !== 'cancelled')
-      .map((j): RouteStop => {
-        const property = t.property(j.property_id)
-        const crew = t.crew(j.crew_id)
+    if (!board || monday !== loadedWeek) return { date, stops: [] }
+    const stops = board.rows
+      .filter((r) => r.date === date && onRoute(r))
+      .map((r): RouteStop => {
+        const crew = board.crews.find((c) => c.id === r.crewId)
         return {
-          id: j.id,
-          time: j.start,
-          customer: t.client(j.client_id)?.display_name ?? 'Client',
-          address: property
-            ? `${property.address_line1}, ${property.city}, ${property.region}, Canada`
-            : '',
-          jobType: t
-            .jobServices(j)
-            .map((s) => s.name)
+          id: r.id,
+          time: r.start,
+          customer: r.clientName,
+          address: [r.address, r.city, r.region, 'Canada']
+            .filter(Boolean)
             .join(', '),
-          status: toStopStatus(j.status),
-          durationMinutes: j.durationMinutes,
-          notes: j.notes || undefined,
-          location: property?.location ?? null,
+          jobType: serviceNames(r),
+          status: toStopStatus(r.status),
+          durationMinutes: r.durationMinutes,
+          notes: r.notes || undefined,
+          location: r.location,
           crew: crew
-            ? { id: crew.id, name: crew.name, color: crew.color }
+            ? {
+                id: crew.id,
+                name: crew.name,
+                color: crew.color ?? DEFAULT_CREW_COLOR,
+              }
             : UNASSIGNED,
         }
       })
@@ -69,34 +87,47 @@ function weekRoutes(t: Tenant, anchor: Date): Array<DayRoute> {
 }
 
 function RouteComponent() {
-  const t = useTenant()
   const access = useRole()
   const search = Route.useSearch()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(!!search.new)
   const manage = access.can('manageJobs')
+  const [week, setWeek] = useState(() => startOfWeek(todayISO()))
+  const board = useJobBoard({ from: week, to: addDays(week, 6) })
+  const jobs = useJobMutations()
+  const data = board.data
 
   const getWeekRoutes = useCallback(
-    (anchor: Date) => weekRoutes(t, anchor),
-    [t],
+    (anchor: Date) => weekRoutes(data, week, anchor),
+    [data, week],
   )
 
-  /** Saves an "Update" from a stop card back to the job (and invoices on completion). */
-  const updateStop = (stop: RouteStop, u: StopUpdate) => {
-    const job = t.jobs.find((j) => j.id === stop.id)
-    if (!job) return
-    if (manage && (u.date !== job.date || u.time !== job.start)) {
-      actions.moveJob(job.id, { date: u.date, start: u.time })
+  /** Saves an "Update" from a stop card to the visit. */
+  const updateStop = async (stop: RouteStop, u: StopUpdate) => {
+    const row = data?.rows.find((r) => r.id === stop.id)
+    if (!row) return
+    if (manage) {
+      const change: {
+        date?: string
+        start?: string
+        durationMinutes?: number
+      } = {}
+      if (u.date !== row.date) change.date = u.date
+      if (u.time !== row.start) change.start = u.time
+      if (u.durationMinutes !== row.durationMinutes) {
+        change.durationMinutes = u.durationMinutes
+      }
+      if (Object.keys(change).length) {
+        if (!(await jobs.reschedule(row.id, change))) return
+      }
+      if (u.notes !== row.notes) {
+        if (!(await jobs.updateNotes(row.jobId, u.notes))) return
+      }
     }
-    if (manage && u.durationMinutes !== job.durationMinutes) {
-      actions.updateJob(job.id, { durationMinutes: u.durationMinutes })
-    }
-    if (u.notes !== job.notes) actions.updateJob(job.id, { notes: u.notes })
-    if (u.status !== toStopStatus(job.status)) {
-      if (u.status === 'completed') actions.completeJob(job.id, {})
-      else if (u.status === 'in-progress')
-        actions.setJobStatus(job.id, 'in_progress')
-      else actions.setJobStatus(job.id, job.crew_id ? 'assigned' : 'scheduled')
+    if (u.status !== toStopStatus(row.status)) {
+      if (u.status === 'completed') await jobs.complete(row.id, '')
+      else if (u.status === 'in-progress') await jobs.start(row.id)
+      else toast('A job that has started can’t go back to scheduled.')
     }
   }
 
@@ -112,7 +143,7 @@ function RouteComponent() {
       subtitle={
         manage
           ? 'Pick a day to see each crew’s route in driving order. Update any stop to change its status, time, or notes.'
-          : 'Your crew’s route for each day. Update stops as you work through them.'
+          : 'Your crew’s published routes for each day. Update stops as you work through them.'
       }
       actions={
         manage && (
@@ -122,12 +153,21 @@ function RouteComponent() {
         )
       }
     >
+      {board.error && (
+        <Alert tone="danger" title="Couldn’t load this week" className="mb-4">
+          {board.error.message}
+        </Alert>
+      )}
+      {board.isLoading && (
+        <p className="mb-3 text-xs text-(--ink-3)">Loading this week…</p>
+      )}
       <WeekCalendar
-        depot={depotLonLat(t.org.city)}
+        depot={data?.crews.find((c) => c.yard)?.yard ?? null}
         getWeekRoutes={getWeekRoutes}
-        onUpdateStop={updateStop}
+        onWeekChange={(anchor) => setWeek(startOfWeek(toISODate(anchor)))}
+        onUpdateStop={(stop, u) => void updateStop(stop, u)}
         canReschedule={manage}
-        completeHint="Marking a job complete sends the client its invoice."
+        completeHint="Marking a job complete records it as done. Invoicing is separate."
       />
       {creating && <JobFormModal open onClose={closeCreate} />}
     </PageShell>
