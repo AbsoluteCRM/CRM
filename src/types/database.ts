@@ -2859,6 +2859,10 @@ export type Database = {
         Returns: string
       }
       cancel_time_off: { Args: { p_id: string }; Returns: undefined }
+      clear_time_off: {
+        Args: { p_end: string; p_member_id: string; p_start: string }
+        Returns: number
+      }
       create_invoice_for_visits: {
         Args: {
           p_client_id: string

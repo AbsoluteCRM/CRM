@@ -92,6 +92,37 @@ export const availabilityRouter = {
       }),
     ),
 
+  /**
+   * Owners and admins make a member available again between two dates:
+   * approved time off in the range is cancelled, trimmed or split.
+   */
+  clear: manageTeam
+    .input(range.and(z.object({ memberId: z.uuid() })))
+    .mutation(({ ctx, input }) =>
+      Sentry.startSpan({ name: 'availability.clear' }, async () => {
+        const member = await ctx.supabase
+          .from('organization_members')
+          .select('id')
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.memberId)
+          .maybeSingle()
+        if (member.error) throw dbError(member.error)
+        if (!member.data) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'Team member not found',
+          })
+        }
+        const { data, error } = await ctx.supabase.rpc('clear_time_off', {
+          p_member_id: input.memberId,
+          p_start: input.start,
+          p_end: input.end,
+        })
+        if (error) throw dbError(error)
+        return { changed: data }
+      }),
+    ),
+
   /** Owners and admins approve or decline a pending request. */
   review: manageTeam
     .input(z.object({ id: z.uuid(), approve: z.boolean(), note }))

@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 
 import PageShell from '#/components/crm/PageShell'
-import { ServiceAreasSection } from '#/components/service-areas/ServiceAreasSection'
 import {
   Alert,
   Avatar,
@@ -413,7 +412,6 @@ function HoursTab({ org }: { org: CompanyProfile }) {
           </Btn>
         </div>
       </Card>
-      <ServiceAreasSection />
       <Card>
         <CardHeader
           title="Public request areas"

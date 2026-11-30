@@ -26,7 +26,8 @@ export const DAY_STATE_LABEL: Record<DayState, string> = {
 export const DAY_STATE_STYLE: Record<DayState, string> = {
   available: 'bg-(--lime-200) text-(--leaf-900)',
   off_day: 'bg-(--cream-2) text-(--ink-3)',
-  closed: 'bg-(--line) text-(--ink-3)',
+  // Darker than a personal day off, so a shop-wide closure stands out.
+  closed: 'bg-(--ink-3) text-white',
   sick: 'bg-(--clay-100) text-(--clay)',
   vacation: 'bg-(--sky-100) text-(--sky)',
   personal: 'bg-(--violet-100) text-(--violet)',
