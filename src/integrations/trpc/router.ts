@@ -12,6 +12,7 @@ import {
 import { portalRouter, requestsRouter } from './requests'
 import { quoteLinkRouter } from './quote-links'
 import { quotesRouter } from './quotes'
+import { routesRouter } from './routes'
 import { serviceAreasRouter } from './serviceAreas'
 import { servicesRouter } from './services'
 import { settingsRouter } from './settings'
@@ -65,6 +66,7 @@ export const trpcRouter = createTRPCRouter({
   portal: portalRouter,
   requests: requestsRouter,
   quotes: quotesRouter,
+  routes: routesRouter,
   quoteLink: quoteLinkRouter,
 })
 

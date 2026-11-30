@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { useRole } from '#/integrations/organization/use-role'
 import PageShell from '#/components/crm/PageShell'
-import { RouteBuilder } from '#/components/route-builder/RouteBuilder'
+import { RouteBuilderLive } from '#/components/route-builder/RouteBuilderLive'
 import { ServiceAreasSection } from '#/components/service-areas/ServiceAreasSection'
 
 export const Route = createFileRoute('/_authed/route-builder')({
@@ -20,7 +20,7 @@ function RouteBuilderPage() {
       section="Route Builder"
     >
       <div className="grid gap-5">
-        <RouteBuilder />
+        <RouteBuilderLive />
         <ServiceAreasSection />
       </div>
     </PageShell>
