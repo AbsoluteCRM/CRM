@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 
+import { fmtPhone } from '#/components/crm/format'
 import { toast } from '#/lib/toast'
 import { settleList, useOrgScope } from '#/integrations/organization/org-query'
 import { useTRPC } from '#/integrations/trpc/react'
@@ -82,7 +83,7 @@ export function useClientMutations() {
                         email: vars.email || null,
                       }),
                       ...(vars.phone !== undefined && {
-                        phone: vars.phone || null,
+                        phone: vars.phone ? fmtPhone(vars.phone) : null,
                       }),
                       ...(vars.notes !== undefined && {
                         notes: vars.notes || null,
@@ -122,5 +123,58 @@ export function useClientMutations() {
       update.mutateAsync({ ...base, clientId, ...patch }),
     saving: update.isPending,
     creating: create.isPending,
+  }
+}
+
+export type ClientHistory = inferRouterOutputs<TRPCRouter>['clients']['history']
+export type ClientVisit = ClientHistory['completed'][number]
+export type ClientInvoice = ClientHistory['invoices'][number]
+
+/** Lifetime value, balance due and overdue invoices, keyed by client id. */
+export function useClientSummaries(enabled = true) {
+  const trpc = useTRPC()
+  const { input, enabled: ready } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.summaries.queryOptions(input),
+    enabled: enabled && ready,
+  })
+}
+
+/** One client's visits, invoices, payments and requests. */
+export function useClientHistory(clientId: string) {
+  const trpc = useTRPC()
+  const { input, enabled } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.history.queryOptions({ ...input, clientId }),
+    enabled,
+  })
+}
+
+/** Records a payment; resolves false when it failed (already toasted). */
+export function useRecordPayment() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const { input } = useOrgScope()
+  const record = useMutation(
+    trpc.clients.recordPayment.mutationOptions({
+      onError: (e) => toast(`Couldn't record the payment: ${e.message}`),
+      onSettled: () =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.clients.history.pathFilter()),
+          queryClient.invalidateQueries(trpc.clients.summaries.pathFilter()),
+        ]),
+    }),
+  )
+  return {
+    recording: record.isPending,
+    recordPayment: (
+      invoiceId: string,
+      amountCents: number,
+      method: 'card' | 'etransfer' | 'cheque' | 'cash',
+    ) =>
+      record.mutateAsync({ ...input, invoiceId, amountCents, method }).then(
+        () => true,
+        () => false,
+      ),
   }
 }
