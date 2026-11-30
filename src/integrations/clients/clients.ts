@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 
+import { fmtPhone } from '#/components/crm/format'
 import { toast } from '#/lib/toast'
 import { settleList, useOrgScope } from '#/integrations/organization/org-query'
 import { useTRPC } from '#/integrations/trpc/react'
@@ -82,7 +83,7 @@ export function useClientMutations() {
                         email: vars.email || null,
                       }),
                       ...(vars.phone !== undefined && {
-                        phone: vars.phone || null,
+                        phone: vars.phone ? fmtPhone(vars.phone) : null,
                       }),
                       ...(vars.notes !== undefined && {
                         notes: vars.notes || null,
@@ -122,5 +123,112 @@ export function useClientMutations() {
       update.mutateAsync({ ...base, clientId, ...patch }),
     saving: update.isPending,
     creating: create.isPending,
+  }
+}
+
+export type ClientHistory = inferRouterOutputs<TRPCRouter>['clients']['history']
+export type ClientVisit = ClientHistory['completed'][number]
+export type ClientInvoice = ClientHistory['invoices'][number]
+
+/** Lifetime value, balance due and overdue invoices, keyed by client id. */
+export function useClientSummaries(enabled = true) {
+  const trpc = useTRPC()
+  const { input, enabled: ready } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.summaries.queryOptions(input),
+    enabled: enabled && ready,
+  })
+}
+
+/** One client's visits, invoices, payments and requests. */
+export function useClientHistory(clientId: string) {
+  const trpc = useTRPC()
+  const { input, enabled } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.history.queryOptions({ ...input, clientId }),
+    enabled,
+  })
+}
+
+/** Records a payment; resolves false when it failed (already toasted). */
+export function useRecordPayment() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const { input } = useOrgScope()
+  const record = useMutation(
+    trpc.clients.recordPayment.mutationOptions({
+      onError: (e) => toast(`Couldn't record the payment: ${e.message}`),
+      onSettled: () =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.clients.history.pathFilter()),
+          queryClient.invalidateQueries(trpc.clients.summaries.pathFilter()),
+        ]),
+    }),
+  )
+  return {
+    recording: record.isPending,
+    recordPayment: (
+      invoiceId: string,
+      amountCents: number,
+      method: 'card' | 'etransfer' | 'cheque' | 'cash',
+    ) =>
+      record.mutateAsync({ ...input, invoiceId, amountCents, method }).then(
+        () => true,
+        () => false,
+      ),
+  }
+}
+
+export type ClientProperty =
+  inferRouterOutputs<TRPCRouter>['clients']['properties']['list'][number]
+
+/** A client's properties, with whether each is on the map. */
+export function useClientProperties(clientId: string) {
+  const trpc = useTRPC()
+  const { input, enabled } = useOrgScope()
+  return useQuery({
+    ...trpc.clients.properties.list.queryOptions({ ...input, clientId }),
+    enabled,
+  })
+}
+
+/**
+ * Puts a property on the map: geocode its address, or save a dropped pin.
+ * Both resolve false when they failed (the error is already shown).
+ */
+export function usePropertyLocation() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const { input } = useOrgScope()
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries(trpc.clients.properties.list.pathFilter()),
+      // Service-area coverage counts depend on property locations.
+      queryClient.invalidateQueries(trpc.serviceAreas.pathFilter()),
+    ])
+  const locate = useMutation(
+    trpc.clients.properties.locate.mutationOptions({
+      onError: (e) => toast(e.message, 'warning'),
+      onSettled: refresh,
+    }),
+  )
+  const pin = useMutation(
+    trpc.clients.properties.setLocation.mutationOptions({
+      onError: (e) => toast(`Couldn't save the pin: ${e.message}`),
+      onSettled: refresh,
+    }),
+  )
+  const ok = (p: Promise<unknown>) =>
+    p.then(
+      () => true,
+      () => false,
+    )
+  return {
+    locating: locate.isPending ? locate.variables.propertyId : null,
+    pinning: pin.isPending,
+    locate: (propertyId: string) =>
+      ok(locate.mutateAsync({ ...input, propertyId })),
+    pin: (propertyId: string, lon: number, lat: number) =>
+      ok(pin.mutateAsync({ ...input, propertyId, lon, lat })),
   }
 }

@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { dbError } from './errors'
+import { clientHistoryRouter } from './client-history'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { getGeocoder } from '#/server/geo'
 import {
@@ -13,6 +14,7 @@ import {
 } from '#/server/geo/address'
 import { geocodeAddressCached } from '#/server/trusted/geocode-cache'
 import type { AddressInput } from '#/server/geo/types'
+import { fmtPhone } from '#/components/crm/format'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -83,6 +85,15 @@ const propertyFields = {
   lot_size_sqft: z.number().int().positive().nullable().optional(),
 }
 
+// Stored as "(403) 555-0188", or "+1 (403) 555-0188" when typed with the
+// country code; anything that isn't a North American number is kept as typed.
+const phoneField = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((v) => (v ? fmtPhone(v) : v))
+  .optional()
+
 const blankToNull = (v: string | null | undefined) =>
   v === undefined ? undefined : v || null
 
@@ -131,6 +142,7 @@ function billingColumns(a: ClientAddress | null) {
 }
 
 export const clientsRouter = {
+  ...clientHistoryRouter,
   // Membership is verified; RLS further limits rows to office staff.
   list: organizationProcedure.query(({ ctx }) =>
     Sentry.startSpan({ name: 'clients.list' }, async () => {
@@ -151,7 +163,7 @@ export const clientsRouter = {
         display_name: z.string().trim().min(1).max(200),
         kind: z.enum(['individual', 'company']),
         email: emailField,
-        phone: z.string().trim().max(40).optional(),
+        phone: phoneField,
         company_name: z.string().trim().min(1).max(200).optional(),
         address: clientAddressInput.optional(),
       }),
@@ -188,7 +200,7 @@ export const clientsRouter = {
           kind: z.enum(['individual', 'company']).optional(),
           status: z.enum(['active', 'inactive', 'lead']).optional(),
           email: emailField,
-          phone: z.string().trim().max(40).optional(),
+          phone: phoneField,
           notes: z.string().nullable().optional(),
           company_name: z.string().trim().max(200).optional(),
           /** Null removes the address. */
@@ -409,6 +421,53 @@ export const clientsRouter = {
             if (reread.data.length > 0) {
               return withLocationStatus(reread.data[0])
             }
+          }
+          return withLocationStatus(data[0])
+        }),
+      ),
+
+    // Geocodes the property's address now, replacing any earlier point (an
+    // approximate one included). Asked for by a person, so it also replaces
+    // a dropped pin.
+    locate: manageClients
+      .input(z.object({ propertyId: z.uuid() }))
+      .mutation(({ ctx, input }) =>
+        Sentry.startSpan({ name: 'clients.properties.locate' }, async () => {
+          const current = await ctx.supabase
+            .from('properties')
+            .select(
+              'address_line1, address_line2, city, region, postal_code, country',
+            )
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.propertyId)
+            .maybeSingle()
+          if (current.error) throw dbError(current.error)
+          if (!current.data) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Property not found',
+            })
+          }
+          const geocoded = await geocodeForSave(toAddress(current.data))
+          if (!geocoded) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message:
+                'We couldn’t find this address on the map. Drop a pin instead.',
+            })
+          }
+          const { data, error } = await ctx.supabase
+            .from('properties')
+            .update(locationColumns(geocoded))
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.propertyId)
+            .select(PROPERTY_COLUMNS)
+          if (error) throw dbError(error)
+          if (data.length === 0) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Property not found',
+            })
           }
           return withLocationStatus(data[0])
         }),
