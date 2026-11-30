@@ -32,9 +32,7 @@ import {
   visitDetails,
   visits,
 } from '#/components/route-builder/mock-data'
-import type {
-  RouteTemplate,
-} from '#/components/route-builder/mock-data'
+import type { RouteTemplate } from '#/components/route-builder/mock-data'
 
 const VISIT_MIME = 'application/x-crm-route-visit'
 function initialState(date: string) {
