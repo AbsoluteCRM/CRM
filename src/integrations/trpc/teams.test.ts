@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ORG, fake } from './test/fake-supabase'
 import type { FakeError, FakeResult } from './test/fake-supabase'
@@ -233,5 +233,226 @@ describe('explicit acceptance', () => {
     await expect(
       caller().acceptInvite({ token: 'a'.repeat(64) }),
     ).rejects.not.toThrow('sensitive details')
+  })
+})
+
+describe('team member access', () => {
+  const MEMBER = '0198f0a0-0000-7000-8000-000000000010'
+  const base = { organizationId: ORG, memberId: MEMBER }
+
+  beforeEach(() => {
+    fake.result = { data: [{ id: MEMBER }], error: null }
+  })
+
+  it('disables and re-enables a member in the active org', async () => {
+    await caller().updateMember({ ...base, status: 'disabled' })
+    expect(fake.calls).toContainEqual([
+      'organization_members.update',
+      { status: 'disabled' },
+    ])
+    expect(fake.calls).toContainEqual([
+      'organization_members.eq',
+      'organization_id',
+      ORG,
+    ])
+    expect(fake.calls).toContainEqual(['organization_members.eq', 'id', MEMBER])
+    await caller().updateMember({ ...base, status: 'active' })
+    expect(fake.calls).toContainEqual([
+      'organization_members.update',
+      { status: 'active' },
+    ])
+  })
+
+  it('saves role and de-duplicated certifications', async () => {
+    await caller().updateMember({
+      ...base,
+      role: 'dispatcher',
+      certifications: ['First aid', 'First aid', 'Pesticide'],
+    })
+    expect(fake.calls).toContainEqual([
+      'organization_members.update',
+      { role: 'dispatcher', certifications: ['First aid', 'Pesticide'] },
+    ])
+  })
+
+  it('rejects an empty update and the owner role', async () => {
+    await expect(caller().updateMember(base)).rejects.toThrow()
+    await expect(
+      // @ts-expect-error owner can't be granted here
+      caller().updateMember({ ...base, role: 'owner' }),
+    ).rejects.toThrow()
+    expect(fake.called('organization_members.update')).toBe(false)
+  })
+
+  it('only lets owners and admins change access', async () => {
+    for (const role of ['dispatcher', 'worker']) {
+      fake.setRole(role)
+      await expect(
+        caller().updateMember({ ...base, status: 'disabled' }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      await expect(caller().removeMember(base)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      })
+    }
+    expect(fake.called('organization_members.update')).toBe(false)
+    expect(fake.called('organization_members.delete')).toBe(false)
+  })
+
+  it('refuses members of another organization', async () => {
+    fake.setRole('owner', OTHER)
+    await expect(
+      caller().updateMember({ ...base, status: 'disabled' }),
+    ).rejects.toThrow()
+    expect(fake.called('organization_members.update')).toBe(false)
+  })
+
+  it('reports a member that is not in this company', async () => {
+    fake.result = { data: [], error: null }
+    await expect(
+      caller().updateMember({ ...base, status: 'disabled' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(caller().removeMember(base)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+  })
+
+  it('explains the database guards', async () => {
+    fake.result = { data: null, error: { message: 'own', code: '42501' } }
+    await expect(
+      caller().updateMember({ ...base, status: 'disabled' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', message: /only an owner/ })
+    fake.result = { data: null, error: { message: 'owner', code: '23514' } }
+    await expect(
+      caller().updateMember({ ...base, status: 'disabled' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: /active owner/ })
+  })
+
+  it('removes a member scoped to the org', async () => {
+    await expect(caller().removeMember(base)).resolves.toEqual({
+      id: MEMBER,
+    })
+    expect(fake.called('organization_members.delete')).toBe(true)
+    expect(fake.calls).toContainEqual([
+      'organization_members.eq',
+      'organization_id',
+      ORG,
+    ])
+  })
+
+  it('says to disable someone with work history', async () => {
+    fake.result = {
+      data: null,
+      error: { message: 'violates foreign key', code: '23503' },
+    }
+    await expect(caller().removeMember(base)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: /Disable them instead/,
+    })
+  })
+})
+
+describe('team performance', () => {
+  const ANA = '0198f0a0-0000-7000-8000-000000000020'
+  const BEN = '0198f0a0-0000-7000-8000-000000000021'
+  const CREW = '0198f0a0-0000-7000-8000-000000000030'
+
+  beforeEach(() => {
+    fake.setRole('dispatcher')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T18:00:00Z'))
+    fake.results.organizations = [{ data: { timezone: 'UTC' }, error: null }]
+    fake.results.organization_members = [
+      {
+        data: [
+          {
+            id: ANA,
+            rating: '4.6',
+            certifications: ['First aid'],
+            created_at: '2026-03-01T00:00:00Z',
+          },
+          { id: BEN, rating: null, certifications: [], created_at: 'x' },
+        ],
+        error: null,
+      },
+    ]
+    fake.results.crews = [
+      {
+        data: [{ id: CREW, name: 'North', crew_members: [{ member_id: ANA }] }],
+        error: null,
+      },
+    ]
+    fake.results.visits = [
+      {
+        data: [
+          {
+            actual_start: '2026-11-20T15:00:00Z',
+            actual_end: '2026-11-20T16:30:00Z',
+            duration_minutes: 60,
+            jobs: { preferred_crew_id: CREW },
+          },
+          {
+            actual_start: null,
+            actual_end: null,
+            duration_minutes: 90,
+            jobs: { preferred_crew_id: CREW },
+          },
+          {
+            actual_start: null,
+            actual_end: null,
+            duration_minutes: 600,
+            jobs: { preferred_crew_id: null },
+          },
+        ],
+        error: null,
+      },
+    ]
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('credits each crew member with the crew’s completed visits', async () => {
+    const result = await caller().performance({ organizationId: ORG })
+    expect(result.since).toBe('2026-09-01')
+    expect(result.members).toEqual([
+      {
+        memberId: ANA,
+        crewName: 'North',
+        jobs: 2,
+        hours: 3,
+        rating: 4.6,
+        certifications: ['First aid'],
+        joinedAt: '2026-03-01T00:00:00Z',
+      },
+      {
+        memberId: BEN,
+        crewName: null,
+        jobs: 0,
+        hours: 0,
+        rating: null,
+        certifications: [],
+        joinedAt: 'x',
+      },
+    ])
+  })
+
+  it('reads completed visits in the window for the active org', async () => {
+    await caller().performance({ organizationId: ORG })
+    expect(fake.calls).toContainEqual(['visits.eq', 'organization_id', ORG])
+    expect(fake.calls).toContainEqual(['visits.eq', 'status', 'completed'])
+    expect(fake.calls).toContainEqual([
+      'visits.gte',
+      'scheduled_date',
+      '2026-09-01',
+    ])
+    expect(fake.calls).toContainEqual(['crews.eq', 'organization_id', ORG])
+  })
+
+  it('is for office staff only', async () => {
+    fake.setRole('worker')
+    await expect(
+      caller().performance({ organizationId: ORG }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 })
