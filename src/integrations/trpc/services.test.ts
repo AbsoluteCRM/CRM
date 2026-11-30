@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ORG, fake } from './test/fake-supabase'
 
@@ -434,5 +434,110 @@ describe('service precipitation preferences', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(fake.calls).toContainEqual(['services.eq', 'organization_id', ORG])
     expect(fake.calls).toContainEqual(['services.eq', 'id', SVC])
+  })
+})
+
+describe('services.usage', () => {
+  const SNOW = '0198f0a0-0000-7000-8000-000000000010'
+  const LEAVES = '0198f0a0-0000-7000-8000-000000000011'
+  const JOB_A = '0198f0a0-0000-7000-8000-000000000020'
+  const JOB_B = '0198f0a0-0000-7000-8000-000000000021'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 11:00 in Calgary on November 30, pinned so the window doesn't drift.
+    vi.setSystemTime(new Date('2026-11-30T18:00:00Z'))
+    fake.results.organizations = [{ data: { timezone: 'UTC' }, error: null }]
+    fake.results.visits = [
+      {
+        data: [{ job_id: JOB_A }, { job_id: JOB_A }, { job_id: JOB_B }],
+        error: null,
+      },
+    ]
+    fake.results.job_line_items = [
+      {
+        data: [
+          { job_id: JOB_A, service_id: SNOW, amount_cents: 9000 },
+          { job_id: JOB_A, service_id: SNOW, amount_cents: 1000 },
+          { job_id: JOB_B, service_id: LEAVES, amount_cents: 21000 },
+          { job_id: JOB_B, service_id: null, amount_cents: 500 },
+        ],
+        error: null,
+      },
+    ]
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('counts completed visits and their line value per service', async () => {
+    const usage = await caller().services.usage({ organizationId: ORG })
+    expect(usage.since).toBe('2026-10-31')
+    expect(usage.services).toEqual(
+      expect.arrayContaining([
+        { serviceId: SNOW, visits: 2, revenueCents: 20000 },
+        { serviceId: LEAVES, visits: 1, revenueCents: 21000 },
+      ]),
+    )
+    expect(usage.services).toHaveLength(2)
+  })
+
+  it('reads only completed visits in the window, in the active org', async () => {
+    await caller().services.usage({ organizationId: ORG })
+    expect(fake.calls).toContainEqual(['visits.eq', 'organization_id', ORG])
+    expect(fake.calls).toContainEqual(['visits.eq', 'status', 'completed'])
+    expect(fake.calls).toContainEqual([
+      'visits.gte',
+      'scheduled_date',
+      '2026-10-31',
+    ])
+    expect(fake.calls).toContainEqual([
+      'visits.lte',
+      'scheduled_date',
+      '2026-11-30',
+    ])
+    expect(fake.calls).toContainEqual([
+      'job_line_items.eq',
+      'organization_id',
+      ORG,
+    ])
+    expect(fake.calls).toContainEqual([
+      'job_line_items.in',
+      'job_id',
+      [JOB_A, JOB_B],
+    ])
+  })
+
+  it('skips the line lookup when nothing was completed', async () => {
+    fake.results.visits = [{ data: [], error: null }]
+    const usage = await caller().services.usage({ organizationId: ORG })
+    expect(usage.services).toEqual([])
+    expect(fake.called('job_line_items.select')).toBe(false)
+  })
+
+  it('hides revenue from dispatchers', async () => {
+    fake.setRole('dispatcher')
+    const usage = await caller().services.usage({ organizationId: ORG })
+    expect(usage.services).toContainEqual({
+      serviceId: SNOW,
+      visits: 2,
+      revenueCents: null,
+    })
+  })
+
+  it('rejects workers', async () => {
+    fake.setRole('worker')
+    await expect(
+      caller().services.usage({ organizationId: ORG }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
+  it('rejects members of other organizations', async () => {
+    fake.setRole('admin', '0198f0a0-0000-7000-8000-0000000000ff')
+    await expect(
+      caller().services.usage({ organizationId: ORG }),
+    ).rejects.toThrow()
+    expect(fake.called('visits.select')).toBe(false)
   })
 })
