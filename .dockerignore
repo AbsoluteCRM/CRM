@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.output
+.nitro
+.tanstack
+.git
+.github
+.devenv*
+.env
+.env.*
+!.env.example
+storybook-static
+docs
+*.log
