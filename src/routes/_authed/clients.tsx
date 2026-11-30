@@ -1,9 +1,9 @@
 import { useRole } from '#/integrations/organization/use-role'
-import { SampleDataBadge, SampleDataNote } from '#/mocks/SampleDataBadge'
 import { useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   Building2,
+  CalendarClock,
   CalendarPlus,
   CheckCircle2,
   DollarSign,
@@ -20,7 +20,6 @@ import {
 } from 'lucide-react'
 
 import PageShell from '#/components/crm/PageShell'
-import JobFormModal from '#/components/crm/JobFormModal'
 import AddressFields, {
   addressBlank,
   addressComplete,
@@ -48,27 +47,26 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
-import {
-  actions,
-  invoiceBalance,
-  isOverdue,
-  useTenant,
-} from '#/mocks/crm-store'
-import { fmtDate, fmtTime, money, todayISO } from '#/components/crm/format'
+import { fmtDate, fmtPhone, fmtTime, money } from '#/components/crm/format'
 import {
   clientAddressLines,
+  useClientHistory,
   useClientMutations,
+  useClientSummaries,
   useClients,
+  useRecordPayment,
 } from '#/integrations/clients/clients'
 import { cn } from '#/lib/utils'
-import type { ClientRow } from '#/integrations/clients/clients'
-import type { Tenant } from '#/mocks/crm-store'
 import type {
-  ClientKind,
-  ClientStatus,
-  Invoice,
-  Payment,
-} from '#/mocks/crm-types'
+  ClientHistory,
+  ClientInvoice,
+  ClientRow,
+  ClientVisit,
+} from '#/integrations/clients/clients'
+
+type ClientKind = ClientRow['kind']
+type ClientStatus = ClientRow['status']
+type PaymentMethod = 'card' | 'etransfer' | 'cheque' | 'cash'
 
 export const Route = createFileRoute('/_authed/clients')({
   validateSearch: (search: Record<string, unknown>): { id?: string } => ({
@@ -88,7 +86,6 @@ const KIND_LABEL: Record<ClientKind, string> = {
 
 function ClientsPage() {
   const access = useRole()
-  const t = useTenant()
   const { id } = Route.useSearch()
   const navigate = useNavigate()
   const clients = useClients()
@@ -98,6 +95,9 @@ function ClientsPage() {
   const [kind, setKind] = useState<KindFilter>('all')
   const [sort, setSort] = useState<Sort>('name')
   const [adding, setAdding] = useState(false)
+  const summaries = useClientSummaries(access.can('viewRevenue'))
+  const clientMoney: Partial<NonNullable<typeof summaries.data>> =
+    summaries.data ?? {}
 
   const clientRows = clients.data ?? []
   const rows = useMemo(() => {
@@ -106,7 +106,7 @@ function ClientsPage() {
       .map((c) => ({
         client: c,
         address: clientAddressLines(c),
-        ltv: t.clientLifetimeValue(c.id),
+        ltv: clientMoney[c.id]?.lifetimeCents ?? 0,
       }))
       .filter(({ client }) => {
         if (status !== 'all' && client.status !== status) return false
@@ -129,7 +129,7 @@ function ClientsPage() {
             ? b.client.created_at.localeCompare(a.client.created_at)
             : a.client.display_name.localeCompare(b.client.display_name),
       )
-  }, [clientRows, t, q, status, kind, sort])
+  }, [clientRows, clientMoney, q, status, kind, sort])
 
   const counts = {
     all: clientRows.length,
@@ -137,20 +137,13 @@ function ClientsPage() {
     inactive: clientRows.filter((c) => c.status === 'inactive').length,
     lead: clientRows.filter((c) => c.status === 'lead').length,
   }
-  const totalLtv = clientRows.reduce(
-    (s, c) => s + t.clientLifetimeValue(c.id),
-    0,
-  )
   const commercial = clientRows.filter((c) => c.kind === 'company').length
-  // Scoped to the real list's ids (D5): mock invoices never reference a real client, so this reads $0.
-  const outstanding = t.invoices
-    .filter((i) => clientRows.some((c) => c.id === i.client_id))
-    .reduce(
-      (s, i) =>
-        s +
-        (i.status === 'paid' || i.status === 'void' ? 0 : invoiceBalance(i)),
-      0,
-    )
+  const listed = clientRows
+    .map((c) => clientMoney[c.id])
+    .filter((m) => m !== undefined)
+  const totalLtv = listed.reduce((s, m) => s + m.lifetimeCents, 0)
+  const outstanding = listed.reduce((s, m) => s + m.balanceCents, 0)
+  const overdue = listed.reduce((s, m) => s + m.overdue, 0)
   const selectedClient = clientRows.find((c) => c.id === id)
 
   return (
@@ -200,19 +193,16 @@ function ClientsPage() {
                 label: 'Lifetime value',
                 value: access.can('viewRevenue') ? money(totalLtv) : '—',
                 sub: 'Collected payments, all clients',
-                sample: true,
               },
               {
                 label: 'Outstanding',
                 value: access.can('viewRevenue') ? money(outstanding) : '—',
-                sub: `${t.invoices.filter(isOverdue).length} invoices overdue`,
-                sample: true,
+                sub: `${overdue} invoice${overdue === 1 ? '' : 's'} overdue`,
               },
             ].map((k) => (
               <Card key={k.label} className="p-4">
-                <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-(--ink-3)">
+                <p className="text-xs font-semibold text-(--ink-3)">
                   {k.label}
-                  {'sample' in k && <SampleDataBadge />}
                 </p>
                 <p className="crm-display mt-1 text-2xl font-semibold">
                   {k.value}
@@ -285,9 +275,7 @@ function ClientsPage() {
                     <th className="px-3 py-3">Email</th>
                     <th className="px-3 py-3">Type</th>
                     <th className="px-3 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">
-                      Lifetime value <SampleDataBadge />
-                    </th>
+                    <th className="px-5 py-3 text-right">Lifetime value</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -330,7 +318,7 @@ function ClientsPage() {
                         </div>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-(--ink-2)">
-                        {client.phone ?? ''}
+                        {client.phone ? fmtPhone(client.phone) : ''}
                       </td>
                       <td className="max-w-[220px] truncate px-3 py-3 text-(--ink-2)">
                         {client.email ?? ''}
@@ -389,7 +377,6 @@ function ClientsPage() {
       )}
       {id && selectedClient && (
         <ClientProfile
-          t={t}
           client={selectedClient}
           updateClient={updateClient}
           onClose={() => navigate({ to: '/clients', search: {} })}
@@ -448,7 +435,7 @@ function AddClientModal({
         display_name: form.display_name.trim(),
         kind: form.kind,
         email: form.email.trim() || undefined,
-        phone: form.phone.trim() || undefined,
+        phone: form.phone.trim() ? fmtPhone(form.phone) : undefined,
         ...(hasAddress && { address: toClientAddress(address) }),
       })
     } catch {
@@ -500,6 +487,12 @@ function AddClientModal({
             type="tel"
             value={form.phone}
             onChange={set('phone')}
+            onBlur={() =>
+              setForm((f) => ({
+                ...f,
+                phone: f.phone ? fmtPhone(f.phone) : '',
+              }))
+            }
             placeholder="(403) 555-0100"
           />
         </Field>
@@ -536,41 +529,19 @@ type ProfileTab =
   'overview' | 'history' | 'scheduled' | 'invoices' | 'notes' | 'timeline'
 
 function ClientProfile({
-  t,
   client,
   updateClient,
   onClose,
 }: {
-  t: Tenant
   client: ClientRow
   updateClient: ReturnType<typeof useClientMutations>['updateClient']
   onClose: () => void
 }) {
   const access = useRole()
   const [tab, setTab] = useState<ProfileTab>('overview')
-  const [scheduling, setScheduling] = useState(false)
-  const today = todayISO()
-  const jobs = t.jobs.filter((j) => j.client_id === client.id)
-  const history = jobs
-    .filter((j) => j.status === 'completed')
-    .sort((a, b) => b.date.localeCompare(a.date))
-  const upcoming = jobs
-    .filter(
-      (j) =>
-        j.date >= today &&
-        (j.status === 'scheduled' ||
-          j.status === 'assigned' ||
-          j.status === 'in_progress'),
-    )
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-  const invoices = t.invoices
-    .filter((i) => i.client_id === client.id)
-    .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
-  const ltv = t.clientLifetimeValue(client.id)
-  const balance = invoices.reduce(
-    (s, i) => s + (i.status === 'void' ? 0 : invoiceBalance(i)),
-    0,
-  )
+  const history = useClientHistory(client.id)
+  const h = history.data
+  const revenue = access.can('viewRevenue')
 
   return (
     <Drawer
@@ -598,31 +569,31 @@ function ClientProfile({
           <div className="mt-4 grid grid-cols-3 gap-3">
             <div className="rounded-2xl bg-(--lime-100) px-4 py-3">
               <p className="text-xs font-semibold text-(--ink-3)">
-                Lifetime value <SampleDataBadge />
+                Lifetime value
               </p>
               <p className="crm-display text-xl font-semibold">
-                {access.can('viewRevenue') ? money(ltv) : '—'}
+                {revenue && h ? money(h.lifetimeCents) : '—'}
               </p>
             </div>
             <div className="rounded-2xl bg-(--cream) px-4 py-3">
               <p className="text-xs font-semibold text-(--ink-3)">
-                Balance due <SampleDataBadge />
+                Balance due
               </p>
               <p
                 className={cn(
                   'crm-display text-xl font-semibold',
-                  balance > 0 && 'text-(--clay)',
+                  revenue && h && h.balanceCents > 0 && 'text-(--clay)',
                 )}
               >
-                {access.can('viewRevenue') ? money(balance) : '—'}
+                {revenue && h ? money(h.balanceCents) : '—'}
               </p>
             </div>
             <div className="rounded-2xl bg-(--cream) px-4 py-3">
               <p className="text-xs font-semibold text-(--ink-3)">
-                Jobs completed <SampleDataBadge />
+                Jobs completed
               </p>
               <p className="crm-display text-xl font-semibold">
-                {history.length}
+                {h ? h.completed.length : '—'}
               </p>
             </div>
           </div>
@@ -635,14 +606,18 @@ function ClientProfile({
               {
                 value: 'history',
                 label: 'Service history',
-                count: history.length,
+                count: h?.completed.length,
               },
               {
                 value: 'scheduled',
                 label: 'Scheduled',
-                count: upcoming.length,
+                count: h?.upcoming.length,
               },
-              { value: 'invoices', label: 'Invoices', count: invoices.length },
+              {
+                value: 'invoices',
+                label: 'Invoices',
+                count: h?.invoices.length,
+              },
               { value: 'notes', label: 'Notes' },
               { value: 'timeline', label: 'Timeline' },
             ]}
@@ -650,62 +625,60 @@ function ClientProfile({
         </>
       }
       footer={
-        <>
-          <SelectInput
-            value={client.status}
-            onChange={(e) => {
-              updateClient(client.id, {
-                status: e.target.value as ClientStatus,
-              })
-              toast(`Marked ${e.target.value}`, 'info')
-            }}
-            className="w-40"
-            aria-label="Client status"
-          >
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-            <option value="lead">Lead</option>
-          </SelectInput>
-          <span className="flex-1" />
-          <Btn icon={CalendarPlus} onClick={() => setScheduling(true)}>
-            Schedule job
-          </Btn>
-        </>
+        <SelectInput
+          value={client.status}
+          onChange={(e) => {
+            updateClient(client.id, {
+              status: e.target.value as ClientStatus,
+            })
+            toast(`Marked ${e.target.value}`, 'info')
+          }}
+          className="w-40"
+          aria-label="Client status"
+        >
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="lead">Lead</option>
+        </SelectInput>
       }
     >
       {tab === 'overview' && (
         <OverviewTab client={client} updateClient={updateClient} />
       )}
-      {tab !== 'overview' && tab !== 'notes' && (
-        <SampleDataNote>
-          {tab === 'timeline'
-            ? 'Only “Became a client” is from your account; the rest is demo data.'
-            : undefined}
-        </SampleDataNote>
-      )}
-      {tab === 'history' && (
-        <JobList
-          t={t}
-          jobs={history}
-          empty="No completed jobs yet."
-          showNotes
-        />
-      )}
-      {tab === 'scheduled' && (
-        <JobList t={t} jobs={upcoming} empty="Nothing scheduled." />
-      )}
-      {tab === 'invoices' && <InvoicesTab t={t} invoices={invoices} />}
       {tab === 'notes' && (
         <NotesTab client={client} updateClient={updateClient} />
       )}
-      {tab === 'timeline' && <TimelineTab t={t} client={client} />}
-      {scheduling && (
-        <JobFormModal
-          open
-          onClose={() => setScheduling(false)}
-          defaults={{ client_id: client.id }}
-        />
-      )}
+      {tab !== 'overview' &&
+        tab !== 'notes' &&
+        (history.isError ? (
+          <Alert
+            tone="danger"
+            title="Couldn't load this client's history"
+            action={
+              <Btn variant="outline" onClick={() => void history.refetch()}>
+                Try again
+              </Btn>
+            }
+          >
+            Please try again.
+          </Alert>
+        ) : !h ? (
+          <p className="py-10 text-center text-sm text-(--ink-3)" role="status">
+            Loading…
+          </p>
+        ) : tab === 'history' ? (
+          <JobList
+            visits={h.completed}
+            empty="No completed jobs yet."
+            showNotes
+          />
+        ) : tab === 'scheduled' ? (
+          <JobList visits={h.upcoming} empty="Nothing scheduled." />
+        ) : tab === 'invoices' ? (
+          <InvoicesTab invoices={h.invoices} />
+        ) : (
+          <TimelineTab client={client} history={h} />
+        ))}
     </Drawer>
   )
 }
@@ -790,11 +763,13 @@ function OverviewTab({
           </Field>
           <Field label="Phone">
             <InlineEdit
+              key={client.phone ?? ''}
               label="Phone"
               type="tel"
               value={client.phone ?? ''}
+              placeholder="(403) 555-0100"
               onSave={(v) => {
-                updateClient(client.id, { phone: v })
+                updateClient(client.id, { phone: v.trim() ? fmtPhone(v) : '' })
                 saved()
               }}
             />
@@ -908,71 +883,65 @@ function AddressCard({ client }: { client: ClientRow }) {
 }
 
 function JobList({
-  t,
-  jobs,
+  visits,
   empty,
   showNotes,
 }: {
-  t: Tenant
-  jobs: Tenant['jobs']
+  visits: Array<ClientVisit>
   empty: string
   showNotes?: boolean
 }) {
   const access = useRole()
-  const navigate = useNavigate()
-  if (!jobs.length) return <EmptyState title={empty} />
+  if (!visits.length) return <EmptyState icon={CalendarClock} title={empty} />
   return (
     <ul className="space-y-2">
-      {jobs.slice(0, 40).map((j) => (
-        <li key={j.id}>
-          <button
-            type="button"
-            onClick={() => navigate({ to: '/jobs', search: { id: j.id } })}
-            className="flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-(--line) bg-(--paper) px-4 py-3 text-left hover:border-(--leaf-500)"
-          >
-            <div className="w-14 shrink-0 text-center">
-              <p className="text-[11px] font-semibold text-(--ink-3) uppercase">
-                {fmtDate(j.date, { month: 'short' })}
+      {visits.slice(0, 40).map((v) => (
+        <li
+          key={v.id}
+          className="flex items-center gap-4 rounded-2xl border border-(--line) bg-(--paper) px-4 py-3"
+        >
+          <div className="w-14 shrink-0 text-center">
+            <p className="text-[11px] font-semibold text-(--ink-3) uppercase">
+              {fmtDate(v.date, { month: 'short' })}
+            </p>
+            <p className="crm-display text-2xl leading-none font-semibold">
+              {fmtDate(v.date, { day: 'numeric' })}
+            </p>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold">{v.title}</p>
+            <p className="truncate text-xs text-(--ink-3)">
+              {[
+                v.jobNumber,
+                v.start && fmtTime(v.start),
+                v.crew ?? 'Unassigned',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            {showNotes && v.notes && (
+              <p className="mt-1 truncate text-xs text-(--ink-2)">
+                “{v.notes}”
               </p>
-              <p className="crm-display text-2xl leading-none font-semibold">
-                {fmtDate(j.date, { day: 'numeric' })}
+            )}
+          </div>
+          <div className="text-right">
+            <StatusBadge status={v.status} />
+            {access.can('viewRevenue') && (
+              <p className="mt-1 text-xs font-semibold text-(--ink-2)">
+                {money(v.priceCents)}
               </p>
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">
-                {t
-                  .jobServices(j)
-                  .map((s) => s.name)
-                  .join(', ')}
-              </p>
-              <p className="truncate text-xs text-(--ink-3)">
-                {j.number} · {fmtTime(j.start)} ·{' '}
-                {t.crew(j.crew_id)?.name ?? 'Unassigned'}
-              </p>
-              {showNotes && j.completionNotes && (
-                <p className="mt-1 truncate text-xs text-(--ink-2)">
-                  “{j.completionNotes}”
-                </p>
-              )}
-            </div>
-            <div className="text-right">
-              <StatusBadge status={j.status} />
-              {access.can('viewRevenue') && (
-                <p className="mt-1 text-xs font-semibold text-(--ink-2)">
-                  {money(j.price_cents)}
-                </p>
-              )}
-            </div>
-          </button>
+            )}
+          </div>
         </li>
       ))}
     </ul>
   )
 }
 
-function InvoicesTab({ invoices }: { t: Tenant; invoices: Array<Invoice> }) {
+function InvoicesTab({ invoices }: { invoices: Array<ClientInvoice> }) {
   const access = useRole()
-  const [paying, setPaying] = useState<Invoice | null>(null)
+  const [paying, setPaying] = useState<ClientInvoice | null>(null)
   if (!invoices.length)
     return (
       <EmptyState
@@ -995,45 +964,48 @@ function InvoicesTab({ invoices }: { t: Tenant; invoices: Array<Invoice> }) {
             </tr>
           </thead>
           <tbody>
-            {invoices.map((inv) => {
-              const bal = invoiceBalance(inv)
-              return (
-                <tr key={inv.id} className="border-t border-(--line)">
-                  <td className="px-4 py-2.5 font-semibold">{inv.number}</td>
-                  <td className="px-3 py-2.5 text-(--ink-2)">
-                    {fmtDate(inv.issuedAt, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <StatusBadge
-                      status={isOverdue(inv) ? 'overdue' : inv.status}
-                    />
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    {money(inv.total_cents)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    {bal > 0 && access.can('viewRevenue') ? (
+            {invoices.map((inv) => (
+              <tr key={inv.id} className="border-t border-(--line)">
+                <td className="px-4 py-2.5 font-semibold">{inv.number}</td>
+                <td className="px-3 py-2.5 text-(--ink-2)">
+                  {inv.issueDate
+                    ? fmtDate(inv.issueDate, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : '—'}
+                </td>
+                <td className="px-3 py-2.5">
+                  <StatusBadge status={inv.overdue ? 'overdue' : inv.status} />
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  {access.can('viewRevenue') ? money(inv.totalCents) : '—'}
+                </td>
+                <td className="px-4 py-2.5 text-right">
+                  {inv.status === 'void' ? (
+                    <span className="text-(--ink-3)">Void</span>
+                  ) : inv.balanceCents > 0 ? (
+                    access.can('viewRevenue') ? (
                       <Btn
                         size="sm"
                         variant="subtle"
                         icon={DollarSign}
                         onClick={() => setPaying(inv)}
                       >
-                        {money(bal)}
+                        {money(inv.balanceCents)}
                       </Btn>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-(--leaf-600)">
-                        <CheckCircle2 className="size-3.5" /> Paid
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
+                      <span className="text-(--ink-2)">Due</span>
+                    )
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-(--leaf-600)">
+                      <CheckCircle2 className="size-3.5" /> Paid
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -1048,12 +1020,13 @@ function PaymentModal({
   invoice,
   onClose,
 }: {
-  invoice: Invoice
+  invoice: ClientInvoice
   onClose: () => void
 }) {
-  const balance = invoiceBalance(invoice)
+  const balance = invoice.balanceCents
+  const { recordPayment, recording } = useRecordPayment()
   const [amount, setAmount] = useState((balance / 100).toFixed(2))
-  const [method, setMethod] = useState<Payment['method']>('card')
+  const [method, setMethod] = useState<PaymentMethod>('etransfer')
   const cents = Math.round(Number(amount) * 100)
   return (
     <Modal
@@ -1069,14 +1042,16 @@ function PaymentModal({
           </Btn>
           <Btn
             icon={CheckCircle2}
-            disabled={!(cents > 0 && cents <= balance)}
+            disabled={!(cents > 0 && cents <= balance) || recording}
             onClick={() => {
-              actions.recordPayment(invoice.id, cents, method)
-              toast(`Payment of ${money(cents, true)} recorded`)
-              onClose()
+              void recordPayment(invoice.id, cents, method).then((ok) => {
+                if (!ok) return
+                toast(`Payment of ${money(cents, true)} recorded`)
+                onClose()
+              })
             }}
           >
-            Record payment
+            {recording ? 'Recording…' : 'Record payment'}
           </Btn>
         </>
       }
@@ -1094,10 +1069,10 @@ function PaymentModal({
         <Field label="Method">
           <SelectInput
             value={method}
-            onChange={(e) => setMethod(e.target.value as Payment['method'])}
+            onChange={(e) => setMethod(e.target.value as PaymentMethod)}
           >
-            <option value="card">Card</option>
             <option value="etransfer">e-Transfer</option>
+            <option value="card">Card</option>
             <option value="cheque">Cheque</option>
             <option value="cash">Cash</option>
           </SelectInput>
@@ -1131,13 +1106,18 @@ function NotesTab({
   )
 }
 
-function TimelineTab({ t, client }: { t: Tenant; client: ClientRow }) {
-  const today = todayISO()
+function TimelineTab({
+  client,
+  history,
+}: {
+  client: ClientRow
+  history: ClientHistory
+}) {
   type Ev = {
     at: string
     icon: typeof Receipt
     title: string
-    sub?: string
+    sub?: string | null
     tone: string
   }
   const events: Array<Ev> = [
@@ -1147,38 +1127,27 @@ function TimelineTab({ t, client }: { t: Tenant; client: ClientRow }) {
       title: 'Became a client',
       tone: 'var(--lime-200)',
     },
-    ...t.requests
-      .filter((r) => r.client_id === client.id)
-      .map((r) => ({
-        at: r.submittedAt,
-        icon: MessageSquareDiff,
-        title: `Requested ${t.service(r.service_id)?.name}`,
-        sub: r.notes,
-        tone: 'var(--violet-100)',
-      })),
-    ...t.jobs
-      .filter((j) => j.client_id === client.id && j.status !== 'cancelled')
-      .map((j) => ({
-        at: `${j.date}T${j.start}:00`,
-        icon: j.status === 'completed' ? CheckCircle2 : CalendarPlus,
-        title: `${j.status === 'completed' ? 'Job completed' : j.date >= today ? 'Service booked' : 'Service'}: ${t
-          .jobServices(j)
-          .map((s) => s.name)
-          .join(', ')}`,
-        sub: `${j.number} · ${t.crew(j.crew_id)?.name ?? 'Unassigned'}`,
-        tone: j.status === 'completed' ? '#dcf0e2' : 'var(--sky-100)',
-      })),
-    ...t.invoices
-      .filter((i) => i.client_id === client.id)
-      .flatMap((i) => [
-        ...i.payments.map((p) => ({
-          at: p.at,
-          icon: DollarSign,
-          title: `Invoice paid · ${i.number}`,
-          sub: money(p.amount_cents),
-          tone: 'var(--lime-100)',
-        })),
-      ]),
+    ...history.requests.map((r) => ({
+      at: r.submittedAt,
+      icon: MessageSquareDiff,
+      title: `Requested ${r.service}`,
+      sub: r.notes,
+      tone: 'var(--violet-100)',
+    })),
+    ...[...history.completed, ...history.upcoming].map((v) => ({
+      at: `${v.date}T${v.start ?? '00:00'}:00`,
+      icon: v.status === 'completed' ? CheckCircle2 : CalendarPlus,
+      title: `${v.status === 'completed' ? 'Job completed' : 'Service booked'}: ${v.title}`,
+      sub: [v.jobNumber, v.crew ?? 'Unassigned'].filter(Boolean).join(' · '),
+      tone: v.status === 'completed' ? '#dcf0e2' : 'var(--sky-100)',
+    })),
+    ...history.payments.map((p) => ({
+      at: p.receivedAt,
+      icon: DollarSign,
+      title: `Payment received · ${p.invoiceNumber}`,
+      sub: money(p.amountCents),
+      tone: 'var(--lime-100)',
+    })),
   ].sort((a, b) => b.at.localeCompare(a.at))
 
   return (
