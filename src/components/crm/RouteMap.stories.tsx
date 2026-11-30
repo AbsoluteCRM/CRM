@@ -4,53 +4,45 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import RouteMap from './RouteMap'
 import { demoLonLat } from './route'
 import type { RouteStop } from './route'
-import type { Job, Property } from '#/mocks/crm-types'
+import type { JobRow } from '#/integrations/jobs/model'
 import '#/styles.css'
 
 function stop(
   n: number,
   grid: { x: number; y: number } | null,
-  status: Job['status'] = 'assigned',
+  status: JobRow['status'] = 'assigned',
 ): RouteStop {
-  const property: Property = {
-    id: `prop_${n}`,
-    organization_id: 'org_greenleaf',
-    client_id: `cli_${n}`,
-    label: 'Home',
-    address_line1: `${100 + n * 11} Elbow Dr SW`,
+  const job: JobRow = {
+    id: `job_${n}`,
+    jobId: `j_${n}`,
+    number: `J-${1000 + n}`,
+    title: 'Lawn Mowing',
+    kind: 'one_off',
+    clientId: `cli_${n}`,
+    clientName: `Client ${n}`,
+    clientPhone: null,
+    propertyId: `prop_${n}`,
+    address: `${100 + n * 11} Elbow Dr SW`,
     city: 'Calgary',
     region: 'AB',
-    postal_code: 'T2S 2J4',
-    lawnSqft: 2400,
-    gateCode: '',
-    pets: 'None',
-    accessNotes: '',
-    instructions: '',
-    x: grid?.x ?? 50,
-    y: grid?.y ?? 50,
     location: grid ? demoLonLat('Calgary', grid) : null,
-  }
-  const job: Job = {
-    id: `job_${n}`,
-    number: `J-${1000 + n}`,
-    organization_id: 'org_greenleaf',
-    client_id: property.client_id,
-    property_id: property.id,
-    service_ids: [],
-    crew_id: 'crew_1',
+    accessNotes: null,
+    lotSizeSqft: null,
     date: '2026-11-02',
     start: `${String(7 + n).padStart(2, '0')}:00`,
     durationMinutes: 45,
     status,
-    recurrence: 'one_time',
-    price_cents: 6500,
+    crewId: 'crew_1',
+    routeId: 'route_1',
+    sequence: n,
+    eta: null,
+    services: [],
+    priceCents: 6500,
     notes: '',
     completionNotes: '',
-    photos: [],
-    invoice_id: null,
-    request_id: null,
+    invoice: null,
   }
-  return { job, property, driveFromPrev: 10, eta: job.start }
+  return { job, driveFromPrev: 10, eta: job.start }
 }
 
 const STOPS = [

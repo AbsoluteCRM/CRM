@@ -4,6 +4,7 @@ import { availabilityRouter } from './availability'
 import { clientsRouter } from './clients'
 import { propertiesRouter } from './properties'
 import { crewsRouter } from './crews'
+import { jobsRouter } from './jobs'
 import {
   createTRPCRouter,
   organizationProcedure,
@@ -60,6 +61,7 @@ export const trpcRouter = createTRPCRouter({
   clients: clientsRouter,
   properties: propertiesRouter,
   crews: crewsRouter,
+  jobs: jobsRouter,
   services: servicesRouter,
   serviceAreas: serviceAreasRouter,
   settings: settingsRouter,

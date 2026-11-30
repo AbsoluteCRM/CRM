@@ -4,14 +4,14 @@ import { UnplacedStops } from '#/components/map/UnplacedStops'
 import { cn } from '#/lib/utils'
 import type { LonLat } from '#/lib/map/geo'
 import { fmtTime } from './format'
-import { DEPOT, depotLonLat, driveMinutes } from './route'
+import { driveMinutes } from './route'
 import type { RouteStop } from './route'
 
 /**
- * A crew's day on the map: the yard, numbered stops at each property's
- * location, and straight legs between them (road routes come with the
- * optimizer, ADR 0006). Stops whose property has no location are listed
- * underneath instead.
+ * A crew's day on the map: the yard (when the crew has one), numbered stops
+ * at each property's location, and straight legs between them labelled with
+ * estimated drive minutes (road routes come with the optimizer, ADR 0006).
+ * Stops whose property has no location are listed underneath instead.
  */
 export default function RouteMap({
   stops,
@@ -20,7 +20,7 @@ export default function RouteMap({
   onSelect,
   className,
   showLegs = true,
-  depot,
+  depot = null,
   basemap,
 }: {
   stops: Array<RouteStop>
@@ -29,42 +29,35 @@ export default function RouteMap({
   onSelect?: (jobId: string) => void
   className?: string
   showLegs?: boolean
-  /** The yard; defaults to the demo yard in the stops' city. */
+  /** The crew's yard, drawn as the start and end of the route. */
   depot?: LonLat | null
   basemap?: BasemapChoice
 }) {
-  const yard =
-    depot === undefined
-      ? depotLonLat(stops.at(0)?.property.city ?? 'Calgary')
-      : depot
-
   const numbered = stops.map((s, i) => ({ s, n: i + 1 }))
-  const placed = numbered.filter(({ s }) => s.property.location)
-  const unplaced = numbered.filter(({ s }) => !s.property.location)
+  const placed = numbered.filter(({ s }) => s.job.location)
+  const unplaced = numbered.filter(({ s }) => !s.job.location)
 
   const mapStops: Array<MapStop> = placed.map(({ s, n }) => ({
     id: s.job.id,
-    position: s.property.location!,
+    position: s.job.location!,
     label: String(n),
-    title: `${n}. ${s.property.address_line1}, ETA ${fmtTime(s.eta)}`,
+    title: `${n}. ${s.job.address}, ETA ${fmtTime(s.eta)}`,
     color,
     muted: s.job.status === 'completed',
   }))
 
   // Legs between consecutive placed points, starting and ending at the yard.
-  const path = [
-    ...(yard ? [{ pos: yard, grid: DEPOT }] : []),
-    ...placed.map(({ s }) => ({ pos: s.property.location!, grid: s.property })),
-    ...(yard ? [{ pos: yard, grid: DEPOT }] : []),
+  const path: Array<LonLat> = [
+    ...(depot ? [depot] : []),
+    ...placed.map(({ s }) => s.job.location!),
+    ...(depot ? [depot] : []),
   ]
   const legLabels = showLegs
-    ? path
-        .slice(1)
-        .map((p, i) =>
-          yard && i === path.length - 2
-            ? ''
-            : `${driveMinutes(path[i].grid, p.grid)}m`,
-        )
+    ? path.slice(1).map((p, i) => {
+        if (depot && i === path.length - 2) return ''
+        const m = driveMinutes(path[i], p)
+        return m === null ? '' : `${m}m`
+      })
     : undefined
 
   return (
@@ -74,8 +67,8 @@ export default function RouteMap({
         className="w-full"
         style={{ aspectRatio: '16 / 10' }}
         stops={mapStops}
-        route={{ path: path.map((p) => p.pos), color, legLabels }}
-        depot={yard ? { position: yard, title: 'Yard' } : undefined}
+        route={{ path, color, legLabels }}
+        depot={depot ? { position: depot, title: 'Yard' } : undefined}
         activeStopId={activeJobId}
         onSelectStop={onSelect}
         basemap={basemap}
@@ -84,7 +77,7 @@ export default function RouteMap({
         stops={unplaced.map(({ s, n }) => ({
           id: s.job.id,
           label: String(n),
-          title: s.property.address_line1,
+          title: s.job.address,
           detail: `ETA ${fmtTime(s.eta)}`,
         }))}
       />

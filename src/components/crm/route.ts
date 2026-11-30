@@ -1,15 +1,14 @@
 /**
- * Route helpers for the demo map. Positions are 0-100 map units; drive time is
- * estimated from straight-line distance. ADR 0006 plans an external route
- * optimizer; `optimizeOrder` is a nearest-neighbour stand-in until then.
+ * Route helpers for a crew's day. Positions are the properties' real lon/lat;
+ * drive time is estimated from straight-line distance until the external
+ * route optimizer (ADR 0006) gives road times. `optimizeOrder` is a
+ * nearest-neighbour stand-in for that optimizer.
  */
 import { fromMinutes, toMinutes } from './format'
 import type { LonLat } from '#/lib/map/geo'
-import type { Job, Property } from '#/mocks/crm-types'
+import type { JobRow } from '#/integrations/jobs/model'
 
-export const DEPOT = { x: 48, y: 56 }
-
-/** Demo-only bounding boxes that map the 0-100 grid onto each org's city. */
+/** Demo-only bounding boxes that map the mock store's 0-100 grid onto a city. */
 const CITY_FRAMES: Record<
   string,
   { west: number; east: number; north: number; south: number } | undefined
@@ -18,7 +17,7 @@ const CITY_FRAMES: Record<
   Edmonton: { west: -113.64, east: -113.36, north: 53.62, south: 53.45 },
 }
 
-/** Lon/lat for a demo grid position in `city`; null for cities without a frame. */
+/** Lon/lat for a demo grid position in `city` (mock data only). */
 export function demoLonLat(
   city: string,
   p: { x: number; y: number },
@@ -32,77 +31,114 @@ export function demoLonLat(
   }
 }
 
-/** The demo yard for an org in `city`, at the grid's `DEPOT`. */
+/** The mock store's demo yard, at grid position (48, 56). */
+export const DEPOT = { x: 48, y: 56 }
+
+/** The demo yard for an org in `city` (mock data only). */
 export function depotLonLat(city: string): LonLat | null {
   return demoLonLat(city, DEPOT)
 }
 
-export function driveMinutes(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-) {
-  const d = Math.hypot(a.x - b.x, a.y - b.y)
-  return Math.round(4 + d * 0.42)
+/** Kilometres between two points (haversine). */
+export function distanceKm(a: LonLat, b: LonLat) {
+  const rad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * rad
+  const dLon = (b.lon - a.lon) * rad
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * 6371 * Math.asin(Math.sqrt(h))
+}
+
+/**
+ * Estimated minutes of driving between two points: city streets wind about
+ * 30% longer than a straight line, at about 40 km/h, plus a few minutes to
+ * park and unload. Null when either point is unknown.
+ */
+export function driveMinutes(a: LonLat | null, b: LonLat | null) {
+  if (!a || !b) return null
+  return Math.round(3 + ((distanceKm(a, b) * 1.3) / 40) * 60)
 }
 
 export interface RouteStop {
-  job: Job
-  property: Property
-  driveFromPrev: number
+  job: JobRow
+  /** Minutes from the previous stop (or the yard); null when unknown. */
+  driveFromPrev: number | null
+  /** HH:MM planned arrival. */
   eta: string
 }
 
+/** A crew's stops in route order: by stop sequence, then by start time. */
 export function buildRoute(
-  jobs: Array<Job>,
-  propertyOf: (id: string) => Property | undefined,
+  rows: Array<JobRow>,
+  yard: LonLat | null,
 ): Array<RouteStop> {
-  const ordered = [...jobs].sort((a, b) => a.start.localeCompare(b.start))
-  let prev: { x: number; y: number } = DEPOT
-  const stops: Array<RouteStop> = []
-  for (const job of ordered) {
-    const property = propertyOf(job.property_id)
-    if (!property) continue
-    const drive = driveMinutes(prev, property)
-    stops.push({ job, property, driveFromPrev: drive, eta: job.start })
-    prev = property
-  }
-  return stops
+  const ordered = [...rows].sort(
+    (a, b) =>
+      (a.sequence ?? Infinity) - (b.sequence ?? Infinity) ||
+      a.start.localeCompare(b.start),
+  )
+  let prev = yard
+  return ordered.map((job) => {
+    const stop = {
+      job,
+      driveFromPrev: driveMinutes(prev, job.location),
+      eta: job.eta ?? job.start,
+    }
+    prev = job.location ?? prev
+    return stop
+  })
 }
 
-/** Nearest-neighbour order from the yard; returns new start times packed back-to-back. */
+/**
+ * Nearest-neighbour order from the yard (or the earliest stop when there is
+ * no yard), with arrival times packed back to back but never before a
+ * stop's arrival window opens. Stops without a location go last.
+ */
 export function optimizeOrder(
-  jobs: Array<Job>,
-  propertyOf: (id: string) => Property | undefined,
+  rows: Array<JobRow>,
+  yard: LonLat | null,
   dayStart = '08:00',
-): Array<{ id: string; start: string }> {
-  const remaining = jobs.filter((j) => propertyOf(j.property_id))
-  let pos: { x: number; y: number } = DEPOT
-  let cursor = toMinutes(dayStart)
-  const out: Array<{ id: string; start: string }> = []
-  while (remaining.length) {
+): Array<{ id: string; eta: string }> {
+  const placed = rows.filter((r) => r.location)
+  const unplaced = rows.filter((r) => !r.location)
+  const earliest = [...rows]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .at(0)
+  let pos: LonLat | null = yard ?? earliest?.location ?? null
+  let cursor = Math.min(
+    toMinutes(dayStart),
+    earliest ? toMinutes(earliest.start) : Infinity,
+  )
+  const out: Array<{ id: string; eta: string }> = []
+  const visit = (row: JobRow, drive: number) => {
+    cursor = Math.max(cursor + drive, toMinutes(row.start))
+    cursor = Math.ceil(cursor / 5) * 5
+    out.push({ id: row.id, eta: fromMinutes(cursor) })
+    cursor += row.durationMinutes
+  }
+  while (placed.length) {
     let best = 0
     let bestD = Infinity
-    remaining.forEach((j, i) => {
-      const p = propertyOf(j.property_id)!
-      const d = driveMinutes(pos, p)
+    placed.forEach((r, i) => {
+      const d = driveMinutes(pos, r.location) ?? 0
       if (d < bestD) {
         bestD = d
         best = i
       }
     })
-    const [job] = remaining.splice(best, 1)
-    const p = propertyOf(job.property_id)!
-    cursor += out.length ? bestD : 0
-    cursor = Math.ceil(cursor / 5) * 5
-    out.push({ id: job.id, start: fromMinutes(cursor) })
-    cursor += job.durationMinutes
-    pos = p
+    const [row] = placed.splice(best, 1)
+    visit(row, out.length || yard ? bestD : 0)
+    pos = row.location
   }
+  for (const row of unplaced) visit(row, 15)
   return out
 }
 
-export function totalDrive(stops: Array<RouteStop>) {
+/** Total estimated driving, including the trip back to the yard. */
+export function totalDrive(stops: Array<RouteStop>, yard: LonLat | null) {
   if (!stops.length) return 0
-  const back = driveMinutes(stops[stops.length - 1].property, DEPOT)
-  return stops.reduce((s, x) => s + x.driveFromPrev, 0) + back
+  const last = [...stops].reverse().find((s) => s.job.location)
+  const back = driveMinutes(last?.job.location ?? null, yard) ?? 0
+  return stops.reduce((s, x) => s + (x.driveFromPrev ?? 0), 0) + back
 }

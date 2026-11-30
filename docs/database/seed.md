@@ -137,6 +137,39 @@ the function doesn't fit:
   pg_cron, and with stand-ins for Supabase's `auth` and `storage` schemas.
   The project runs PostgreSQL 17.
 
+## Jobs history (`supabase/seed/seed_jobs_history.sql`)
+
+An add-on for any company, run after the main seed (or on a real company):
+paste it into the Supabase SQL Editor and run it as the postgres user. It is
+data only, so nothing is recorded in `supabase_migrations.schema_migrations`.
+For every company that has a crew with members, an active client with a
+property, and a priced service, it adds:
+
+- **50 past one-off jobs** over the last nine weeks: mostly completed (by
+  the crew lead, with completion notes, an invoice issued the next day, and
+  a payment for most invoices older than ten days), plus a few cancelled,
+  skipped and no-show visits.
+- **50 upcoming one-off jobs**: 5 today and the rest over the next five
+  weeks, 5 of them without a crew.
+
+Jobs use the company's real clients, properties (geocoded ones when there
+are at least five), crews and services (priced per visit or per hour when
+there are at least three). They are marked with
+`internal_notes = 'seed_jobs_history'`.
+
+It then fixes up the whole company, including other seeds' rows:
+
+- every visit whose job has a crew gets a route stop on that crew's route
+  for the day (routes are created as `completed`, `in_progress` or
+  `published` by date), with stops ordered and planned by arrival window;
+- assigned visits before today that are still `scheduled` are completed,
+  and today's assigned visits are completed or in progress by the clock;
+- completed visits without completion notes get one.
+
+Re-running adds no more jobs; the fix-ups only touch rows that need them.
+The block at the bottom of the file removes the 100 jobs (with their
+invoices and payments) and any routes left without stops.
+
 ## Check what was loaded
 
 ```sql

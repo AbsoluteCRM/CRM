@@ -234,6 +234,8 @@ const STATUS: Partial<Record<string, { label: string; tone: Tone }>> = {
   in_progress: { label: 'In progress', tone: 'warning' },
   completed: { label: 'Completed', tone: 'success' },
   cancelled: { label: 'Cancelled', tone: 'danger' },
+  skipped: { label: 'Skipped', tone: 'gray' },
+  no_show: { label: 'No-show', tone: 'clay' },
   // requests
   submitted: { label: 'New', tone: 'lime' },
   reviewing: { label: 'In review', tone: 'sky' },
