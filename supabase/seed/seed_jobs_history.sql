@@ -154,14 +154,24 @@ begin
             crew := null;
           end if;
 
-          select * into svc from public.services where id = svc_ids[1 + (i * 3) % n_svcs];
+          
+          select * into svc from public.services
+          where id = svc_ids[1 + (i * 3) % n_svcs];
+
           has2 := i % 6 = 0 and n_svcs > 1;
+
+          -- Always assign svc2 so its record structure is known.
           if has2 then
-            select * into svc2 from public.services where id = svc_ids[1 + (i * 3 + 1) % n_svcs];
+            select * into svc2 from public.services
+            where id = svc_ids[1 + (i * 3 + 1) % n_svcs];
+          else
+            select * into svc2 from public.services
+            where id = svc.id;
           end if;
 
           dur := coalesce(svc.default_duration_minutes, 60)
-                 + case when has2 then coalesce(svc2.default_duration_minutes, 60) else 0 end;
+                + case when has2 then coalesce(svc2.default_duration_minutes, 60) else 0 end;
+
           dur := least(240, greatest(30, (ceil(dur / 15.0) * 15)::integer));
           w := case when not past and k <= 5 then starts[k] else starts[1 + i % 6] end;
 
