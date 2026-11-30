@@ -1,6 +1,8 @@
 import { TRPCError } from '@trpc/server'
 
+import { availabilityRouter } from './availability'
 import { clientsRouter } from './clients'
+import { propertiesRouter } from './properties'
 import { crewsRouter } from './crews'
 import {
   createTRPCRouter,
@@ -8,6 +10,7 @@ import {
   protectedProcedure,
 } from './init'
 import { portalRouter, requestsRouter } from './requests'
+import { quoteLinkRouter } from './quote-links'
 import { quotesRouter } from './quotes'
 import { routesRouter } from './routes'
 import { serviceAreasRouter } from './serviceAreas'
@@ -51,9 +54,11 @@ const organizationRouter = {
 export const trpcRouter = createTRPCRouter({
   weather: weatherRouter,
   teams: teamsRouter,
+  availability: availabilityRouter,
   auth: authRouter,
   organization: organizationRouter,
   clients: clientsRouter,
+  properties: propertiesRouter,
   crews: crewsRouter,
   services: servicesRouter,
   serviceAreas: serviceAreasRouter,
@@ -62,6 +67,7 @@ export const trpcRouter = createTRPCRouter({
   requests: requestsRouter,
   quotes: quotesRouter,
   routes: routesRouter,
+  quoteLink: quoteLinkRouter,
 })
 
 export type TRPCRouter = typeof trpcRouter

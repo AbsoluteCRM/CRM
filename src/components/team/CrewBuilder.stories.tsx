@@ -1,4 +1,4 @@
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, fn, userEvent, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import CrewBuilder from './CrewBuilder'
@@ -19,6 +19,9 @@ const member = (
   color: null,
   role,
   status,
+  work_days: [1, 2, 3, 4, 5],
+  work_start: '08:00:00',
+  work_end: '17:00:00',
 })
 
 const crew = (
@@ -38,20 +41,6 @@ const crew = (
   updated_at: '2026-01-01T00:00:00Z',
   crew_members,
 })
-
-// Real DragEvents so React reads the same DataTransfer in dragstart and drop.
-function dragAndDrop(source: Element, target: Element) {
-  const dataTransfer = new DataTransfer()
-  for (const [el, type] of [
-    [source, 'dragstart'],
-    [target, 'dragover'],
-    [target, 'drop'],
-  ] as const) {
-    el.dispatchEvent(
-      new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
-    )
-  }
-}
 
 const meta = {
   title: 'Team/CrewBuilder',
@@ -73,6 +62,8 @@ const meta = {
       member('wendy', 'Wendy Worker', 'worker'),
       member('wade', 'Wade Worker', 'worker'),
       member('dee', 'Dee Disabled', 'worker', 'disabled'),
+      member('ivy', 'Ivy Invited', 'worker', 'invited'),
+      member('dan', 'Dan Dispatcher', 'dispatcher'),
     ],
     crews: [
       crew('c1', 'Crew A', [
@@ -101,10 +92,15 @@ export const Populated: Story = {
     await expect(
       canvas.getByText('Wendy Worker', { selector: 'p' }),
     ).toBeInTheDocument()
-    // Every non-disabled member without a crew is unassigned, whatever their role.
+    // Unassigned lists only active contractors without a crew.
     await expect(canvas.getByText('Wade Worker')).toBeInTheDocument()
-    await expect(canvas.getByText('Ava Owner')).toBeInTheDocument()
+    await expect(canvas.queryByText('Ava Owner')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Dan Dispatcher')).not.toBeInTheDocument()
     await expect(canvas.queryByText('Dee Disabled')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Ivy Invited')).not.toBeInTheDocument()
+    // No role or status pills on contractor cards.
+    await expect(canvas.queryByText('Contractor')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Active')).not.toBeInTheDocument()
     await expect(
       canvas.getByLabelText('Crew lead', { selector: 'svg' }),
     ).toBeInTheDocument()
@@ -157,11 +153,34 @@ export const CreateCrewPicksUniqueName: Story = {
 export const DragToCrew: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const card = canvas.getByText('Wade Worker', { selector: 'p' })
+    const card = canvas
+      .getByText('Wade Worker', { selector: 'p' })
+      .closest('[draggable]')!
     const column = canvas
       .getByDisplayValue('Crew B')
       .closest('[class*="w-72"]')!
-    dragAndDrop(card, column)
+    const dataTransfer = new DataTransfer()
+    await fireEvent(
+      card,
+      new DragEvent('dragstart', {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await expect(dataTransfer.getData('text/member-id')).toBe('wade')
+    await fireEvent(
+      column,
+      new DragEvent('dragover', {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await fireEvent(
+      column,
+      new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }),
+    )
     await expect(args.actions.moveMember).toHaveBeenCalledWith('wade', 'c2')
   },
 }
@@ -169,9 +188,32 @@ export const DragToCrew: Story = {
 export const DragToUnassigned: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const card = canvas.getByText('Walt Worker', { selector: 'p' })
+    const card = canvas
+      .getByText('Walt Worker', { selector: 'p' })
+      .closest('[draggable]')!
     const column = canvas.getByText('Unassigned').closest('[class*="w-72"]')!
-    dragAndDrop(card, column)
+    const dataTransfer = new DataTransfer()
+    await fireEvent(
+      card,
+      new DragEvent('dragstart', {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await expect(dataTransfer.getData('text/member-id')).toBe('walt')
+    await fireEvent(
+      column,
+      new DragEvent('dragover', {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await fireEvent(
+      column,
+      new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }),
+    )
     await expect(args.actions.moveMember).toHaveBeenCalledWith('walt', null)
   },
 }

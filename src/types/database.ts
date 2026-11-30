@@ -347,6 +347,7 @@ export type Database = {
           default_end_location: unknown
           default_start_location: unknown
           default_start_time: string
+          disabled_at: string | null
           id: string
           max_work_minutes: number | null
           name: string
@@ -361,6 +362,7 @@ export type Database = {
           default_end_location?: unknown
           default_start_location?: unknown
           default_start_time?: string
+          disabled_at?: string | null
           id?: string
           max_work_minutes?: number | null
           name: string
@@ -375,6 +377,7 @@ export type Database = {
           default_end_location?: unknown
           default_start_location?: unknown
           default_start_time?: string
+          disabled_at?: string | null
           id?: string
           max_work_minutes?: number | null
           name?: string
@@ -1136,46 +1139,67 @@ export type Database = {
       }
       organization_members: {
         Row: {
+          certifications: string[]
           color: string | null
           created_at: string
           display_name: string
           email: string | null
           home_location: unknown
+          hours_worked: number
           id: string
+          jobs_completed: number
           organization_id: string
           phone: string | null
+          rating: number | null
           role: Database['public']['Enums']['org_role']
           status: Database['public']['Enums']['member_status']
           updated_at: string
           user_id: string | null
+          work_days: number[]
+          work_end: string
+          work_start: string
         }
         Insert: {
+          certifications?: string[]
           color?: string | null
           created_at?: string
           display_name: string
           email?: string | null
           home_location?: unknown
+          hours_worked?: number
           id?: string
+          jobs_completed?: number
           organization_id: string
           phone?: string | null
+          rating?: number | null
           role?: Database['public']['Enums']['org_role']
           status?: Database['public']['Enums']['member_status']
           updated_at?: string
           user_id?: string | null
+          work_days?: number[]
+          work_end?: string
+          work_start?: string
         }
         Update: {
+          certifications?: string[]
           color?: string | null
           created_at?: string
           display_name?: string
           email?: string | null
           home_location?: unknown
+          hours_worked?: number
           id?: string
+          jobs_completed?: number
           organization_id?: string
           phone?: string | null
+          rating?: number | null
           role?: Database['public']['Enums']['org_role']
           status?: Database['public']['Enums']['member_status']
           updated_at?: string
           user_id?: string | null
+          work_days?: number[]
+          work_end?: string
+          work_start?: string
         }
         Relationships: [
           {
@@ -1689,7 +1713,7 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by_user_id: string | null
-          client_id: string
+          client_id: string | null
           conditions: string | null
           created_at: string
           created_by: string | null
@@ -1714,7 +1738,7 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by_user_id?: string | null
-          client_id: string
+          client_id?: string | null
           conditions?: string | null
           created_at?: string
           created_by?: string | null
@@ -1739,7 +1763,7 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by_user_id?: string | null
-          client_id?: string
+          client_id?: string | null
           conditions?: string | null
           created_at?: string
           created_by?: string | null
@@ -2284,7 +2308,7 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: 'service_regions_organization_id_fkey'
+            foreignKeyName: 'service_regions_organization_id_fkey1'
             columns: ['organization_id']
             isOneToOne: false
             referencedRelation: 'organizations'
@@ -2501,6 +2525,86 @@ export type Database = {
           },
         ]
       }
+      time_off: {
+        Row: {
+          created_at: string
+          end_date: string
+          id: string
+          kind: Database['public']['Enums']['time_off_kind']
+          member_id: string
+          note: string | null
+          organization_id: string
+          requested_by_member_id: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by_member_id: string | null
+          start_date: string
+          status: Database['public']['Enums']['time_off_status']
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          end_date: string
+          id?: string
+          kind: Database['public']['Enums']['time_off_kind']
+          member_id: string
+          note?: string | null
+          organization_id: string
+          requested_by_member_id?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by_member_id?: string | null
+          start_date: string
+          status?: Database['public']['Enums']['time_off_status']
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          end_date?: string
+          id?: string
+          kind?: Database['public']['Enums']['time_off_kind']
+          member_id?: string
+          note?: string | null
+          organization_id?: string
+          requested_by_member_id?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by_member_id?: string | null
+          start_date?: string
+          status?: Database['public']['Enums']['time_off_status']
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'time_off_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'time_off_organization_id_member_id_fkey'
+            columns: ['organization_id', 'member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'time_off_organization_id_requested_by_member_id_fkey'
+            columns: ['organization_id', 'requested_by_member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'time_off_organization_id_reviewed_by_member_id_fkey'
+            columns: ['organization_id', 'reviewed_by_member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       visit_time_entries: {
         Row: {
           created_at: string
@@ -2690,18 +2794,25 @@ export type Database = {
       accept_invitation: {
         Args: { p_token: string }
         Returns: {
+          certifications: string[]
           color: string | null
           created_at: string
           display_name: string
           email: string | null
           home_location: unknown
+          hours_worked: number
           id: string
+          jobs_completed: number
           organization_id: string
           phone: string | null
+          rating: number | null
           role: Database['public']['Enums']['org_role']
           status: Database['public']['Enums']['member_status']
           updated_at: string
           user_id: string | null
+          work_days: number[]
+          work_end: string
+          work_start: string
         }
         SetofOptions: {
           from: '*'
@@ -2731,6 +2842,11 @@ export type Database = {
         }
         Returns: string
       }
+      authorize_image_upload: {
+        Args: { p_folder: string; p_organization_id: string }
+        Returns: string
+      }
+      cancel_time_off: { Args: { p_id: string }; Returns: undefined }
       create_invoice_for_visits: {
         Args: {
           p_client_id: string
@@ -2788,6 +2904,15 @@ export type Database = {
         }
         Returns: string
       }
+      crew_history: {
+        Args: { p_crew_id: string }
+        Returns: {
+          completed_visits: number
+          last_route_date: string
+          past_routes: number
+          upcoming_routes: number
+        }[]
+      }
       decline_quote: {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
@@ -2803,11 +2928,13 @@ export type Database = {
         Args: { p_date: string; p_organization_id: string }
         Returns: Json
       }
+      delete_crew: { Args: { p_crew_id: string }; Returns: number }
       generate_visits: {
         Args: { p_dates: string[]; p_job_id: string; p_through: string }
         Returns: number
       }
       get_portal: { Args: { p_slug: string }; Returns: Json }
+      get_r2_upload_config: { Args: never; Returns: Json }
       move_crew_member: {
         Args: {
           p_crew_id: string
@@ -3018,7 +3145,6 @@ export type Database = {
           sender_kind: string
         }[]
       }
-      pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
       preview_service_area: {
         Args: {
           p_color?: string
@@ -3032,6 +3158,7 @@ export type Database = {
         }
         Returns: Json
       }
+      pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
       record_quote_delivery: {
         Args: {
           p_error: string
@@ -3056,9 +3183,33 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_time_off: {
+        Args: {
+          p_end: string
+          p_kind: Database['public']['Enums']['time_off_kind']
+          p_member_id: string
+          p_note?: string
+          p_start: string
+        }
+        Returns: string
+      }
+      request_time_off: {
+        Args: {
+          p_end: string
+          p_kind: Database['public']['Enums']['time_off_kind']
+          p_note?: string
+          p_org: string
+          p_start: string
+        }
+        Returns: string
+      }
       reset_job_schedule: {
         Args: { p_from?: string; p_job_id: string }
         Returns: number
+      }
+      review_time_off: {
+        Args: { p_approve: boolean; p_id: string; p_note?: string }
+        Returns: undefined
       }
       rotate_quote_token: {
         Args: { p_new_token_hash: string; p_quote_id: string }
@@ -3257,6 +3408,8 @@ export type Database = {
       service_precipitation_type: 'none' | 'rain' | 'snow' | 'any'
       service_unit:
         'monthly' | 'hour' | 'visit' | 'sqft' | 'linear_ft' | 'yard' | 'bag'
+      time_off_kind: 'sick' | 'vacation' | 'personal'
+      time_off_status: 'pending' | 'approved' | 'declined' | 'cancelled'
       time_source: 'app' | 'manual' | 'auto'
       visit_status:
         | 'unscheduled'
@@ -3447,6 +3600,8 @@ export const Constants = {
         'yard',
         'bag',
       ],
+      time_off_kind: ['sick', 'vacation', 'personal'],
+      time_off_status: ['pending', 'approved', 'declined', 'cancelled'],
       time_source: ['app', 'manual', 'auto'],
       visit_status: [
         'unscheduled',
