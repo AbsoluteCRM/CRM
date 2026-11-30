@@ -1,26 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  Award,
   BadgeCheck,
   Clock,
   Mail,
   Phone,
   Plus,
   Star,
-  Truck,
   UserPlus,
   X,
 } from 'lucide-react'
 
 import { useRole } from '#/integrations/organization/use-role'
-import { SampleDataBadge, SampleDataNote } from '#/mocks/SampleDataBadge'
 import { useOrganization } from '#/integrations/organization/context'
 import {
   ROLE_DESCRIPTION,
   ROLE_LABEL,
   can as orgCan,
 } from '#/integrations/organization/permissions'
+import type { OrgRole } from '#/integrations/organization/permissions'
 import PageShell from '#/components/crm/PageShell'
 import {
   Avatar,
@@ -38,8 +36,7 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
-import { AVAILABILITY_LABEL, actions, useTenant } from '#/mocks/crm-store'
-import { addDays, fmtDate, todayISO } from '#/components/crm/format'
+import { addDays, fmtDate, fmtTime, todayISO } from '#/components/crm/format'
 import InvitationDelivery from '#/components/team/InvitationDelivery'
 import CrewBuilder from '#/components/team/CrewBuilder'
 import { ServiceAreasSection } from '#/components/service-areas/ServiceAreasSection'
@@ -47,71 +44,41 @@ import MembersTab from '#/components/team/MembersTab'
 import { useCrewMutations, useCrews } from '#/integrations/crews/crews'
 import {
   useInviteTeamMember,
+  useMemberMutations,
   useMyMember,
   useTeamMembers,
+  useTeamPerformance,
 } from '#/integrations/teams/teams'
 import {
   useAvailabilityMutations,
   useTimeOff,
 } from '#/integrations/teams/availability'
+import type { TimeOff } from '#/integrations/teams/availability'
 import { useCompanySettings } from '#/integrations/settings/settings'
 import {
   AvailabilityBoard,
   DAYS_SHOWN,
   MyAvailability,
 } from '#/components/team/Availability'
-import type { InviteRole } from '#/integrations/teams/teams'
+import {
+  DAY_STATE_STYLE,
+  KIND_LABEL,
+  WEEKDAY_SHORT,
+  hhmm,
+} from '#/components/team/availability-utils'
+import type {
+  InviteRole,
+  MemberPerformance,
+  TeamMember,
+} from '#/integrations/teams/teams'
 import { cn } from '#/lib/utils'
-import type { Availability, Tenant } from '#/mocks/crm-store'
-import type { Member, OrgRole, Weekday } from '#/mocks/crm-types'
 
 export const Route = createFileRoute('/_authed/teams')({
   component: TeamsPage,
 })
 
 type Tab = 'members' | 'crews' | 'availability' | 'performance'
-const WEEKDAYS: Array<[Weekday, string]> = [
-  ['mon', 'Mon'],
-  ['tue', 'Tue'],
-  ['wed', 'Wed'],
-  ['thu', 'Thu'],
-  ['fri', 'Fri'],
-  ['sat', 'Sat'],
-  ['sun', 'Sun'],
-]
-const AVAIL_STYLE: Record<Availability, string> = {
-  available: 'bg-(--lime-200) text-(--leaf-900)',
-  off_day: 'bg-(--cream-2) text-(--ink-3)',
-  vacation: 'bg-(--sky-100) text-(--sky)',
-  sick: 'bg-(--clay-100) text-(--clay)',
-  personal: 'bg-(--violet-100) text-(--violet)',
-}
-
-function useMetrics(t: Tenant) {
-  return useMemo(() => {
-    const since = addDays(todayISO(), -90)
-    const map = new Map<string, { jobs: number; hours: number }>()
-    t.members.forEach((m) => {
-      const crew = t.crews.find((c) => c.memberIds.includes(m.id))
-      const jobs = crew
-        ? t.jobs.filter(
-            (j) =>
-              j.crew_id === crew.id &&
-              j.status === 'completed' &&
-              j.date >= since,
-          )
-        : []
-      map.set(m.id, {
-        jobs: jobs.length,
-        hours: Math.round(jobs.reduce((s, j) => s + j.durationMinutes, 0) / 60),
-      })
-    })
-    return map
-  }, [t])
-}
-
 function TeamsPage() {
-  const t = useTenant()
   const access = useRole()
   const { organization } = useOrganization()
   const canInvite =
@@ -146,7 +113,13 @@ function TeamsPage() {
       )
       .map((x) => x.member_id),
   )
-  const active = t.members.filter((m) => m.status === 'active')
+  const performance = useTeamPerformance(!isWorker && access.can('viewTeam'))
+  const memberActions = useMemberMutations()
+  const perf = performance.data?.byId
+  const rated = realActive
+    .map((m) => perf?.get(m.id)?.rating)
+    .filter((r): r is number => typeof r === 'number')
+  const profileMember = realMembers.find((m) => m.id === profile)
 
   if (isWorker) {
     return (
@@ -214,19 +187,18 @@ function TeamsPage() {
           },
           {
             label: 'Avg. rating',
-            value: (
-              active.filter((m) => m.rating).reduce((s, m) => s + m.rating, 0) /
-              Math.max(1, active.filter((m) => m.rating).length)
-            ).toFixed(1),
-            sub: 'Customer feedback',
-            sample: true,
+            value: rated.length
+              ? (rated.reduce((s, r) => s + r, 0) / rated.length).toFixed(1)
+              : '—',
+            sub: rated.length
+              ? `Customer feedback · ${rated.length} rated`
+              : performance.isPending
+                ? 'Loading…'
+                : 'No ratings yet',
           },
         ].map((k) => (
           <Card key={k.label} className="p-4">
-            <p className="flex items-center gap-2 text-xs font-semibold text-(--ink-3)">
-              {k.label}
-              {'sample' in k && <SampleDataBadge />}
-            </p>
+            <p className="text-xs font-semibold text-(--ink-3)">{k.label}</p>
             <p className="crm-display mt-1 text-2xl font-semibold">{k.value}</p>
             <p className="mt-0.5 text-xs text-(--ink-3)">{k.sub}</p>
           </Card>
@@ -254,6 +226,35 @@ function TeamsPage() {
           members={team.data ?? []}
           isLoading={team.isLoading}
           error={team.error}
+          myMemberId={me?.id ?? null}
+          onOpen={setProfile}
+          access={
+            editable
+              ? {
+                  busy: memberActions.busy,
+                  remove: async (id) => {
+                    const name = realMembers.find((m) => m.id === id)
+                    const ok = await memberActions.remove(id)
+                    if (ok) toast(`${name?.display_name ?? 'Member'} removed`)
+                    return ok
+                  },
+                  setStatus: async (id, status) => {
+                    const name =
+                      realMembers.find((m) => m.id === id)?.display_name ??
+                      'Member'
+                    const ok = await memberActions.update(id, { status })
+                    if (ok)
+                      toast(
+                        status === 'disabled'
+                          ? `${name} is disabled`
+                          : `${name} is active again`,
+                        status === 'disabled' ? 'info' : 'success',
+                      )
+                    return ok
+                  },
+                }
+              : undefined
+          }
         />
       )}
       {tab === 'crews' && (
@@ -280,20 +281,34 @@ function TeamsPage() {
         />
       )}
       {tab === 'performance' && (
-        <>
-          <SampleDataNote>
-            Demo team members and ratings. Changes here are not saved.
-          </SampleDataNote>
-          <PerformanceTab t={t} onOpen={setProfile} />
-        </>
+        <PerformanceTab
+          members={realActive}
+          performance={perf}
+          days={performance.data?.days ?? 90}
+          isLoading={performance.isPending}
+          error={performance.error}
+          onOpen={setProfile}
+        />
       )}
 
       {inviting && <InviteModal onClose={() => setInviting(false)} />}
-      {profile && t.member(profile) && (
+      {profileMember && (
         <MemberProfile
-          t={t}
-          member={t.member(profile)!}
-          editable={editable}
+          member={profileMember}
+          performance={perf?.get(profileMember.id)}
+          days={performance.data?.days ?? 90}
+          timeOff={timeOff.data ?? []}
+          canEditRole={
+            editable &&
+            profileMember.id !== me?.id &&
+            profileMember.role !== 'owner'
+          }
+          canEditCerts={
+            editable &&
+            (profileMember.role !== 'owner' || access.role === 'owner')
+          }
+          canSeeTimeOffTab={editable}
+          actions={memberActions}
           onClose={() => setProfile(null)}
           onAddTimeOff={() => {
             setProfile(null)
@@ -309,28 +324,37 @@ function TeamsPage() {
 // Performance
 // ---------------------------------------------------------------------------
 
+const NO_WORK = { jobs: 0, hours: 0, rating: null, crewName: null }
+
 function PerformanceTab({
-  t,
+  members,
+  performance,
+  days,
+  isLoading,
+  error,
   onOpen,
 }: {
-  t: Tenant
+  members: Array<TeamMember>
+  performance: Map<string, MemberPerformance> | undefined
+  days: number
+  isLoading: boolean
+  error: { message: string } | null
   onOpen: (id: string) => void
 }) {
-  const metrics = useMetrics(t)
   const [sort, setSort] = useState<'jobs' | 'hours' | 'rating'>('jobs')
-  const rows = t.members
-    .filter((m) => m.role === 'worker' && m.status === 'active')
-    .map((m) => ({ m, ...(metrics.get(m.id) ?? { jobs: 0, hours: 0 }) }))
+  const rows = members
+    .filter((m) => m.role === 'worker')
+    .map((m) => ({ m, ...(performance?.get(m.id) ?? NO_WORK) }))
     .sort((a, b) =>
-      sort === 'rating' ? b.m.rating - a.m.rating : b[sort] - a[sort],
+      sort === 'rating' ? (b.rating ?? 0) - (a.rating ?? 0) : b[sort] - a[sort],
     )
   const maxJobs = Math.max(1, ...rows.map((r) => r.jobs))
   const maxHours = Math.max(1, ...rows.map((r) => r.hours))
   return (
     <Card>
       <CardHeader
-        title="Performance · last 90 days"
-        subtitle="Jobs and hours come from completed jobs on each person’s crew."
+        title={`Performance · last ${days} days`}
+        subtitle="Jobs and hours come from completed visits on jobs assigned to each person’s crew."
         action={
           <SelectInput
             value={sort}
@@ -338,106 +362,113 @@ function PerformanceTab({
             className="w-44"
             aria-label="Sort by"
           >
-            <option value="jobs">Sort: Jobs completed</option>
-            <option value="hours">Sort: Hours worked</option>
-            <option value="rating">Sort: Rating</option>
+            <option value="jobs">Jobs completed</option>
+            <option value="hours">Hours worked</option>
+            <option value="rating">Rating</option>
           </SelectInput>
         }
       />
-      <div className="crm-scroll overflow-x-auto p-2">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead>
-            <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
-              <th className="px-3 py-3">Team member</th>
-              <th className="px-3 py-3">Jobs completed</th>
-              <th className="px-3 py-3">Hours worked</th>
-              <th className="px-3 py-3">Customer rating</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr
-                key={r.m.id}
-                onClick={() => onOpen(r.m.id)}
-                className="cursor-pointer border-t border-(--line) hover:bg-(--cream)"
-              >
-                <td className="px-3 py-3">
-                  <div className="flex items-center gap-3">
-                    <span className="w-5 text-center text-xs font-bold text-(--ink-3)">
-                      {i + 1}
-                    </span>
-                    <Avatar name={r.m.display_name} size={32} />
-                    <div>
-                      <p className="flex items-center gap-1.5 font-bold">
-                        {r.m.display_name}
-                        {i === 0 && (
-                          <Award
-                            className="size-4 text-(--sun)"
-                            aria-label="Top performer"
-                          />
-                        )}
-                      </p>
-                      <p className="text-xs text-(--ink-3)">
-                        {t.crews.find((c) => c.memberIds.includes(r.m.id))
-                          ?.name ?? 'No crew'}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td className="w-56 px-3 py-3">
-                  <div className="flex items-center gap-3">
-                    <Progress
-                      value={(r.jobs / maxJobs) * 100}
-                      className="flex-1"
-                    />
-                    <span className="w-8 text-right font-semibold">
-                      {r.jobs}
-                    </span>
-                  </div>
-                </td>
-                <td className="w-56 px-3 py-3">
-                  <div className="flex items-center gap-3">
-                    <Progress
-                      value={(r.hours / maxHours) * 100}
-                      className="flex-1"
-                      color="var(--sky)"
-                    />
-                    <span className="w-10 text-right font-semibold">
-                      {r.hours}h
-                    </span>
-                  </div>
-                </td>
-                <td className="px-3 py-3">
-                  <Stars value={r.m.rating} />
-                </td>
+      {error ? (
+        <p role="alert" className="p-5 text-sm text-red-600">
+          Couldn&apos;t load performance: {error.message}
+        </p>
+      ) : isLoading ? (
+        <p className="p-5 text-sm text-(--ink-3)">Loading performance…</p>
+      ) : rows.length === 0 ? (
+        <p className="p-5 text-sm text-(--ink-3)">No active contractors yet.</p>
+      ) : (
+        <div className="crm-scroll overflow-x-auto p-2">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead>
+              <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
+                <th className="px-3 py-3">Team member</th>
+                <th className="px-3 py-3">Jobs completed</th>
+                <th className="px-3 py-3">Hours worked</th>
+                <th className="px-3 py-3">Customer rating</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr
+                  key={r.m.id}
+                  onClick={() => onOpen(r.m.id)}
+                  className="cursor-pointer border-t border-(--line) hover:bg-(--cream)"
+                >
+                  <td className="px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="w-5 text-center text-xs font-bold text-(--ink-3)">
+                        {i + 1}
+                      </span>
+                      <Avatar
+                        name={r.m.display_name}
+                        color={r.m.color ?? undefined}
+                        size={32}
+                      />
+                      <div>
+                        <p className="flex items-center gap-1.5 font-bold">
+                          {r.m.display_name}
+                        </p>
+                        <p className="text-xs text-(--ink-3)">
+                          {r.crewName ?? 'No crew'}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="w-56 px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <Progress
+                        value={(r.jobs / maxJobs) * 100}
+                        className="flex-1"
+                      />
+                      <span className="w-8 text-right font-semibold">
+                        {r.jobs}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="w-56 px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <Progress
+                        value={(r.hours / maxHours) * 100}
+                        className="flex-1"
+                        color="var(--sky)"
+                      />
+                      <span className="w-10 text-right font-semibold">
+                        {r.hours}h
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-3 py-3">
+                    <Stars value={r.rating} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Card>
   )
 }
 
-function Stars({ value }: { value: number }) {
+function Stars({ value }: { value: number | null }) {
   return (
     <span
       className="flex items-center gap-1"
-      aria-label={`${value.toFixed(1)} out of 5`}
+      aria-label={value === null ? 'Not rated' : `${value.toFixed(1)} out of 5`}
     >
       {Array.from({ length: 5 }, (_, i) => (
         <Star
           key={i}
           className={cn(
             'size-3.5',
-            i < Math.round(value)
+            value !== null && i < Math.round(value)
               ? 'fill-(--sun) text-(--sun)'
               : 'text-(--line-2)',
           )}
         />
       ))}
       <span className="ml-1 text-[13px] font-semibold">
-        {value ? value.toFixed(1) : '—'}
+        {value === null ? '—' : value.toFixed(1)}
       </span>
     </span>
   )
@@ -448,22 +479,37 @@ function Stars({ value }: { value: number }) {
 // ---------------------------------------------------------------------------
 
 function MemberProfile({
-  t,
   member,
-  editable,
+  performance,
+  days,
+  timeOff,
+  canEditRole,
+  canEditCerts,
+  canSeeTimeOffTab,
+  actions,
   onClose,
   onAddTimeOff,
 }: {
-  t: Tenant
-  member: Member
-  editable: boolean
+  member: TeamMember
+  performance: MemberPerformance | undefined
+  days: number
+  timeOff: Array<TimeOff>
+  canEditRole: boolean
+  canEditCerts: boolean
+  canSeeTimeOffTab: boolean
+  actions: ReturnType<typeof useMemberMutations>
   onClose: () => void
   onAddTimeOff: () => void
 }) {
-  const metrics = useMetrics(t).get(member.id) ?? { jobs: 0, hours: 0 }
-  const crew = t.crews.find((c) => c.memberIds.includes(member.id))
   const [cert, setCert] = useState('')
   const today = todayISO()
+  const certifications = performance?.certifications ?? []
+  const upcoming = timeOff
+    .filter((x) => x.member_id === member.id && x.end_date >= today)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))
+  const saveCerts = (next: Array<string>) =>
+    void actions.update(member.id, { certifications: next })
+
   return (
     <Drawer
       open
@@ -471,7 +517,11 @@ function MemberProfile({
       width={600}
       title={
         <span className="flex items-center gap-3">
-          <Avatar name={member.display_name} size={44} />
+          <Avatar
+            name={member.display_name}
+            color={member.color ?? undefined}
+            size={44}
+          />
           {member.display_name}
         </span>
       }
@@ -481,7 +531,7 @@ function MemberProfile({
             {ROLE_LABEL[member.role]}
           </Badge>
           <StatusBadge status={member.status} />
-          {member.title} {crew && `· ${crew.name}`}
+          {performance?.crewName && `· ${performance.crewName}`}
         </span>
       }
     >
@@ -490,25 +540,25 @@ function MemberProfile({
           {[
             {
               label: 'Jobs completed',
-              value: metrics.jobs,
-              sub: 'last 90 days',
+              value: performance?.jobs ?? '—',
+              sub: `last ${days} days`,
             },
             {
               label: 'Hours worked',
-              value: `${metrics.hours}h`,
-              sub: 'last 90 days',
+              value: performance ? `${performance.hours}h` : '—',
+              sub: `last ${days} days`,
             },
             {
               label: 'Customer rating',
-              value: member.rating ? member.rating.toFixed(1) : '—',
+              value:
+                performance?.rating != null
+                  ? performance.rating.toFixed(1)
+                  : '—',
               sub: 'out of 5',
             },
           ].map((k) => (
             <Card key={k.label} className="p-4">
-              <p className="flex items-center gap-2 text-xs font-semibold text-(--ink-3)">
-                {k.label}
-                {'sample' in k && <SampleDataBadge />}
-              </p>
+              <p className="text-xs font-semibold text-(--ink-3)">{k.label}</p>
               <p className="crm-display mt-1 text-2xl font-semibold">
                 {k.value}
               </p>
@@ -522,12 +572,12 @@ function MemberProfile({
             Contact information
           </p>
           <p className="flex items-center gap-2 text-sm">
-            <Mail className="size-4 text-(--ink-3)" /> {member.email}
+            <Mail className="size-4 text-(--ink-3)" /> {member.email ?? '—'}
           </p>
           <p className="mt-2 flex items-center gap-2 text-sm">
             <Phone className="size-4 text-(--ink-3)" /> {member.phone || '—'}
           </p>
-          {editable && member.role !== 'owner' && (
+          {canEditRole && (
             <Field
               label="Role"
               className="mt-4"
@@ -535,13 +585,18 @@ function MemberProfile({
             >
               <SelectInput
                 value={member.role}
+                disabled={actions.busy}
                 onChange={(e) => {
-                  actions.updateMember(member.id, {
-                    role: e.target.value as OrgRole,
-                  })
-                  toast(
-                    `${member.display_name} is now ${ROLE_LABEL[e.target.value as OrgRole]}`,
-                  )
+                  const role = e.target.value as Exclude<OrgRole, 'owner'>
+                  void actions
+                    .update(member.id, { role })
+                    .then(
+                      (ok) =>
+                        ok &&
+                        toast(
+                          `${member.display_name} is now ${ROLE_LABEL[role]}`,
+                        ),
+                    )
                 }}
               >
                 {(['admin', 'dispatcher', 'worker'] as const).map((r) => (
@@ -559,23 +614,20 @@ function MemberProfile({
             Certifications
           </p>
           <div className="flex flex-wrap gap-2">
-            {member.certifications.map((c) => (
+            {certifications.map((c) => (
               <span
                 key={c}
                 className="inline-flex items-center gap-1.5 rounded-full bg-(--sage) py-1 pr-1.5 pl-2.5 text-xs font-semibold"
               >
                 <BadgeCheck className="size-3.5 text-(--leaf-600)" /> {c}
-                {editable && (
+                {canEditCerts && (
                   <button
                     type="button"
                     aria-label={`Remove ${c}`}
+                    disabled={actions.busy}
                     className="cursor-pointer rounded-full p-0.5 hover:bg-white"
                     onClick={() =>
-                      actions.updateMember(member.id, {
-                        certifications: member.certifications.filter(
-                          (x) => x !== c,
-                        ),
-                      })
+                      saveCerts(certifications.filter((x) => x !== c))
                     }
                   >
                     <X className="size-3" />
@@ -583,24 +635,23 @@ function MemberProfile({
                 )}
               </span>
             ))}
-            {member.certifications.length === 0 && (
+            {certifications.length === 0 && (
               <p className="text-sm text-(--ink-3)">None on file.</p>
             )}
           </div>
-          {editable && (
+          {canEditCerts && (
             <form
               className="mt-3 flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!cert.trim()) return
-                actions.updateMember(member.id, {
-                  certifications: [...member.certifications, cert.trim()],
-                })
+                saveCerts([...certifications, cert.trim()])
                 setCert('')
               }}
             >
               <TextInput
                 value={cert}
+                maxLength={80}
                 onChange={(e) => setCert(e.target.value)}
                 placeholder="e.g. Pesticide Applicator"
                 aria-label="Add certification"
@@ -609,7 +660,7 @@ function MemberProfile({
                 type="submit"
                 variant="outline"
                 icon={Plus}
-                disabled={!cert.trim()}
+                disabled={!cert.trim() || actions.busy}
               >
                 Add
               </Btn>
@@ -621,94 +672,52 @@ function MemberProfile({
           <p className="mb-3 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
             Availability
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {WEEKDAYS.map(([k, label]) => {
-              const on = member.workDays.includes(k)
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  disabled={!editable}
-                  aria-pressed={on}
-                  onClick={() =>
-                    actions.updateMember(member.id, {
-                      workDays: on
-                        ? member.workDays.filter((d) => d !== k)
-                        : [...member.workDays, k],
-                    })
-                  }
-                  className={cn(
-                    'h-9 w-12 rounded-xl text-xs font-bold',
-                    on
-                      ? 'bg-(--leaf-900) text-(--lime)'
-                      : 'bg-(--cream-2) text-(--ink-3)',
-                    editable && 'cursor-pointer',
-                  )}
-                >
-                  {label}
-                </button>
-              )
-            })}
-          </div>
+          <p className="text-sm">
+            {member.work_days.length === 0
+              ? 'No regular work days'
+              : `${member.work_days.map((d) => WEEKDAY_SHORT[d - 1]).join(', ')} · ${fmtTime(hhmm(member.work_start))}–${fmtTime(hhmm(member.work_end))}`}
+          </p>
           <div className="mt-4 flex items-center justify-between">
             <p className="text-[13px] font-semibold">Time off</p>
-            {editable && (
+            {canSeeTimeOffTab && (
               <Btn variant="ghost" size="sm" icon={Plus} onClick={onAddTimeOff}>
-                Add
+                Manage
               </Btn>
             )}
           </div>
           <ul className="mt-2 space-y-1.5">
-            {member.timeOff
-              .filter((x) => x.end >= today)
-              .map((x) => (
-                <li key={x.id} className="flex items-center gap-2 text-[13px]">
-                  <span
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-[11px] font-bold',
-                      AVAIL_STYLE[x.kind],
-                    )}
-                  >
-                    {AVAILABILITY_LABEL[x.kind]}
-                  </span>
-                  {fmtDate(x.start)}
-                  {x.end !== x.start && ` – ${fmtDate(x.end)}`}
-                </li>
-              ))}
-            {member.timeOff.filter((x) => x.end >= today).length === 0 && (
+            {upcoming.map((x) => (
+              <li key={x.id} className="flex items-center gap-2 text-[13px]">
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] font-bold',
+                    x.status === 'pending'
+                      ? DAY_STATE_STYLE.pending
+                      : DAY_STATE_STYLE[x.kind],
+                  )}
+                >
+                  {KIND_LABEL[x.kind]}
+                  {x.status === 'pending' && ' (pending)'}
+                </span>
+                {fmtDate(x.start_date)}
+                {x.end_date !== x.start_date && ` – ${fmtDate(x.end_date)}`}
+              </li>
+            ))}
+            {upcoming.length === 0 && (
               <li className="text-[13px] text-(--ink-3)">
                 No upcoming time off.
               </li>
             )}
           </ul>
-        </Card>
-
-        <Card className="p-5">
-          <p className="mb-3 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
-            Assigned vehicle
-          </p>
-          {editable ? (
-            <TextInput
-              defaultValue={member.vehicle ?? ''}
-              placeholder="e.g. Truck 2 · Silverado 2500"
-              onBlur={(e) =>
-                e.target.value !== (member.vehicle ?? '') &&
-                actions.updateMember(member.id, {
-                  vehicle: e.target.value || null,
-                })
-              }
-              aria-label="Assigned vehicle"
-            />
-          ) : (
-            <p className="flex items-center gap-2 text-sm">
-              <Truck className="size-4 text-(--ink-3)" />{' '}
-              {member.vehicle ?? 'None'}
+          {performance && (
+            <p className="mt-4 flex items-center gap-1.5 text-xs text-(--ink-3)">
+              <Clock className="size-3" /> Joined{' '}
+              {fmtDate(performance.joinedAt.slice(0, 10), {
+                month: 'short',
+                year: 'numeric',
+              })}
             </p>
           )}
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-(--ink-3)">
-            <Clock className="size-3" /> Joined{' '}
-            {fmtDate(member.joinedAt, { month: 'short', year: 'numeric' })}
-          </p>
         </Card>
       </div>
     </Drawer>

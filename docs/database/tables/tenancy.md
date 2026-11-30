@@ -225,12 +225,13 @@ RLS: office staff (owner, admin, dispatcher) read the company's time off;
 everyone reads their own. There are no write grants; every change goes
 through these `security definer` functions (executable by `authenticated`):
 
-| Function                                          | Who               | Does                                                                    |
-| ------------------------------------------------- | ----------------- | ----------------------------------------------------------------------- |
-| `request_time_off(org, kind, start, end, note)`   | Any active member | Pending request for yourself. No past dates                             |
-| `record_time_off(member, kind, start, end, note)` | Owner, admin      | Approved time off for anyone in the company                             |
-| `review_time_off(id, approve, note)`              | Owner, admin      | Pending → approved / declined. Not your own request (`42501`)           |
-| `cancel_time_off(id)`                             | Member or manager | Members cancel their own pending request; managers cancel anything open |
+| Function                                          | Who               | Does                                                                                                      |
+| ------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `request_time_off(org, kind, start, end, note)`   | Any active member | Pending request for yourself. No past dates                                                               |
+| `record_time_off(member, kind, start, end, note)` | Owner, admin      | Approved time off for anyone in the company                                                               |
+| `review_time_off(id, approve, note)`              | Owner, admin      | Pending → approved / declined. Not your own request (`42501`)                                             |
+| `cancel_time_off(id)`                             | Member or manager | Members cancel their own pending request; managers cancel anything open                                   |
+| `clear_time_off(member, start, end)`              | Owner, admin      | Makes the member available: cancels, trims or splits approved time off in the range. Returns rows changed |
 
 Overlapping pending or approved time off for the same member is refused
 (`55000`). Owners and admins edit `work_days`, `work_start` and `work_end`

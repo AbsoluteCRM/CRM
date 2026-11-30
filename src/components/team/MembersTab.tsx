@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { Users } from 'lucide-react'
+import { Trash2, UserCheck, UserX, Users } from 'lucide-react'
 
 import {
   Avatar,
   Badge,
+  Btn,
   Card,
   EmptyState,
+  Modal,
   SearchInput,
   SelectInput,
   StatusBadge,
 } from '#/components/crm/ui'
+import { cn } from '#/lib/utils'
 import type { TeamMember } from '#/integrations/teams/teams'
 import type { OrgRole } from '#/integrations/organization/permissions'
 
@@ -21,15 +24,38 @@ const ROLE_LABEL: Record<OrgRole, string> = {
   worker: 'Contractor',
 }
 
+/** What owners and admins can do to someone's access from the list. */
+export type MemberAccessActions = {
+  setStatus: (
+    memberId: string,
+    status: 'active' | 'disabled',
+  ) => Promise<boolean>
+  remove: (memberId: string) => Promise<boolean>
+  busy: boolean
+}
+
+type Confirm = { member: TeamMember; action: 'disable' | 'enable' | 'remove' }
+
 export default function MembersTab({
   members,
   isLoading,
   error,
+  access,
+  myMemberId = null,
+  onOpen,
 }: {
   members: Array<TeamMember>
   isLoading: boolean
   error: Error | null
+  /** Shows Disable / Re-enable / Remove. Owners' rows and your own are left out. */
+  access?: MemberAccessActions
+  myMemberId?: string | null
+  /** Opens a member's profile when their name is clicked. */
+  onOpen?: (memberId: string) => void
 }) {
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const manageable = (m: TeamMember) =>
+    access !== undefined && m.role !== 'owner' && m.id !== myMemberId
   const [q, setQ] = useState('')
   const [role, setRole] = useState<'all' | OrgRole>('all')
   const order: Array<OrgRole> = ['owner', 'admin', 'dispatcher', 'worker']
@@ -90,11 +116,22 @@ export default function MembersTab({
                 <th className="px-3 py-3">Role</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-5 py-3">Contact</th>
+                {access && (
+                  <th className="px-5 py-3 text-right">
+                    <span className="sr-only">Access</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.map((m) => (
-                <tr key={m.id} className="border-t border-(--line)">
+                <tr
+                  key={m.id}
+                  className={cn(
+                    'border-t border-(--line)',
+                    m.status === 'disabled' && 'opacity-60',
+                  )}
+                >
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar
@@ -102,7 +139,17 @@ export default function MembersTab({
                         color={m.color ?? undefined}
                         size={36}
                       />
-                      <p className="font-bold">{m.display_name}</p>
+                      {onOpen ? (
+                        <button
+                          type="button"
+                          className="cursor-pointer text-left font-bold hover:underline"
+                          onClick={() => onOpen(m.id)}
+                        >
+                          {m.display_name}
+                        </button>
+                      ) : (
+                        <p className="font-bold">{m.display_name}</p>
+                      )}
                     </div>
                   </td>
                   <td className="px-3 py-3">
@@ -125,12 +172,132 @@ export default function MembersTab({
                     <p>{m.email ?? '—'}</p>
                     <p className="text-xs text-(--ink-3)">{m.phone ?? ''}</p>
                   </td>
+                  {access && (
+                    <td className="px-5 py-3">
+                      {manageable(m) && (
+                        <div className="flex justify-end gap-2">
+                          {m.status === 'active' && (
+                            <Btn
+                              size="sm"
+                              variant="outline"
+                              icon={UserX}
+                              disabled={access.busy}
+                              onClick={() =>
+                                setConfirm({ member: m, action: 'disable' })
+                              }
+                            >
+                              Disable
+                            </Btn>
+                          )}
+                          {m.status === 'disabled' && (
+                            <Btn
+                              size="sm"
+                              variant="outline"
+                              icon={UserCheck}
+                              disabled={access.busy}
+                              onClick={() =>
+                                setConfirm({ member: m, action: 'enable' })
+                              }
+                            >
+                              Re-enable
+                            </Btn>
+                          )}
+                          <Btn
+                            size="sm"
+                            variant="danger"
+                            icon={Trash2}
+                            disabled={access.busy}
+                            aria-label={`Remove ${m.display_name}`}
+                            onClick={() =>
+                              setConfirm({ member: m, action: 'remove' })
+                            }
+                          >
+                            Remove
+                          </Btn>
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {confirm && access && (
+        <ConfirmAccess
+          confirm={confirm}
+          busy={access.busy}
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            const { member, action } = confirm
+            const ok =
+              action === 'remove'
+                ? await access.remove(member.id)
+                : await access.setStatus(
+                    member.id,
+                    action === 'disable' ? 'disabled' : 'active',
+                  )
+            if (ok) setConfirm(null)
+          }}
+        />
+      )}
     </Card>
+  )
+}
+
+const CONFIRM_TEXT = {
+  disable: {
+    title: (n: string) => `Disable ${n}?`,
+    body: 'For a suspension or when someone leaves. They lose access to the company right away and drop off the availability board. Their jobs, hours and history stay, and you can re-enable them later. If they won’t be back, also move them off their crew in Crew builder.',
+    button: 'Disable',
+  },
+  enable: {
+    title: (n: string) => `Re-enable ${n}?`,
+    body: 'They get their access back with the same role.',
+    button: 'Re-enable',
+  },
+  remove: {
+    title: (n: string) => `Remove ${n} for good?`,
+    body: 'This deletes them from the team and can’t be undone. Someone with clock-ins or visit times on record can’t be removed; disable them instead, which keeps their history.',
+    button: 'Remove',
+  },
+}
+
+function ConfirmAccess({
+  confirm,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  confirm: Confirm
+  busy: boolean
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const text = CONFIRM_TEXT[confirm.action]
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={460}
+      title={text.title(confirm.member.display_name)}
+      footer={
+        <>
+          <Btn variant="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            variant={confirm.action === 'enable' ? 'primary' : 'danger'}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {text.button}
+          </Btn>
+        </>
+      }
+    >
+      <p className="text-sm text-(--ink-2)">{text.body}</p>
+    </Modal>
   )
 }
