@@ -56,6 +56,11 @@ export type AvailabilityActions = {
     approve: boolean,
     note?: string | null,
   ) => Promise<boolean>
+  clear: (input: {
+    memberId: string
+    start: string
+    end: string
+  }) => Promise<boolean>
   cancel: (id: string) => Promise<boolean>
   setSchedule: (input: {
     memberId: string
@@ -144,6 +149,7 @@ export function AvailabilityBoard({
   const [recordFor, setRecordFor] = useState<{
     memberId?: string
     date?: string
+    kind?: RecordKind
   } | null>(null)
   const [scheduleFor, setScheduleFor] = useState<TeamMember | null>(null)
   const closedDays = 7 - openWeekdays(hours).length
@@ -246,7 +252,18 @@ export function AvailabilityBoard({
                             type="button"
                             disabled={!clickable}
                             onClick={() =>
-                              setRecordFor({ memberId: m.id, date: d })
+                              setRecordFor({
+                                memberId: m.id,
+                                date: d,
+                                // On a day they're away, the likely fix is
+                                // making them available again.
+                                kind:
+                                  s === 'sick' ||
+                                  s === 'vacation' ||
+                                  s === 'personal'
+                                    ? 'available'
+                                    : undefined,
+                              })
                             }
                             title={`${m.display_name}: ${DAY_STATE_LABEL[s]} on ${fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}`}
                             aria-label={`${m.display_name}, ${fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}: ${DAY_STATE_LABEL[s]}`}
@@ -421,6 +438,11 @@ export function AvailabilityBoard({
             if (ok) toast(`Time off saved for ${name(input.memberId)}`)
             return ok
           }}
+          onMakeAvailable={async (input) => {
+            const ok = await actions.clear(input)
+            if (ok) toast(`${name(input.memberId)} is available on those days`)
+            return ok
+          }}
         />
       )}
       {scheduleFor && (
@@ -570,6 +592,9 @@ export function MyAvailability({
   )
 }
 
+/** What a manager can record: a kind of time off, or "available again". */
+export type RecordKind = TimeOff['kind'] | 'available'
+
 export function TimeOffModal({
   mode,
   members = [],
@@ -577,21 +602,35 @@ export function TimeOffModal({
   busy,
   onClose,
   onSubmit,
+  onMakeAvailable,
 }: {
   mode: 'request' | 'record'
   members?: Array<TeamMember>
-  defaults: { memberId?: string; date?: string }
+  defaults: { memberId?: string; date?: string; kind?: RecordKind }
   busy: boolean
   onClose: () => void
   onSubmit: (input: TimeOffInput & { memberId?: string }) => Promise<boolean>
+  /** Record mode: clears approved time off on the dates. Shows "Available". */
+  onMakeAvailable?: (input: {
+    memberId: string
+    start: string
+    end: string
+  }) => Promise<boolean>
 }) {
   const today = todayISO()
   const [memberId, setMemberId] = useState(
     defaults.memberId ?? members.at(0)?.id ?? '',
   )
-  const [kind, setKind] = useState<TimeOff['kind']>(
-    mode === 'request' ? 'sick' : 'vacation',
+  const canClear = mode === 'record' && onMakeAvailable !== undefined
+  const [kind, setKind] = useState<RecordKind>(
+    defaults.kind === 'available' && !canClear
+      ? 'vacation'
+      : (defaults.kind ?? (mode === 'request' ? 'sick' : 'vacation')),
   )
+  const available = kind === 'available'
+  const kinds: Array<RecordKind> = canClear
+    ? ['available', 'sick', 'vacation', 'personal']
+    : ['sick', 'vacation', 'personal']
   const [start, setStart] = useState(defaults.date ?? today)
   const [end, setEnd] = useState(defaults.date ?? today)
   const [note, setNote] = useState('')
@@ -609,7 +648,9 @@ export function TimeOffModal({
       subtitle={
         mode === 'request'
           ? 'Your manager is asked to approve it.'
-          : 'Saved as approved.'
+          : available
+            ? 'Clears approved time off on these dates.'
+            : 'Saved as approved.'
       }
       footer={
         <>
@@ -619,17 +660,24 @@ export function TimeOffModal({
           <Btn
             disabled={invalid || busy}
             onClick={async () => {
-              const ok = await onSubmit({
-                memberId: mode === 'record' ? memberId : undefined,
-                kind,
-                start,
-                end,
-                note: note.trim() || null,
-              })
+              const ok =
+                kind === 'available'
+                  ? await onMakeAvailable!({ memberId, start, end })
+                  : await onSubmit({
+                      memberId: mode === 'record' ? memberId : undefined,
+                      kind,
+                      start,
+                      end,
+                      note: note.trim() || null,
+                    })
               if (ok) onClose()
             }}
           >
-            {mode === 'request' ? 'Send request' : 'Save'}
+            {mode === 'request'
+              ? 'Send request'
+              : available
+                ? 'Make available'
+                : 'Save'}
           </Btn>
         </>
       }
@@ -656,13 +704,13 @@ export function TimeOffModal({
         )}
         <Field label="Type" className="sm:col-span-2">
           <div className="flex flex-wrap gap-2">
-            {(['sick', 'vacation', 'personal'] as const).map((k) => (
+            {kinds.map((k) => (
               <CheckPill
                 key={k}
                 checked={kind === k}
                 onChange={() => setKind(k)}
               >
-                {KIND_LABEL[k]}
+                {k === 'available' ? 'Available' : KIND_LABEL[k]}
               </CheckPill>
             ))}
           </div>
@@ -688,23 +736,31 @@ export function TimeOffModal({
             onChange={(e) => setEnd(e.target.value)}
           />
         </Field>
-        <Field
-          label="Note (optional)"
-          htmlFor="to-note"
-          className="sm:col-span-2"
-        >
-          <TextInput
-            id="to-note"
-            maxLength={500}
-            value={note}
-            placeholder={
-              mode === 'request'
-                ? 'For example: fever, doctor’s note to follow'
-                : ''
-            }
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
+        {available ? (
+          <p className="text-xs text-(--ink-3) sm:col-span-2">
+            Sick days, vacation and personal time on these dates are removed;
+            longer stretches are shortened or split around them. Their regular
+            days off stay off; change those in their schedule.
+          </p>
+        ) : (
+          <Field
+            label="Note (optional)"
+            htmlFor="to-note"
+            className="sm:col-span-2"
+          >
+            <TextInput
+              id="to-note"
+              maxLength={500}
+              value={note}
+              placeholder={
+                mode === 'request'
+                  ? 'For example: fever, doctor’s note to follow'
+                  : ''
+              }
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        )}
       </div>
     </Modal>
   )
