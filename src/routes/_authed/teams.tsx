@@ -42,6 +42,7 @@ import { AVAILABILITY_LABEL, actions, useTenant } from '#/mocks/crm-store'
 import { addDays, fmtDate, todayISO } from '#/components/crm/format'
 import InvitationDelivery from '#/components/team/InvitationDelivery'
 import CrewBuilder from '#/components/team/CrewBuilder'
+import { ServiceAreasSection } from '#/components/service-areas/ServiceAreasSection'
 import MembersTab from '#/components/team/MembersTab'
 import { useCrewMutations, useCrews } from '#/integrations/crews/crews'
 import {
@@ -256,14 +257,17 @@ function TeamsPage() {
         />
       )}
       {tab === 'crews' && (
-        <CrewBuilder
-          members={realMembers}
-          crews={crews.data}
-          crewsLoading={crews.isLoading}
-          crewsError={crews.error}
-          editable={editable}
-          actions={crewActions}
-        />
+        <div className="grid gap-5">
+          <CrewBuilder
+            members={realMembers}
+            crews={crews.data}
+            crewsLoading={crews.isLoading}
+            crewsError={crews.error}
+            editable={editable}
+            actions={crewActions}
+          />
+          <ServiceAreasSection />
+        </div>
       )}
       {tab === 'availability' && (
         <AvailabilityBoard
