@@ -17,7 +17,11 @@ export const ORG = '0198f0a0-0000-7000-8000-000000000001'
 const CHAIN = [
   'select',
   'eq',
+  'neq',
+  'in',
   'is',
+  'gte',
+  'lte',
   'order',
   'limit',
   'insert',
