@@ -1,0 +1,76 @@
+# Deploying to a cloud server
+
+The app ships as one Docker image (`Dockerfile`). The database and auth stay on
+Supabase (project `skygtamcakhoirlrqlnq`), so the server only runs the web app
+and a Caddy reverse proxy that gets HTTPS certificates automatically.
+
+```
+Browser ──▶ Caddy (80/443) ──▶ app container (Node 22, :3000) ──▶ Supabase
+                                          └──▶ Resend, MapTiler, weather API
+```
+
+GitHub Actions (`.github/workflows/deploy.yml`) builds the image on every push to
+`main`, pushes it to `ghcr.io/absolutecrm/crm`, and, once enabled, SSHes into the
+server to pull and restart it.
+
+## Host
+
+Any small Linux VM with Docker works (Hetzner, DigitalOcean, AWS Lightsail or
+EC2, Azure). 1 vCPU and 2 GB RAM is enough. Open ports 22, 80 and 443.
+
+## One-time server setup
+
+1. Install Docker (`curl -fsSL https://get.docker.com | sh`), then
+   `mkdir -p /opt/absolutecrm`.
+2. Create a deploy user that can run Docker and add the CI public key to its
+   `~/.ssh/authorized_keys`.
+3. Create `/opt/absolutecrm/.env` (never commit it):
+
+   ```
+   SITE_ADDRESS=terraformaflow.com     # or :80 to serve plain HTTP by IP
+   SERVER_URL=https://terraformaflow.com
+   VITE_SUPABASE_URL=https://skygtamcakhoirlrqlnq.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=...
+   SUPABASE_SERVICE_ROLE_KEY=...
+   PORTAL_IP_HMAC_KEY=...             # 32+ random chars
+   RESEND_API_KEY=...
+   RESEND_FROM_EMAIL=requests@terraformaflow.com
+   WEATHER_API_KEY=...
+   MAPTILER_API_KEY=...
+   TURNSTILE_SECRET_KEY=...           # optional
+   ```
+
+4. Point the domain's DNS A record at the server's IP.
+5. In Supabase, add the site URL and redirect URLs (Authentication > URL
+   Configuration) for the production domain.
+
+## GitHub setup
+
+- Repo **variables** (Settings > Secrets and variables > Actions > Variables):
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and any of the optional
+  `VITE_*` values from `.env.example`. These are baked into the browser bundle,
+  so they are public values only.
+- Repo **secrets**: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key).
+- Create an environment named `production` (optional approval gate).
+- Set variable `DEPLOY_ENABLED=true` to switch the deploy job on. Until then the
+  workflow only builds and publishes the image.
+
+## Manual deploy or test run
+
+```bash
+docker build -t crm \
+  --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=... .
+docker run --rm -p 3000:3000 --env-file .env crm
+```
+
+This is also the quickest way to stand up the app for the blocked end-to-end
+test cases.
+
+## Rollback
+
+On the server: `APP_IMAGE=ghcr.io/absolutecrm/crm:<old-sha> docker compose up -d`.
+
+## Not covered
+
+No Kubernetes, autoscaling or staging. Database migrations are still applied to
+Supabase by hand (see `CLAUDE.md`), not by this pipeline.

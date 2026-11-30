@@ -1,0 +1,26 @@
+# Runs on the server (any Linux VM with Docker). Copy this folder there, create
+# `.env` beside it (see docs/deploy.md), then `docker compose up -d`.
+services:
+  app:
+    image: ${APP_IMAGE:-ghcr.io/absolutecrm/crm:latest}
+    restart: unless-stopped
+    env_file: .env # runtime server secrets (RESEND_API_KEY, SUPABASE_SERVICE_ROLE_KEY, ...)
+    expose:
+      - '3000'
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
