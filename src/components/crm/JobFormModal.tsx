@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CalendarPlus } from 'lucide-react'
 
 import { actions, useTenant } from '#/mocks/crm-store'
+import { SampleDataNote } from '#/mocks/SampleDataBadge'
 import { inSeason } from '#/integrations/services/types'
 import {
   Btn,
@@ -125,6 +126,10 @@ export default function JobFormModal({
         </>
       }
     >
+      <SampleDataNote>
+        This form still uses demo clients and doesn’t save to your account, so
+        jobs made here won’t appear in Jobs or the Calendar yet.
+      </SampleDataNote>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Client">
           <SelectInput

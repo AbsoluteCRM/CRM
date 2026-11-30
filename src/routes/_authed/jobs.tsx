@@ -11,6 +11,14 @@ import {
 } from 'lucide-react'
 
 import { useRole } from '#/integrations/organization/use-role'
+import {
+  detectConflicts,
+  rowEnd,
+  serviceNames,
+  useJobBoard,
+  useJobMutations,
+} from '#/integrations/jobs/jobs'
+import type { JobBoard, JobStatus } from '#/integrations/jobs/jobs'
 import PageShell from '#/components/crm/PageShell'
 import JobDrawer from '#/components/crm/JobDrawer'
 import JobFormModal from '#/components/crm/JobFormModal'
@@ -18,11 +26,11 @@ import RouteMap from '#/components/crm/RouteMap'
 import {
   buildRoute,
   driveMinutes,
-  DEPOT,
   optimizeOrder,
   totalDrive,
 } from '#/components/crm/route'
 import {
+  Alert,
   Btn,
   Card,
   CardHeader,
@@ -37,7 +45,6 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
-import { actions, detectConflicts, jobEnd, useTenant } from '#/mocks/crm-store'
 import {
   addDays,
   fmtDate,
@@ -47,8 +54,6 @@ import {
   startOfWeek,
   todayISO,
 } from '#/components/crm/format'
-import type { Tenant } from '#/mocks/crm-store'
-import type { JobStatus } from '#/mocks/crm-types'
 
 export const Route = createFileRoute('/_authed/jobs')({
   validateSearch: (search: Record<string, unknown>): { id?: string } => ({
@@ -57,16 +62,34 @@ export const Route = createFileRoute('/_authed/jobs')({
   component: JobsPage,
 })
 
-type StatusFilter = 'all' | JobStatus
+type StatusFilter = 'all' | 'missed' | JobStatus
 type RangeFilter = 'today' | 'week' | 'upcoming' | 'past30' | 'all'
 
+const DEFAULT_CREW_COLOR = '#2f7350'
+
+/** Company dates for a range filter; a missing end is open. */
+function rangeDates(range: RangeFilter, today: string) {
+  if (range === 'today') return { from: today, to: today }
+  if (range === 'week') {
+    const s = startOfWeek(today)
+    return { from: s, to: addDays(s, 6) }
+  }
+  if (range === 'upcoming') return { from: today }
+  if (range === 'past30') return { from: addDays(today, -30), to: today }
+  return {}
+}
+
 function JobsPage() {
-  const t = useTenant()
   const access = useRole()
   const { id } = Route.useSearch()
   const navigate = useNavigate()
   const [view, setView] = useState<'list' | 'routes'>('list')
   const [creating, setCreating] = useState(false)
+  const [range, setRange] = useState<RangeFilter>('week')
+  const today = todayISO()
+  const board = useJobBoard(rangeDates(range, today))
+  const boardData = board.data
+  const myCrew = boardData?.crews.find((c) => c.id === boardData.myCrewId)
 
   return (
     <PageShell
@@ -75,7 +98,7 @@ function JobsPage() {
       subtitle={
         access.can('manageJobs')
           ? 'Track every job from assignment through completion, and plan each crew’s route.'
-          : `Jobs assigned to ${t.myCrew?.name ?? 'your crew'}.`
+          : `Jobs on ${myCrew?.name ?? 'your crew'}’s published routes.`
       }
       actions={
         access.can('manageJobs') && (
@@ -96,12 +119,15 @@ function JobsPage() {
       />
       {view === 'list' ? (
         <JobsList
-          t={t}
+          board={board.data}
+          loading={board.isLoading}
+          error={board.error?.message ?? null}
+          range={range}
+          onRange={setRange}
           onOpen={(jid) => navigate({ to: '/jobs', search: { id: jid } })}
         />
       ) : (
         <Routes
-          t={t}
           onOpen={(jid) => navigate({ to: '/jobs', search: { id: jid } })}
         />
       )}
@@ -116,44 +142,60 @@ function JobsPage() {
   )
 }
 
-function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
+function JobsList({
+  board,
+  loading,
+  error,
+  range,
+  onRange,
+  onOpen,
+}: {
+  board: JobBoard | undefined
+  loading: boolean
+  error: string | null
+  range: RangeFilter
+  onRange: (r: RangeFilter) => void
+  onOpen: (id: string) => void
+}) {
   const access = useRole()
   const today = todayISO()
   const [status, setStatus] = useState<StatusFilter>('all')
-  const [range, setRange] = useState<RangeFilter>('week')
   const [crew, setCrew] = useState('all')
   const [q, setQ] = useState('')
   const [limit, setLimit] = useState(60)
+  const rowsAll = board?.rows ?? []
+  const crews = board?.crews ?? []
   const conflicts = useMemo(
-    () => detectConflicts(t.jobs, t.crews, t.members),
-    [t.jobs, t.crews, t.members],
+    () => detectConflicts(board?.rows ?? [], board?.crews ?? []),
+    [board],
   )
+  const crewOf = (crewId: string | null) => crews.find((c) => c.id === crewId)
 
-  const inRange = (d: string) => {
-    if (range === 'today') return d === today
-    if (range === 'week')
-      return d >= startOfWeek(today) && d <= addDays(startOfWeek(today), 6)
-    if (range === 'upcoming') return d >= today
-    if (range === 'past30') return d >= addDays(today, -30) && d <= today
-    return true
-  }
-
-  const base = t.visibleJobs.filter((j) => {
-    if (!inRange(j.date)) return false
-    if (crew !== 'all' && (crew === 'none' ? j.crew_id : j.crew_id !== crew))
+  const base = rowsAll.filter((j) => {
+    if (crew !== 'all' && (crew === 'none' ? j.crewId : j.crewId !== crew))
       return false
     const needle = q.trim().toLowerCase()
     if (!needle) return true
-    return `${j.number} ${t.client(j.client_id)?.display_name} ${t.property(j.property_id)?.address_line1}`
+    return `${j.number} ${j.clientName} ${j.address}`
       .toLowerCase()
       .includes(needle)
   })
   const counts: Partial<Record<string, number>> = { all: base.length }
-  base.forEach((j) => (counts[j.status] = (counts[j.status] ?? 0) + 1))
+  base.forEach((j) => {
+    const key =
+      j.status === 'skipped' || j.status === 'no_show' ? 'missed' : j.status
+    counts[key] = (counts[key] ?? 0) + 1
+  })
   const rows = base
-    .filter((j) => status === 'all' || j.status === status)
+    .filter(
+      (j) =>
+        status === 'all' ||
+        j.status === status ||
+        (status === 'missed' &&
+          (j.status === 'skipped' || j.status === 'no_show')),
+    )
     .sort((a, b) =>
-      range === 'past30'
+      range === 'past30' || range === 'all'
         ? (b.date + b.start).localeCompare(a.date + a.start)
         : (a.date + a.start).localeCompare(b.date + b.start),
     )
@@ -169,7 +211,7 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
         />
         <SelectInput
           value={range}
-          onChange={(e) => setRange(e.target.value as RangeFilter)}
+          onChange={(e) => onRange(e.target.value as RangeFilter)}
           className="w-40"
           aria-label="Date range"
         >
@@ -187,7 +229,7 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
             aria-label="Crew"
           >
             <option value="all">All crews</option>
-            {t.crews
+            {crews
               .filter((c) => c.memberIds.length)
               .map((c) => (
                 <option key={c.id} value={c.id}>
@@ -206,7 +248,7 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
           { value: 'all', label: 'All', count: counts.all ?? 0 },
           {
             value: 'scheduled',
-            label: 'Scheduled',
+            label: 'Unassigned',
             count: counts.scheduled ?? 0,
           },
           { value: 'assigned', label: 'Assigned', count: counts.assigned ?? 0 },
@@ -225,8 +267,20 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
             label: 'Cancelled',
             count: counts.cancelled ?? 0,
           },
+          {
+            value: 'missed',
+            label: 'Skipped / no-show',
+            count: counts.missed ?? 0,
+          },
         ]}
       />
+      {error && (
+        <div className="p-4">
+          <Alert tone="danger" title="Couldn’t load jobs">
+            {error}
+          </Alert>
+        </div>
+      )}
       <div className="crm-scroll overflow-x-auto">
         <table className="w-full min-w-[900px] text-left text-sm">
           <thead>
@@ -244,7 +298,7 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
           </thead>
           <tbody>
             {rows.slice(0, limit).map((j) => {
-              const c = t.crew(j.crew_id)
+              const c = crewOf(j.crewId)
               const conflict = conflicts.get(j.id)
               return (
                 <tr
@@ -264,17 +318,16 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
                     </span>
                   </td>
                   <td className="px-3 py-3">
-                    <p className="font-semibold">
-                      {t.client(j.client_id)?.display_name}
-                    </p>
+                    <p className="font-semibold">{j.clientName}</p>
                     <p className="max-w-[220px] truncate text-xs text-(--ink-3)">
-                      {t.property(j.property_id)?.address_line1}
+                      {j.address}
                     </p>
                   </td>
                   <td className="px-3 py-3">
                     {c ? (
                       <span className="flex items-center gap-2">
-                        <ColorDot color={c.color} /> {c.name}
+                        <ColorDot color={c.color ?? DEFAULT_CREW_COLOR} />{' '}
+                        {c.name}
                       </span>
                     ) : (
                       <span className="text-(--ink-3)">Unassigned</span>
@@ -289,21 +342,18 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
                           day: 'numeric',
                         })}
                     <span className="block text-xs text-(--ink-3)">
-                      {fmtTime(j.start)}–{fmtTime(jobEnd(j))}
+                      {fmtTime(j.start)}–{fmtTime(rowEnd(j))}
                     </span>
                   </td>
                   <td className="max-w-[220px] truncate px-3 py-3">
-                    {t
-                      .jobServices(j)
-                      .map((s) => s.name)
-                      .join(', ')}
+                    {serviceNames(j)}
                   </td>
                   <td className="px-3 py-3">
                     <StatusBadge status={j.status} />
                   </td>
                   {access.can('viewRevenue') && (
                     <td className="px-5 py-3 text-right font-semibold">
-                      {money(j.price_cents)}
+                      {j.priceCents === null ? '—' : money(j.priceCents)}
                     </td>
                   )}
                 </tr>
@@ -311,7 +361,12 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
             })}
           </tbody>
         </table>
-        {rows.length === 0 && (
+        {loading && (
+          <p className="p-6 text-center text-sm text-(--ink-3)">
+            Loading jobs…
+          </p>
+        )}
+        {!loading && !error && rows.length === 0 && (
           <EmptyState
             icon={HardHat}
             title="No jobs match"
@@ -334,29 +389,50 @@ function JobsList({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
   )
 }
 
-function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
+function Routes({ onOpen }: { onOpen: (id: string) => void }) {
   const access = useRole()
-  const crews = t.crews.filter(
+  const jobs = useJobMutations()
+  const [date, setDate] = useState(todayISO())
+  const board = useJobBoard({ from: date, to: date })
+  const data = board.data
+  const crews = (data?.crews ?? []).filter(
     (c) =>
       c.memberIds.length > 0 &&
-      (access.can('manageJobs') || c.id === t.myCrew?.id),
+      (access.can('manageJobs') || c.id === data?.myCrewId),
   )
-  const [crewId, setCrewId] = useState(crews.at(0)?.id ?? '')
-  const [date, setDate] = useState(todayISO())
-  const crew = t.crew(crewId)
-  const dayJobs = t.jobs.filter(
-    (j) => j.date === date && j.crew_id === crewId && j.status !== 'cancelled',
+  const [picked, setPicked] = useState<string | null>(null)
+  const crew = crews.find((c) => c.id === picked) ?? crews.at(0)
+  const color = crew?.color ?? DEFAULT_CREW_COLOR
+  const yard = crew?.yard ?? null
+  const dayRows = (data?.rows ?? []).filter(
+    (j) =>
+      j.date === date &&
+      j.crewId === crew?.id &&
+      j.status !== 'cancelled' &&
+      j.status !== 'skipped',
   )
-  const stops = buildRoute(dayJobs, t.property)
-  const drive = totalDrive(stops)
-  const work = dayJobs.reduce((s, j) => s + j.durationMinutes, 0)
+  const stops = buildRoute(dayRows, yard)
+  const drive = totalDrive(stops, yard)
+  const work = dayRows.reduce((s, j) => s + j.durationMinutes, 0)
   const lastStop = stops.at(-1)
-  const finish = lastStop ? jobEnd(lastStop.job) : null
+  const finish = lastStop
+    ? rowEnd({
+        start: lastStop.eta,
+        durationMinutes: lastStop.job.durationMinutes,
+      })
+    : null
+  const routeId = dayRows.find((r) => r.routeId)?.routeId ?? null
   const canOptimize =
     access.can('manageJobs') &&
-    dayJobs.length > 1 &&
-    dayJobs.every((j) => j.status === 'assigned' || j.status === 'scheduled')
+    !!routeId &&
+    dayRows.length > 1 &&
+    dayRows.every((j) => j.status === 'assigned')
+  const lastPlaced = [...stops].reverse().find((s) => s.job.location)
+  const backToYard = driveMinutes(lastPlaced?.job.location ?? null, yard)
 
+  if (board.isLoading) {
+    return <p className="text-sm text-(--ink-3)">Loading routes…</p>
+  }
   if (!crews.length)
     return (
       <EmptyState
@@ -371,14 +447,14 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
         <div className="mb-4 flex flex-wrap items-end gap-3">
           {crews.length > 1 && (
             <Segmented
-              value={crewId}
-              onChange={setCrewId}
+              value={crew?.id ?? ''}
+              onChange={setPicked}
               size="sm"
               options={crews.map((c) => ({
                 value: c.id,
                 label: (
                   <span className="flex items-center gap-1.5">
-                    <ColorDot color={c.color} />
+                    <ColorDot color={c.color ?? DEFAULT_CREW_COLOR} />
                     {c.name.split('·').pop()?.trim()}
                   </span>
                 ),
@@ -394,18 +470,27 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
           </Field>
         </div>
         {stops.length ? (
-          <RouteMap stops={stops} color={crew?.color} onSelect={onOpen} />
+          <RouteMap
+            stops={stops}
+            color={color}
+            depot={yard}
+            onSelect={onOpen}
+          />
         ) : (
           <EmptyState
             icon={Navigation}
             title="No stops on this day"
-            body="Pick another day, or assign jobs to this crew from the calendar."
+            body="Pick another day, or assign jobs to this crew from a job’s details."
           />
         )}
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             { icon: Navigation, label: 'Stops', value: String(stops.length) },
-            { icon: Timer, label: 'Drive time', value: fmtDuration(drive) },
+            {
+              icon: Timer,
+              label: 'Drive time (est.)',
+              value: fmtDuration(drive),
+            },
             { icon: Clock, label: 'On-site work', value: fmtDuration(work) },
             {
               icon: HardHat,
@@ -439,11 +524,16 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
                 variant="accent"
                 size="sm"
                 icon={Sparkles}
-                onClick={() => {
-                  optimizeOrder(dayJobs, t.property).forEach((o) =>
-                    actions.moveJob(o.id, { start: o.start }),
+                disabled={jobs.pending}
+                onClick={async () => {
+                  if (!routeId) return
+                  const order = optimizeOrder(dayRows, yard)
+                  const saved = await jobs.reorderRoute(
+                    routeId,
+                    date,
+                    order.map((o) => ({ visitId: o.id, eta: o.eta })),
                   )
-                  toast('Route re-ordered by shortest drive')
+                  if (saved) toast('Route re-ordered by shortest drive')
                 }}
               >
                 Optimize
@@ -454,9 +544,11 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
         <ol className="flex-1 space-y-0 p-4">
           <li className="flex items-center gap-3 pb-3 text-[13px] text-(--ink-3)">
             <span className="flex size-7 items-center justify-center rounded-lg bg-(--leaf-900) text-[10px] font-bold text-(--lime)">
-              YARD
+              {yard ? 'YARD' : 'GO'}
             </span>
-            Depart from the yard
+            {yard
+              ? 'Depart from the yard'
+              : 'No yard set for this crew; the route starts at the first stop'}
           </li>
           {stops.map((s, i) => (
             <li key={s.job.id} className="relative pl-10">
@@ -465,7 +557,9 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
                 aria-hidden
               />
               <p className="py-1.5 text-[11px] font-semibold text-(--ink-3)">
-                ↓ {s.driveFromPrev} min drive
+                {s.driveFromPrev === null
+                  ? '↓'
+                  : `↓ ${s.driveFromPrev} min drive`}
               </p>
               <button
                 type="button"
@@ -474,22 +568,19 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
               >
                 <span
                   className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                  style={{ background: crew?.color }}
+                  style={{ background: color }}
                 >
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold">
-                    {t.client(s.job.client_id)?.display_name}
+                    {s.job.clientName}
                   </span>
                   <span className="block truncate text-xs text-(--ink-3)">
-                    {s.property.address_line1}
+                    {s.job.address}
                   </span>
                   <span className="block truncate text-xs text-(--ink-2)">
-                    {t
-                      .jobServices(s.job)
-                      .map((x) => x.name)
-                      .join(', ')}
+                    {serviceNames(s.job)}
                   </span>
                 </span>
                 <span className="text-right">
@@ -501,10 +592,10 @@ function Routes({ t, onOpen }: { t: Tenant; onOpen: (id: string) => void }) {
               </button>
             </li>
           ))}
-          {lastStop && (
+          {lastStop && backToYard !== null && (
             <li className="pl-10">
               <p className="py-1.5 text-[11px] font-semibold text-(--ink-3)">
-                ↓ {driveMinutes(lastStop.property, DEPOT)} min back to the yard
+                ↓ {backToYard} min back to the yard
               </p>
             </li>
           )}
