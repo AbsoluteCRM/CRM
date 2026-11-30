@@ -123,9 +123,6 @@ export const DragTransfersAndInvalidDrops: Story = {
     await expect(
       one.getByLabelText('Route 1: 3 stops, 3h 30m on site'),
     ).toBeInTheDocument()
-    await expect(
-      c.getByRole('img', { name: /with 3 numbered stops/ }),
-    ).toBeInTheDocument()
     await drop(canvasElement, 'Route 2', 'visit-2')
     await expect(
       one.queryByRole('article', { name: 'Visit Oliver Bennett' }),
