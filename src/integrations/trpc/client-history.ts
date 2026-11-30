@@ -55,7 +55,9 @@ async function orgTimezone(
 export const clientHistoryRouter = {
   /**
    * Money per client for the client list: lifetime value (payments received,
-   * less refunds), balance due on issued invoices, and overdue invoices.
+   * less refunds), balance due on issued invoices, and how many open
+   * invoices are overdue, partly paid (not yet due) or sent unpaid (not yet
+   * due). Each open invoice is counted once, overdue first.
    */
   summaries: manageClients.query(({ ctx }) =>
     Sentry.startSpan({ name: 'clients.summaries' }, async () => {
@@ -76,21 +78,32 @@ export const clientHistoryRouter = {
       if (payments.error) throw dbError(payments.error)
 
       const today = localToday(timezone)
-      const byClient: Record<
-        string,
-        { lifetimeCents: number; balanceCents: number; overdue: number }
-      > = {}
+      type Summary = {
+        lifetimeCents: number
+        balanceCents: number
+        overdue: number
+        partiallyPaid: number
+        sent: number
+      }
+      const byClient: Record<string, Summary> = {}
       const row = (id: string) =>
-        (byClient[id] ??= { lifetimeCents: 0, balanceCents: 0, overdue: 0 })
+        (byClient[id] ??= {
+          lifetimeCents: 0,
+          balanceCents: 0,
+          overdue: 0,
+          partiallyPaid: 0,
+          sent: 0,
+        })
       for (const p of payments.data)
         row(p.client_id).lifetimeCents += netPaid(p)
       for (const i of invoices.data) {
         const r = row(i.client_id)
         const balance = i.balance_cents ?? 0
         r.balanceCents += balance
-        if (balance > 0 && i.due_date && i.due_date < today) {
-          r.overdue += 1
-        }
+        if (balance <= 0) continue
+        if (i.due_date && i.due_date < today) r.overdue += 1
+        else if (i.status === 'partially_paid') r.partiallyPaid += 1
+        else r.sent += 1
       }
       return byClient
     }),

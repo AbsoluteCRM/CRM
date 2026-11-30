@@ -51,7 +51,7 @@ describe('clients phone numbers', () => {
 })
 
 describe('clients.summaries', () => {
-  it('adds up lifetime value, balance due and overdue invoices per client', async () => {
+  it('adds up lifetime value, balance due and open invoices by state per client', async () => {
     fake.results.invoices = [
       {
         data: [
@@ -66,6 +66,18 @@ describe('clients.summaries', () => {
             status: 'partially_paid',
             balance_cents: 2500,
             due_date: '2026-12-20',
+          },
+          {
+            client_id: OTHER,
+            status: 'sent',
+            balance_cents: 4000,
+            due_date: '2026-12-30',
+          },
+          {
+            client_id: OTHER,
+            status: 'partially_paid',
+            balance_cents: 0,
+            due_date: '2026-10-01',
           },
         ],
         error: null,
@@ -82,8 +94,20 @@ describe('clients.summaries', () => {
       },
     ]
     await expect(caller().clients.summaries(base)).resolves.toEqual({
-      [CLIENT]: { lifetimeCents: 13000, balanceCents: 7500, overdue: 1 },
-      [OTHER]: { lifetimeCents: 3000, balanceCents: 0, overdue: 0 },
+      [CLIENT]: {
+        lifetimeCents: 13000,
+        balanceCents: 7500,
+        overdue: 1,
+        partiallyPaid: 1,
+        sent: 0,
+      },
+      [OTHER]: {
+        lifetimeCents: 3000,
+        balanceCents: 4000,
+        overdue: 0,
+        partiallyPaid: 0,
+        sent: 1,
+      },
     })
     expect(fake.calls).toContainEqual(['invoices.eq', 'organization_id', ORG])
     expect(fake.calls).toContainEqual(['payments.eq', 'organization_id', ORG])

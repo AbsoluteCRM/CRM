@@ -79,6 +79,37 @@ type StatusFilter = 'all' | ClientStatus
 type KindFilter = 'all' | ClientKind
 type Sort = 'name' | 'ltv' | 'recent'
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * One chip for a client's open invoices, most urgent first: overdue, then
+ * partly paid, then sent and unpaid. Null when nothing is owed.
+ */
+function billingChip(
+  m: { overdue: number; partiallyPaid: number; sent: number } | undefined,
+) {
+  if (!m) return null
+  if (m.overdue > 0)
+    return {
+      label: 'Overdue',
+      tone: 'danger' as const,
+      hint: `${plural(m.overdue, 'overdue invoice')}`,
+    }
+  if (m.partiallyPaid > 0)
+    return {
+      label: 'Partially paid',
+      tone: 'sun' as const,
+      hint: `${plural(m.partiallyPaid, 'invoice')} partly paid`,
+    }
+  if (m.sent > 0)
+    return {
+      label: 'Sent',
+      tone: 'sky' as const,
+      hint: `${plural(m.sent, 'invoice')} sent, not yet paid`,
+    }
+  return null
+}
+
 const KIND_LABEL: Record<ClientKind, string> = {
   individual: 'Residential',
   company: 'Commercial',
@@ -95,7 +126,8 @@ function ClientsPage() {
   const [kind, setKind] = useState<KindFilter>('all')
   const [sort, setSort] = useState<Sort>('name')
   const [adding, setAdding] = useState(false)
-  const summaries = useClientSummaries(access.can('viewRevenue'))
+  // Everyone who sees the list sees billing chips; amounts stay revenue-only.
+  const summaries = useClientSummaries()
   const clientMoney: Partial<NonNullable<typeof summaries.data>> =
     summaries.data ?? {}
 
@@ -107,6 +139,7 @@ function ClientsPage() {
         client: c,
         address: clientAddressLines(c),
         ltv: clientMoney[c.id]?.lifetimeCents ?? 0,
+        billing: billingChip(clientMoney[c.id]),
       }))
       .filter(({ client }) => {
         if (status !== 'all' && client.status !== status) return false
@@ -279,7 +312,7 @@ function ClientsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ client, address, ltv }) => (
+                  {rows.map(({ client, address, ltv, billing }) => (
                     <tr
                       key={client.id}
                       onClick={() =>
@@ -334,7 +367,16 @@ function ClientsPage() {
                         </span>
                       </td>
                       <td className="px-3 py-3">
-                        <StatusBadge status={client.status} />
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={client.status} />
+                          {billing && (
+                            <span title={billing.hint}>
+                              <Badge tone={billing.tone} dot>
+                                {billing.label}
+                              </Badge>
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <td className="px-5 py-3 text-right font-semibold">
                         {access.can('viewRevenue') ? money(ltv) : '—'}
