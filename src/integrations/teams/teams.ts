@@ -1,10 +1,13 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { inferRouterOutputs } from '@trpc/server'
 
 import { useAuth } from '#/integrations/auth/context'
 import { useTRPC } from '#/integrations/trpc/react'
 import { useActiveOrgId } from '#/integrations/organization/use-role'
 import type { OrgRole } from '#/integrations/organization/permissions'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
+import { toast } from '#/lib/toast'
+import type { TRPCRouter } from '#/integrations/trpc/router'
 
 import type { Database } from '#/types/database'
 
@@ -70,5 +73,70 @@ export function useInviteTeamMember() {
         return Promise.reject(new Error('No active organization.'))
       return invite.mutateAsync({ ...input, organizationId })
     },
+  }
+}
+
+export type MemberPerformance =
+  inferRouterOutputs<TRPCRouter>['teams']['performance']['members'][number]
+
+/**
+ * Jobs and hours over the last 90 days, customer rating, certifications and
+ * join date per member, from the database. Office staff only.
+ */
+export function useTeamPerformance(enabled = true) {
+  const organizationId = useActiveOrgId()
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.teams.performance.queryOptions({
+      organizationId: organizationId ?? '',
+    }),
+    enabled: enabled && organizationId !== undefined,
+    select: (data) => ({
+      days: data.days,
+      byId: new Map(data.members.map((m) => [m.memberId, m])),
+    }),
+  })
+}
+
+/** Owners and admins: change role, access or certifications, or remove. */
+export function useMemberMutations() {
+  const organizationId = useActiveOrgId()
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: teamMembersKey(organizationId),
+      }),
+      queryClient.invalidateQueries(trpc.teams.performance.pathFilter()),
+      queryClient.invalidateQueries(trpc.crews.list.pathFilter()),
+    ])
+  const opts = (failure: string) => ({
+    scope: { id: 'team-members' },
+    onSettled: refresh,
+    onError: (e: { message: string }) =>
+      toast(`${failure}: ${e.message}`, 'warning'),
+  })
+  const update = useMutation(
+    trpc.teams.updateMember.mutationOptions(opts('Couldn’t save')),
+  )
+  const remove = useMutation(
+    trpc.teams.removeMember.mutationOptions(opts('Couldn’t remove')),
+  )
+  const base = { organizationId: organizationId ?? '' }
+  const ok = () => true
+  const failed = () => false
+  return {
+    update: (
+      memberId: string,
+      patch: {
+        role?: InviteRole
+        status?: 'active' | 'disabled'
+        certifications?: Array<string>
+      },
+    ) => update.mutateAsync({ ...base, memberId, ...patch }).then(ok, failed),
+    remove: (memberId: string) =>
+      remove.mutateAsync({ ...base, memberId }).then(ok, failed),
+    busy: update.isPending || remove.isPending,
   }
 }

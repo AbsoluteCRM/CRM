@@ -32,11 +32,8 @@ import {
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
 import { inSeason } from '#/integrations/services/types'
-import { useTenant } from '#/mocks/crm-store'
-import { SampleDataBadge } from '#/mocks/SampleDataBadge'
 import {
   MONTHS,
-  addDays,
   fmtDuration,
   money,
   parseDate,
@@ -45,6 +42,7 @@ import {
 import {
   toSeasonColumns,
   useServiceMutations,
+  useServiceUsage,
   useServices,
 } from '#/integrations/services/services'
 import PrecipitationFields from '#/components/services/PrecipitationFields'
@@ -95,7 +93,6 @@ const SWATCHES = [
 type Filter = 'all' | 'recurring' | 'one_time' | 'in_season' | 'inactive'
 
 function ServicesPage() {
-  const t = useTenant()
   const access = useRole()
   const services = useServices()
   const mutations = useServiceMutations()
@@ -106,22 +103,9 @@ function ServicesPage() {
   const month = parseDate(todayISO()).getMonth() + 1
   const editable = access.can('manageServices')
 
-  const since = addDays(todayISO(), -30)
-  const usage = (id: string) => {
-    const jobs = t.jobs.filter(
-      (j) =>
-        j.service_ids.includes(id) &&
-        j.status === 'completed' &&
-        j.date >= since,
-    )
-    return {
-      count: jobs.length,
-      revenue: jobs.reduce(
-        (s, j) => s + j.price_cents / j.service_ids.length,
-        0,
-      ),
-    }
-  }
+  const usage = useServiceUsage()
+  const usageFor = (id: string) =>
+    usage.data?.byId.get(id) ?? { visits: 0, revenueCents: 0 }
 
   const isRecurring = (s: Service) =>
     s.frequencies.some((f) => f !== 'one_time')
@@ -215,7 +199,7 @@ function ServicesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((s) => {
-            const u = usage(s.id)
+            const u = usageFor(s.id)
             const seasonal = inSeason(s, month)
             return (
               <Card
@@ -323,11 +307,16 @@ function ServicesPage() {
                       <CalendarRange className="size-3" /> {seasonText(s)}
                     </span>
                     <span className="flex items-center gap-1.5">
-                      {u.count} jobs · 30d
-                      {access.can('viewRevenue')
-                        ? ` · ${money(Math.round(u.revenue / 100) * 100)}`
-                        : ''}
-                      <SampleDataBadge />
+                      {usage.isPending
+                        ? 'Loading usage…'
+                        : usage.isError
+                          ? 'Usage unavailable'
+                          : `${u.visits} ${u.visits === 1 ? 'visit' : 'visits'} · ${usage.data.days}d${
+                              u.revenueCents !== null &&
+                              access.can('viewRevenue')
+                                ? ` · ${money(Math.round(u.revenueCents / 100) * 100)}`
+                                : ''
+                            }`}
                     </span>
                   </p>
                   <SeasonBar service={s} />
