@@ -16,7 +16,7 @@ const OPEN_STATUSES = ['sent', 'partially_paid'] as const
 const ISSUED_STATUSES = ['sent', 'partially_paid', 'paid'] as const
 
 /** The org's calendar date today, "2026-11-30". */
-function localToday(timezone: string, now = new Date()) {
+export function localToday(timezone: string, now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
@@ -40,7 +40,7 @@ function localTime(iso: string | null, timezone: string) {
 const netPaid = (p: { amount_cents: number; refunded_cents: number }) =>
   p.amount_cents - p.refunded_cents
 
-async function orgTimezone(
+export async function orgTimezone(
   supabase: ReturnType<typeof createSupabaseServerClient>,
   organizationId: string,
 ) {
