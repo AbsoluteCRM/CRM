@@ -3,7 +3,11 @@ import { skipToken, useQuery } from '@tanstack/react-query'
 import { useRole } from '#/integrations/organization/use-role'
 import { useTRPC } from '#/integrations/trpc/react'
 import { useOrganization } from '#/integrations/organization/context'
-import { useMyMember } from '#/integrations/teams/teams'
+import { useMyMember, useTeamMembers } from '#/integrations/teams/teams'
+import { useClients } from '#/integrations/clients/clients'
+import { useRequests } from '#/integrations/requests/requests'
+import { rowEnd, serviceNames, useJobBoard } from '#/integrations/jobs/jobs'
+import type { JobBoard, JobRow } from '#/integrations/jobs/jobs'
 import { WeatherBadge, WeatherCard } from '#/components/crm/DashboardWeather'
 import type { WeatherState } from '#/components/crm/DashboardWeather'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -31,7 +35,6 @@ import {
   OTHER_COLOR,
 } from '#/components/crm/charts'
 import {
-  Badge,
   btnClass,
   Card,
   CardHeader,
@@ -40,7 +43,7 @@ import {
   Progress,
   StatusBadge,
 } from '#/components/crm/ui'
-import { jobEnd, useTenant } from '#/mocks/crm-store'
+import { useTenant } from '#/mocks/crm-store'
 import { SampleDataNote } from '#/mocks/SampleDataBadge'
 import {
   addDays,
@@ -54,7 +57,6 @@ import {
   startOfWeek,
   todayISO,
 } from '#/components/crm/format'
-import type { Tenant } from '#/mocks/crm-store'
 import type { ActivityKind, Job } from '#/mocks/crm-types'
 import type { LucideIcon } from 'lucide-react'
 import { themeVars } from '#/components/crm/colors'
@@ -83,11 +85,22 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-function earned(jobs: Array<Job>, from: string, to: string) {
+function earned(jobs: Array<JobRow>, from: string, to: string) {
   return jobs
     .filter((j) => j.status === 'completed' && j.date >= from && j.date <= to)
-    .reduce((s, j) => s + j.price_cents, 0)
+    .reduce((s, j) => s + (j.priceCents ?? 0), 0)
 }
+
+/** What the weather card counts: visits by date and (mock-shaped) status. */
+function weatherJobs(rows: Array<JobRow>): Array<Pick<Job, 'date' | 'status'>> {
+  return rows.map((r) => ({
+    date: r.date,
+    status:
+      r.status === 'skipped' || r.status === 'no_show' ? 'cancelled' : r.status,
+  }))
+}
+
+const minDate = (...dates: Array<string>) => [...dates].sort()[0]
 
 function Delta({ now, before }: { now: number; before: number }) {
   if (!before)
@@ -106,7 +119,6 @@ function Delta({ now, before }: { now: number; before: number }) {
 }
 
 function DashboardPage() {
-  const t = useTenant()
   const access = useRole()
   const { me } = useMyMember()
   // The signed-in member's own name; the greeting stays generic while loading.
@@ -122,6 +134,22 @@ function DashboardPage() {
   )
   // Until the role is known, show the crew view: it has no revenue or team data.
   const crewView = !access.can('manageJobs')
+  // Owners: 12 weeks of history (and last month) for the charts; crews: this
+  // week and the next two.
+  const board = useJobBoard(
+    crewView
+      ? { from: startOfWeek(today), to: addDays(today, 14) }
+      : {
+          from: minDate(
+            addDays(startOfWeek(today), -77),
+            startOfMonth(addDays(startOfMonth(today), -1)),
+            addDays(today, -30),
+          ),
+          to: addDays(today, 14),
+        },
+  )
+  const boardData = board.data
+  const myCrew = boardData?.crews.find((c) => c.id === boardData.myCrewId)
   const weather: WeatherState = {
     data: query.data,
     isError: query.isError,
@@ -136,7 +164,7 @@ function DashboardPage() {
       title={`${greeting()}, ${firstName}`}
       subtitle={
         crewView
-          ? `Here’s what ${t.myCrew?.name ?? 'your crew'} has on today.`
+          ? `Here’s what ${myCrew?.name ?? 'your crew'} has on today.`
           : `Here’s how ${organization?.name ?? 'your company'} is doing today.`
       }
       actions={
@@ -159,14 +187,15 @@ function DashboardPage() {
         </>
       }
     >
-      <SampleDataNote>
-        Jobs, revenue, requests, clients and crews below are demo data. The
-        weather is live.
-      </SampleDataNote>
+      {board.error && (
+        <p className="mb-3 text-xs text-(--clay)">
+          Couldn’t load jobs: {board.error.message}
+        </p>
+      )}
       {crewView ? (
-        <WorkerDay t={t} weather={weather} />
+        <WorkerDay board={board.data} weather={weather} />
       ) : (
-        <OwnerDashboard t={t} weather={weather} />
+        <OwnerDashboard board={board.data} weather={weather} />
       )}
     </PageShell>
   )
@@ -176,15 +205,34 @@ function DashboardPage() {
 // Owner / manager dashboard
 // ---------------------------------------------------------------------------
 
-function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
+function OwnerDashboard({
+  board,
+  weather,
+}: {
+  board: JobBoard | undefined
+  weather: WeatherState
+}) {
   const theme = useAppTheme()
   const themeColors = themeVars(theme)
   const today = todayISO()
   const [range, setRange] = useState<'30d' | '12w'>('30d')
-  const showRevenue = useRole().can('viewRevenue')
+  const access = useRole()
+  const showRevenue = access.can('viewRevenue')
+  const { organization } = useOrganization()
+  const requestsQ = useRequests(
+    organization?.id,
+    access.can('manageRequests'),
+  ).requests
+  const clientsQ = useClients()
+  const membersQ = useTeamMembers()
+  const rows = useMemo(() => board?.rows ?? [], [board])
 
   const stats = useMemo(() => {
-    const jobs = t.jobs
+    const jobs = rows
+    const requests = requestsQ.data ?? []
+    const clients = clientsQ.data ?? []
+    const members = membersQ.data ?? []
+    const crews = board?.crews ?? []
     const weekStart = startOfWeek(today)
     const monthStart = startOfMonth(today)
     const daysIntoWeek = Math.round(
@@ -194,20 +242,25 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
     const prevMonthStart = startOfMonth(addDays(monthStart, -1))
 
     const todays = jobs.filter(
-      (j) => j.date === today && j.status !== 'cancelled',
+      (j) =>
+        j.date === today && j.status !== 'cancelled' && j.status !== 'skipped',
     )
     const last30 = addDays(today, -30)
-    const recentRequests = t.requests.filter(
-      (r) => r.submittedAt.slice(0, 10) >= last30,
+    const recentRequests = requests.filter(
+      (r) => r.submitted_at.slice(0, 10) >= last30,
     )
 
-    const crewsWithMembers = t.crews.filter((c) => c.memberIds.length > 0)
+    const crewsWithMembers = crews.filter((c) => c.memberIds.length > 0)
     const activeCrews = crewsWithMembers.filter((c) =>
-      todays.some((j) => j.crew_id === c.id),
+      todays.some((j) => j.crewId === c.id),
     )
     const availableCrews = crewsWithMembers.filter(
       (c) =>
-        !todays.some((j) => j.crew_id === c.id && j.status !== 'completed'),
+        !todays.some(
+          (j) =>
+            j.crewId === c.id &&
+            (j.status === 'assigned' || j.status === 'in_progress'),
+        ),
     )
 
     return {
@@ -230,38 +283,43 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
       jobs: {
         today: todays.length,
         completed: todays.filter((j) => j.status === 'completed').length,
-        pending: todays.filter((j) => j.status !== 'completed').length,
+        pending: todays.filter(
+          (j) =>
+            j.status === 'scheduled' ||
+            j.status === 'assigned' ||
+            j.status === 'in_progress',
+        ).length,
         unassigned: jobs.filter(
           (j) => j.date >= today && j.status === 'scheduled',
         ).length,
       },
       requests: {
-        new: t.requests.filter((r) => r.status === 'submitted').length,
+        new: requests.filter((r) => r.status === 'submitted').length,
         approved: recentRequests.filter((r) =>
           ['approved', 'scheduled', 'converted'].includes(r.status),
         ).length,
         rejected: recentRequests.filter((r) => r.status === 'rejected').length,
-        open: t.requests.filter((r) =>
+        open: requests.filter((r) =>
           ['submitted', 'reviewing', 'estimated'].includes(r.status),
         ).length,
       },
       clients: {
-        total: t.clients.filter((c) => c.status !== 'lead').length,
-        newThisMonth: t.clients.filter(
-          (c) => c.createdAt.slice(0, 10) >= monthStart,
+        total: clients.filter((c) => c.status !== 'lead').length,
+        newThisMonth: clients.filter(
+          (c) => c.created_at.slice(0, 10) >= monthStart,
         ).length,
-        leads: t.clients.filter((c) => c.status === 'lead').length,
+        leads: clients.filter((c) => c.status === 'lead').length,
       },
       teams: {
         active: activeCrews.length,
         available: availableCrews.length,
         total: crewsWithMembers.length,
-        people: t.members.filter(
+        people: members.filter(
           (m) => m.status === 'active' && m.role === 'worker',
         ).length,
       },
     }
-  }, [t, today])
+  }, [rows, board, requestsQ.data, clientsQ.data, membersQ.data, today])
 
   const trend = useMemo(() => {
     if (range === '30d') {
@@ -269,7 +327,7 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
         const d = addDays(today, i - 29)
         return {
           label: fmtDate(d, { month: 'short', day: 'numeric' }),
-          value: earned(t.jobs, d, d),
+          value: earned(rows, d, d),
           detail: fmtDate(d, {
             weekday: 'short',
             month: 'short',
@@ -283,11 +341,11 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
       const s = addDays(ws, (i - 11) * 7)
       return {
         label: fmtDate(s),
-        value: earned(t.jobs, s, addDays(s, 6)),
+        value: earned(rows, s, addDays(s, 6)),
         detail: `Week of ${fmtDate(s)}`,
       }
     })
-  }, [t.jobs, range, today])
+  }, [rows, range, today])
 
   const completedWeekly = useMemo(() => {
     const ws = startOfWeek(today)
@@ -296,29 +354,32 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
       const e = addDays(s, 6)
       return {
         label: i === 7 ? 'This wk' : fmtDate(s),
-        value: t.jobs.filter(
+        value: rows.filter(
           (j) => j.status === 'completed' && j.date >= s && j.date <= e,
         ).length,
         detail: `Week of ${fmtDate(s)}`,
       }
     })
-  }, [t.jobs, today])
+  }, [rows, today])
 
   const breakdown = useMemo(() => {
     const since = addDays(today, -30)
     const totals = new Map<string, number>()
-    t.jobs
+    rows
       .filter((j) => j.status === 'completed' && j.date >= since)
       .forEach((j) => {
+        const names = j.services.length
+          ? j.services.map((x) => x.name)
+          : [j.title]
         // Roles without revenue access see the share of jobs, not dollars.
-        const share = (showRevenue ? j.price_cents : 1) / j.service_ids.length
-        j.service_ids.forEach((id) =>
-          totals.set(id, (totals.get(id) ?? 0) + share),
+        const share = (showRevenue ? (j.priceCents ?? 0) : 1) / names.length
+        names.forEach((name) =>
+          totals.set(name, (totals.get(name) ?? 0) + share),
         )
       })
     const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1])
-    const top = sorted.slice(0, 4).map(([id, value], i) => ({
-      label: t.service(id)?.name ?? 'Service',
+    const top = sorted.slice(0, 4).map(([name, value], i) => ({
+      label: name,
       value: Math.round(value),
       color: CATEGORICAL[i],
     }))
@@ -330,7 +391,7 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
         color: OTHER_COLOR,
       })
     return top
-  }, [t, today, showRevenue])
+  }, [rows, today, showRevenue])
 
   const r = stats.revenue
 
@@ -412,7 +473,7 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
               </div>
             </div>
           </section>
-          <WeatherCard weather={weather} jobs={t.jobs} />
+          <WeatherCard weather={weather} jobs={weatherJobs(rows)} />
         </>
       )}
 
@@ -494,7 +555,9 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
         />
       </div>
 
-      {!showRevenue && <WeatherCard weather={weather} jobs={t.jobs} />}
+      {!showRevenue && (
+        <WeatherCard weather={weather} jobs={weatherJobs(rows)} />
+      )}
 
       {/* Charts */}
       <Card className={showRevenue ? 'lg:col-span-6' : 'lg:col-span-4'}>
@@ -553,8 +616,8 @@ function OwnerDashboard({ t, weather }: { t: Tenant; weather: WeatherState }) {
       </Card>
 
       {/* Today + activity */}
-      <TodayByCrew t={t} />
-      <ActivityFeed t={t} />
+      <TodayByCrew board={board} />
+      <ActivityFeed />
     </div>
   )
 }
@@ -610,11 +673,12 @@ function KpiGroup({
   )
 }
 
-function TodayByCrew({ t }: { t: Tenant }) {
+function TodayByCrew({ board }: { board: JobBoard | undefined }) {
   const today = todayISO()
-  const crews = t.crews.filter((c) => c.memberIds.length > 0)
-  const unassigned = t.jobs.filter(
-    (j) => j.date === today && !j.crew_id && j.status !== 'cancelled',
+  const rows = board?.rows ?? []
+  const crews = (board?.crews ?? []).filter((c) => c.memberIds.length > 0)
+  const unassigned = rows.filter(
+    (j) => j.date === today && j.status === 'scheduled',
   )
   return (
     <Card className="lg:col-span-8">
@@ -637,18 +701,22 @@ function TodayByCrew({ t }: { t: Tenant }) {
           />
         )}
         {crews.map((crew) => {
-          const jobs = t.jobs
+          const color = crew.color ?? '#2f7350'
+          const jobs = rows
             .filter(
               (j) =>
                 j.date === today &&
-                j.crew_id === crew.id &&
-                j.status !== 'cancelled',
+                j.crewId === crew.id &&
+                j.status !== 'cancelled' &&
+                j.status !== 'skipped',
             )
             .sort((a, b) => a.start.localeCompare(b.start))
-          const done = jobs.filter((j) => j.status === 'completed').length
+          const done = jobs.filter(
+            (j) => j.status === 'completed' || j.status === 'no_show',
+          ).length
           const current =
             jobs.find((j) => j.status === 'in_progress') ??
-            jobs.find((j) => j.status !== 'completed')
+            jobs.find((j) => j.status === 'assigned')
           return (
             <div
               key={crew.id}
@@ -656,7 +724,7 @@ function TodayByCrew({ t }: { t: Tenant }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <ColorDot color={crew.color} />
+                  <ColorDot color={color} />
                   <p className="truncate text-sm font-bold">{crew.name}</p>
                 </div>
                 <span className="text-xs font-semibold text-(--ink-3)">
@@ -666,24 +734,25 @@ function TodayByCrew({ t }: { t: Tenant }) {
               <Progress
                 className="mt-3"
                 value={jobs.length ? (done / jobs.length) * 100 : 0}
-                color={crew.color}
+                color={color}
               />
               {current ? (
-                <div className="mt-3 flex items-center justify-between gap-2 text-[13px]">
+                <Link
+                  to="/jobs"
+                  search={{ id: current.id }}
+                  className="mt-3 flex items-center justify-between gap-2 text-[13px] text-(--ink) no-underline"
+                >
                   <div className="min-w-0">
                     <p className="truncate font-semibold">
-                      {t.client(current.client_id)?.display_name}
+                      {current.clientName}
                     </p>
                     <p className="truncate text-xs text-(--ink-3)">
-                      {fmtTime(current.start)}–{fmtTime(jobEnd(current))} ·{' '}
-                      {t
-                        .jobServices(current)
-                        .map((s) => s.name)
-                        .join(', ')}
+                      {fmtTime(current.start)}–{fmtTime(rowEnd(current))} ·{' '}
+                      {serviceNames(current)}
                     </p>
                   </div>
                   <StatusBadge status={current.status} />
-                </div>
+                </Link>
               ) : (
                 <p className="mt-3 text-[13px] text-(--ink-3)">
                   {jobs.length
@@ -696,7 +765,7 @@ function TodayByCrew({ t }: { t: Tenant }) {
         })}
         {unassigned.length > 0 && (
           <Link
-            to="/calendar"
+            to="/jobs"
             className="flex items-center justify-between rounded-2xl border border-dashed border-(--sun) bg-(--sun-100) p-4 text-[13px] font-semibold text-(--ink) no-underline sm:col-span-2"
           >
             {unassigned.length} job{unassigned.length === 1 ? '' : 's'} today
@@ -709,11 +778,16 @@ function TodayByCrew({ t }: { t: Tenant }) {
   )
 }
 
-function ActivityFeed({ t }: { t: Tenant }) {
+/** Still demo data: there is no activity log in the database yet. */
+function ActivityFeed() {
+  const t = useTenant()
   return (
     <Card className="lg:col-span-4">
       <CardHeader title="Recent activity" subtitle="Across your workspace" />
-      <ol className="relative space-y-1 p-3">
+      <div className="px-5 pt-3">
+        <SampleDataNote>Activity is still demo data.</SampleDataNote>
+      </div>
+      <ol className="relative space-y-1 px-3 pb-3">
         {t.activity.slice(0, 9).map((a) => {
           const Icon = ACTIVITY_ICON[a.kind]
           return (
@@ -750,15 +824,28 @@ function ActivityFeed({ t }: { t: Tenant }) {
 // Contractor view
 // ---------------------------------------------------------------------------
 
-function WorkerDay({ t, weather }: { t: Tenant; weather: WeatherState }) {
+function WorkerDay({
+  board,
+  weather,
+}: {
+  board: JobBoard | undefined
+  weather: WeatherState
+}) {
   const theme = useAppTheme()
   const today = todayISO()
-  const mine = t.visibleJobs
+  // Workers' boards hold only their crew's published routes.
+  const mine = board?.rows ?? []
+  const myCrew = board?.crews.find((c) => c.id === board.myCrewId)
+  const live = (j: JobRow) => j.status !== 'cancelled' && j.status !== 'skipped'
   const todayJobs = mine
-    .filter((j) => j.date === today && j.status !== 'cancelled')
-    .sort((a, b) => a.start.localeCompare(b.start))
+    .filter((j) => j.date === today && live(j))
+    .sort(
+      (a, b) =>
+        (a.sequence ?? Infinity) - (b.sequence ?? Infinity) ||
+        a.start.localeCompare(b.start),
+    )
   const upcoming = mine
-    .filter((j) => j.date > today && j.status !== 'cancelled')
+    .filter((j) => j.date > today && live(j))
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
     .slice(0, 6)
   const done = todayJobs.filter((j) => j.status === 'completed').length
@@ -777,7 +864,7 @@ function WorkerDay({ t, weather }: { t: Tenant; weather: WeatherState }) {
         />
         <div className="relative flex flex-col lg:absolute lg:inset-0 lg:p-6">
           <p className="text-[11px] font-bold tracking-[0.16em] text-(--lime) uppercase">
-            My day · {t.myCrew?.name}
+            My day · {myCrew?.name ?? 'No crew yet'}
           </p>
           <p className="crm-display mt-2 text-4xl font-semibold">
             {done} of {todayJobs.length} jobs done
@@ -803,15 +890,11 @@ function WorkerDay({ t, weather }: { t: Tenant; weather: WeatherState }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">
-                      {t.client(j.client_id)?.display_name}
+                      {j.clientName}
                     </span>
                     <span className="block truncate text-xs text-(--cream)/60">
-                      {fmtTime(j.start)} ·{' '}
-                      {t.property(j.property_id)?.address_line1} ·{' '}
-                      {t
-                        .jobServices(j)
-                        .map((s) => s.name)
-                        .join(', ')}
+                      {fmtTime(j.eta ?? j.start)} · {j.address} ·{' '}
+                      {serviceNames(j)}
                     </span>
                   </span>
                   <StatusBadge status={j.status} />
@@ -820,51 +903,49 @@ function WorkerDay({ t, weather }: { t: Tenant; weather: WeatherState }) {
             ))}
             {todayJobs.length === 0 && (
               <p className="text-sm text-(--cream)/70">
-                No jobs assigned today.
+                No jobs on your published routes today.
               </p>
             )}
           </ol>
         </div>
       </section>
       <div className="flex flex-col gap-5 lg:col-span-4">
-        <WeatherCard weather={weather} jobs={t.jobs} />
+        <WeatherCard weather={weather} jobs={weatherJobs(mine)} />
         <Card className="p-5">
           <p className="text-xs font-semibold text-(--ink-3)">
             Completed this week
           </p>
           <p className="crm-display mt-1 text-4xl font-semibold">{weekDone}</p>
-          <p className="mt-1 text-xs text-(--ink-3)">
-            Rating {t.me?.rating.toFixed(1)} <Badge tone="lime">Top crew</Badge>
-          </p>
+          {board?.myRating != null && (
+            <p className="mt-1 text-xs text-(--ink-3)">
+              Rating {board.myRating.toFixed(1)}
+            </p>
+          )}
         </Card>
       </div>
       <Card className="lg:col-span-12">
         <CardHeader title="Coming up" subtitle="Next assigned jobs" />
         <div className="divide-y divide-(--line) px-5 pb-3">
           {upcoming.map((j) => (
-            <div
+            <Link
               key={j.id}
-              className="flex items-center justify-between gap-3 py-3 text-sm"
+              to="/jobs"
+              search={{ id: j.id }}
+              className="flex items-center justify-between gap-3 py-3 text-sm text-(--ink) no-underline"
             >
               <div className="min-w-0">
-                <p className="truncate font-semibold">
-                  {t.client(j.client_id)?.display_name}
-                </p>
+                <p className="truncate font-semibold">{j.clientName}</p>
                 <p className="truncate text-xs text-(--ink-3)">
                   {fmtDate(j.date, {
                     weekday: 'short',
                     month: 'short',
                     day: 'numeric',
                   })}{' '}
-                  · {fmtTime(j.start)} ·{' '}
-                  {t
-                    .jobServices(j)
-                    .map((s) => s.name)
-                    .join(', ')}
+                  · {fmtTime(j.start)} · {serviceNames(j)}
                 </p>
               </div>
               <StatusBadge status={j.status} />
-            </div>
+            </Link>
           ))}
           {upcoming.length === 0 && <EmptyState title="Nothing upcoming" />}
         </div>
