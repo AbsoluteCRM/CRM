@@ -37,8 +37,10 @@ import {
   DAY_STATE_STYLE,
   KIND_LABEL,
   WEEKDAY_SHORT,
+  businessOpen,
   dayState,
   hhmm,
+  isoWeekday,
   openWeekdays,
 } from './availability-utils'
 import type { DayState } from './availability-utils'
@@ -191,7 +193,7 @@ export function AvailabilityBoard({
               body="Invite people from the Team list."
             />
           ) : (
-            <table className="w-full min-w-[900px] border-separate border-spacing-1 text-xs">
+            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-1 text-xs">
               <thead>
                 <tr>
                   <th className="w-52" />
@@ -252,18 +254,7 @@ export function AvailabilityBoard({
                             type="button"
                             disabled={!clickable}
                             onClick={() =>
-                              setRecordFor({
-                                memberId: m.id,
-                                date: d,
-                                // On a day they're away, the likely fix is
-                                // making them available again.
-                                kind:
-                                  s === 'sick' ||
-                                  s === 'vacation' ||
-                                  s === 'personal'
-                                    ? 'available'
-                                    : undefined,
-                              })
+                              setRecordFor({ memberId: m.id, date: d })
                             }
                             title={`${m.display_name}: ${DAY_STATE_LABEL[s]} on ${fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}`}
                             aria-label={`${m.display_name}, ${fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}: ${DAY_STATE_LABEL[s]}`}
@@ -440,7 +431,32 @@ export function AvailabilityBoard({
           }}
           onMakeAvailable={async (input) => {
             const ok = await actions.clear(input)
-            if (ok) toast(`${name(input.memberId)} is available on those days`)
+            if (!ok) return false
+            // Time off is cleared, but a regular day off only changes in
+            // their schedule, so say so when the range has one.
+            const member = members.find((m) => m.id === input.memberId)
+            const dates: Array<string> = []
+            for (let d = input.start; d <= input.end; d = addDays(d, 1)) {
+              dates.push(d)
+            }
+            const open = dates.filter((d) => businessOpen(hours, d))
+            const offDays = member
+              ? open.filter((d) => !member.work_days.includes(isoWeekday(d)))
+              : []
+            const who = name(input.memberId)
+            if (offDays.length === 0) {
+              toast(`${who} is available on those days`)
+            } else if (offDays.length === open.length) {
+              toast(
+                `Change ${who}’s schedule to make them available on those days`,
+                'info',
+              )
+            } else {
+              toast(
+                `${who} is available on their working days. Change ${who}’s schedule to make them available on their days off`,
+                'info',
+              )
+            }
             return ok
           }}
         />
@@ -622,10 +638,12 @@ export function TimeOffModal({
     defaults.memberId ?? members.at(0)?.id ?? '',
   )
   const canClear = mode === 'record' && onMakeAvailable !== undefined
+  // Managers start on "Available"; contractors requesting start on "Sick".
   const [kind, setKind] = useState<RecordKind>(
     defaults.kind === 'available' && !canClear
       ? 'vacation'
-      : (defaults.kind ?? (mode === 'request' ? 'sick' : 'vacation')),
+      : (defaults.kind ??
+          (canClear ? 'available' : mode === 'request' ? 'sick' : 'vacation')),
   )
   const available = kind === 'available'
   const kinds: Array<RecordKind> = canClear
@@ -738,9 +756,8 @@ export function TimeOffModal({
         </Field>
         {available ? (
           <p className="text-xs text-(--ink-3) sm:col-span-2">
-            Sick days, vacation and personal time on these dates are removed;
-            longer stretches are shortened or split around them. Their regular
-            days off stay off; change those in their schedule.
+            Sick days, vacation and personal time on these dates are removed.
+            Their regular days off stay off; change those in their schedule.
           </p>
         ) : (
           <Field

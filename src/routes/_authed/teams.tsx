@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  Award,
   BadgeCheck,
   Clock,
   Mail,
@@ -363,9 +362,9 @@ function PerformanceTab({
             className="w-44"
             aria-label="Sort by"
           >
-            <option value="jobs">Sort: Jobs completed</option>
-            <option value="hours">Sort: Hours worked</option>
-            <option value="rating">Sort: Rating</option>
+            <option value="jobs">Jobs completed</option>
+            <option value="hours">Hours worked</option>
+            <option value="rating">Rating</option>
           </SelectInput>
         }
       />
@@ -408,15 +407,6 @@ function PerformanceTab({
                       <div>
                         <p className="flex items-center gap-1.5 font-bold">
                           {r.m.display_name}
-                          {i === 0 &&
-                            (sort === 'rating'
-                              ? (r.rating ?? 0) > 0
-                              : r[sort] > 0) && (
-                              <Award
-                                className="size-4 text-(--sun)"
-                                aria-label="Top performer"
-                              />
-                            )}
                         </p>
                         <p className="text-xs text-(--ink-3)">
                           {r.crewName ?? 'No crew'}
