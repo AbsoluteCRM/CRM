@@ -4,7 +4,7 @@ screen-spec conventions.
 | Screen         | Route               | What it shows                                                    |
 | -------------- | ------------------- | ---------------------------------------------------------------- |
 | Request portal | `/portal/$orgSlug`  | A business's services; a modal to send a request for one of them |
-| Requests       | `/_authed/requests` | Organization requests, filters, and read-only details            |
+| Requests       | `/_authed/requests` | Organization requests, quotes, and approved visit scheduling     |
 
 ## Internal Requests
 
@@ -14,9 +14,9 @@ screen-spec conventions.
 **Layout**: The existing request pipeline counts, search field, and status
 filters are retained. The table shows the customer's name and address, service,
 submission date and relative time, source, and status. Selecting a row opens a
-read-only details drawer with contact information, address, service, notes,
-source, submission time, and status. There are no create, quote, schedule,
-convert, or status-change actions.
+drawer with contact information, address, service, notes, source, submission
+time, and status. The workspace shows quote revisions, an internal note, and
+scheduling controls when a request and quote are approved.
 
 **States**:
 
@@ -48,6 +48,17 @@ read-only live data. Request creation and status changes remain deferred.
 **Code**: [`src/routes/_authed/requests.tsx`](../../src/routes/_authed/requests.tsx),
 [`src/components/requests/RequestsPanel.tsx`](../../src/components/requests/RequestsPanel.tsx),
 [`src/integrations/requests/requests.ts`](../../src/integrations/requests/requests.ts).
+
+## Schedule an approved visit
+
+- **Route** `/requests`, in the selected request drawer.
+- **Roles** Owner, admin, and dispatcher.
+- **Layout** Schedule visit appears beside an approved quote revision and in its quote view. The form shows the requested address, an existing client property selector or the shared new-property address fields, visit date, duration, and an optional arrival window.
+- **States** Properties load before the form opens. A save disables the form while pending. Failures keep the fields available for retry. A converted quote links to the job. The linked job number remains visible if the visit is missing. An unscheduled visit can be opened in Jobs and needs a date before it can be routed.
+- **Interactions** Confirm the property and local date, then schedule the one-time visit. The returned date and visit open the available jobs pool in Route Builder. A manually entered property can be assigned to a route before a map location is added.
+- **Data** `quotes.listForRequest`, `properties.list`, `requests.scheduleVisit`, and `requests.linkedJob`.
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Code** `src/components/requests/RequestWorkspace.tsx`, `RequestDetail.tsx`, and `ScheduleVisitForm.tsx`.
 
 ## Request portal
 

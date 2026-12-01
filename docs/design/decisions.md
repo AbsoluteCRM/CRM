@@ -142,3 +142,7 @@ straight lines. Visits the solver cannot fit stay at the end of their route
 with no arrival time. See [Route Builder UI](../route-builder/ui.md), the
 [ops guide](../ops/optimizer.md) and the [plan](../plans/route-optimizer.md).
 Screenshots are pending.
+
+## 2026-11-30 — Schedule and publish approved request work
+
+The user approved using Requests → Approved as the dispatch queue. Staff confirm the property and schedule a one-time visit from the accepted quote. The visit opens on its scheduled date in Route Builder, where staff can place it manually or build by service area. Publishing shares the finished route with the crew. The original quote link and conversation stay available until the link expires or is revoked. See [Requests](../requests/ui.md#schedule-an-approved-visit), [Quotes](../quotes/ui.md#approved-quote-after-dispatch), and [Route Builder](../route-builder/ui.md#schedule-links-and-publication).

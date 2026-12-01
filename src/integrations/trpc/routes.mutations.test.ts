@@ -56,6 +56,11 @@ const MUTATIONS = {
     fn: 'remove_route_stop',
     args: { p_stop_id: STOP },
   },
+  publish: {
+    input: { routeId: ROUTE },
+    fn: 'publish_route',
+    args: { p_route_id: ROUTE },
+  },
   delete: {
     input: { routeId: ROUTE },
     fn: 'delete_route',
@@ -178,6 +183,11 @@ describe('routes mutation results', () => {
   it('create returns the new route id', async () => {
     fake.rpc = { data: NEW_ID, error: null }
     await expect(run('create')).resolves.toEqual({ id: NEW_ID })
+  })
+
+  it('publish returns the published route id', async () => {
+    fake.rpc = { data: ROUTE, error: null }
+    await expect(run('publish')).resolves.toEqual({ id: ROUTE })
   })
 
   it('assignCrew returns the replacement route id', async () => {

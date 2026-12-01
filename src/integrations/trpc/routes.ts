@@ -32,7 +32,7 @@ const VISIT_FIELDS =
 
 // `optimization_runs` is the run that produced the result (or null), used to
 // tell whether the result is stale. See src/integrations/routes/optimization.ts.
-const ROUTE_FIELDS = `id, route_date, status, crew_id, planned_start, planned_end, total_distance_m, total_duration_s, polyline, optimized_stop_count, updated_at, optimization_run_id, optimization_runs(id, provider, finished_at, unassigned_visit_ids), crews(id, name, color, vehicle), route_stops(id, sequence, is_locked, visit_id, planned_arrival, planned_departure, travel_distance_m, travel_duration_s, updated_at, visits(${VISIT_FIELDS}))`
+const ROUTE_FIELDS = `id, route_date, status, crew_id, planned_start, planned_end, total_distance_m, total_duration_s, polyline, optimized_stop_count, updated_at, published_at, optimization_run_id, optimization_runs(id, provider, finished_at, unassigned_visit_ids), crews(id, name, color, vehicle), route_stops(id, sequence, is_locked, visit_id, planned_arrival, planned_departure, travel_distance_m, travel_duration_s, updated_at, visits(${VISIT_FIELDS}))`
 
 // Only these routes accept edits; the database enforces the same rule.
 const EDITABLE = new Set(['draft', 'optimized'])
@@ -168,6 +168,17 @@ const RUNNER_CODES = {
 } as const
 
 export const routesRouter = {
+  publish: manageRoutes
+    .input(z.object({ routeId: z.uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('publish_route', {
+        p_organization_id: ctx.organizationId,
+        p_route_id: input.routeId,
+      })
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
+
   // The date's routes: crew, ordered stops with their visit summaries, totals.
   list: manageRoutes.input(z.object({ date })).query(async ({ ctx, input }) => {
     const { data, error } = await ctx.supabase
@@ -212,7 +223,7 @@ export const routesRouter = {
         },
         // Road figures from the last optimization; null until one has run.
         road:
-          route.status === 'optimized' && route.total_duration_s != null
+          route.status !== 'draft' && route.total_duration_s != null
             ? {
                 distanceM: route.total_distance_m ?? null,
                 durationS: route.total_duration_s,
@@ -220,9 +231,9 @@ export const routesRouter = {
                 provider: run?.provider ?? null,
                 optimizedAt: run?.finished_at ?? null,
                 stale: isOptimizationStale({
-                  status: route.status,
                   optimizedStopCount: route.optimized_stop_count ?? null,
                   updatedAt: route.updated_at,
+                  publishedAt: route.published_at,
                   run: run
                     ? {
                         finishedAt: run.finished_at,

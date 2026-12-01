@@ -122,3 +122,18 @@ export const ConvertedIsClosed: Story = {
     ).toBeNull()
   },
 }
+
+export const ScheduleApprovedVisit: Story = {
+  args: {
+    request: { ...request, status: 'approved' },
+    quotes: [quote(2, 'approved', 30000), quote(1, 'expired', 25000)],
+    onScheduleVisit: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Schedule visit' }),
+    )
+    await expect(args.onScheduleVisit).toHaveBeenCalledWith(args.quotes[0])
+  },
+}

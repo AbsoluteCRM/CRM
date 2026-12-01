@@ -31,10 +31,10 @@ Use Requests → Approved as the intake queue. Staff confirm a property and sche
 
 Add the procedures in `src/integrations/trpc/requests.ts` and `src/integrations/trpc/routes.ts`.
 
-| Procedure | Input | Output | Roles |
-|---|---|---|---|
+| Procedure                | Input                                                                      | Output                    | Roles                    |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------------- | ------------------------ |
 | `requests.scheduleVisit` | Validated IDs, property choice, date, duration and optional arrival window | Job ID, visit ID and date | Owner, admin, dispatcher |
-| `routes.publish` | Route ID | Published route ID | Owner, admin, dispatcher |
+| `routes.publish`         | Route ID                                                                   | Published route ID        | Owner, admin, dispatcher |
 
 - In `src/routes/_authed/requests.tsx` and `src/components/requests/`, update RequestWorkspace and RequestDetail with Schedule visit on the approved quote, confirmation fields, pending and retry states, and a linked job action after conversion. Invalidate relevant request, quote, job and route data after success.
 - In `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/`, and `src/integrations/routes/routes.ts`, add optional validated date and visit identifiers to the Route Builder route search. Use its date state and live pool, focus the new available visit after load, and clear the highlight when changing date. A missing or already-routed visit leaves the board usable. Add a confirmed Publish action to nonempty editable route cards, with failure feedback and board refresh. Keep road distance, duration and polyline available on published routes with optimization results. Retain stale-result feedback when stops changed since optimization. Include the publication timestamp in the stale check so publication alone does not mark results stale, and verify optimization, publication and subsequent edits.

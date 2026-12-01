@@ -88,3 +88,13 @@ no-store, no-referrer and noindex protections. The customer browser had no auth
 cookies and exposed no token-bearing cross-origin Referer. PDF and optional-item
 controls were disabled. Automated stories cover older-message paging and staff
 status/message refresh; the remote database suites cover tenant and role gates.
+
+## Approved quote after dispatch
+
+- **Route** `/q/$token` for the customer and the quote workspace in `/requests` for staff.
+- **Roles** Customers with the original private link and office staff in the active organization.
+- **Layout and states** The customer still sees the accepted quote and its conversation. Staff see the converted revision and a link to the job. An active private link keeps the staff composer available when the quote is converted.
+- **Interactions** Staff and customers continue the same conversation until the private link expires or is revoked.
+- **Data** The existing quote and message procedures read the converted quote. Customer approval and decline still apply to sent quotes.
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Code** `src/components/requests/RequestWorkspace.tsx`, `src/components/quotes/PublicQuote.tsx`, and `src/routes/q/$token.tsx`.

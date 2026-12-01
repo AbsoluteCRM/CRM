@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { inferRouterInputs } from '@trpc/server'
 
 import { useOrganization } from '#/integrations/organization/context'
 import { can } from '#/integrations/organization/permissions'
 import { useTRPC } from '#/integrations/trpc/react'
+import type { TRPCRouter } from '#/integrations/trpc/router'
 
 export function useRequests(
   organizationId: string | undefined,
@@ -47,4 +49,39 @@ export function useNewRequests() {
     ? (requests.data ?? []).filter((r) => r.status === 'submitted')
     : []
   return { count: fresh.length, latest: fresh.slice(0, 5) }
+}
+
+export type ScheduleVisitInput = Omit<
+  inferRouterInputs<TRPCRouter>['requests']['scheduleVisit'],
+  'organizationId' | 'requestId' | 'quoteId'
+>
+
+export function useScheduleVisit(
+  organizationId: string,
+  requestId: string,
+  quoteId: string,
+) {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const mutation = useMutation(
+    trpc.requests.scheduleVisit.mutationOptions({
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.requests.pathFilter()),
+          queryClient.invalidateQueries(trpc.quotes.pathFilter()),
+          queryClient.invalidateQueries(trpc.jobs.pathFilter()),
+          queryClient.invalidateQueries(trpc.routes.pathFilter()),
+          queryClient.invalidateQueries(
+            trpc.properties.list.queryFilter({ organizationId }),
+          ),
+        ]),
+    }),
+  )
+  return {
+    busy: mutation.isPending,
+    error: mutation.error?.message ?? null,
+    result: mutation.data,
+    schedule: (input: ScheduleVisitInput) =>
+      mutation.mutateAsync({ organizationId, requestId, quoteId, ...input }),
+  }
 }

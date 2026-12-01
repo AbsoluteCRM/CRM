@@ -9,11 +9,11 @@ export type OptimizedStopFacts = {
 }
 
 export type OptimizedRouteFacts = {
-  status: string
   /** `routes.optimized_stop_count`, written by the last optimization. */
   optimizedStopCount: number | null
   /** `routes.updated_at`. */
   updatedAt: string | null
+  publishedAt?: string | null
   /** The run that produced the result. Null when it is gone. */
   run: {
     finishedAt: string | null
@@ -29,17 +29,16 @@ const ms = (value: string | null) => {
 }
 
 /**
- * Whether an `optimized` route no longer matches the result it was given.
+ * Whether a route no longer matches its last optimization.
  * True when:
  * - the run is gone, or never finished;
  * - the stop count is not the count the run optimized;
  * - a stop has no planned arrival and the run did not leave it unassigned
  *   (it was added or moved in after the run);
  * - planned arrivals do not increase along the stop sequence (reordered);
- * - the route or a stop changed after the run finished.
+ * - the route or a stop changed after the run finished, excluding publication itself.
  */
 export function isOptimizationStale(route: OptimizedRouteFacts): boolean {
-  if (route.status !== 'optimized') return false
   const finished = ms(route.run?.finishedAt ?? null)
   if (!route.run || finished === null) return true
   if (
@@ -60,7 +59,15 @@ export function isOptimizationStale(route: OptimizedRouteFacts): boolean {
     if (arrival < last) return true
     last = arrival
   }
-  const touched = [route.updatedAt, ...route.stops.map((s) => s.updatedAt)]
+  const updated = ms(route.updatedAt)
+  if (
+    updated !== null &&
+    updated > finished &&
+    updated !== ms(route.publishedAt ?? null)
+  ) {
+    return true
+  }
+  const touched = route.stops.map((s) => s.updatedAt)
   return touched.some((t) => {
     const at = ms(t)
     return at !== null && at > finished

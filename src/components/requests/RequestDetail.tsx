@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FilePlus2, Files } from 'lucide-react'
+import { CalendarPlus, FilePlus2, Files } from 'lucide-react'
 import type { inferRouterOutputs } from '@trpc/server'
 
 import { fmtDate, money, relativeTime } from '#/components/crm/format'
@@ -27,6 +27,7 @@ export default function RequestDetail({
   onSaveInfoNeeded,
   onCreateDraft,
   onOpenQuote,
+  onScheduleVisit,
 }: {
   request: RequestRow
   quotes: Array<QuoteSummary>
@@ -35,6 +36,7 @@ export default function RequestDetail({
   onSaveInfoNeeded: (note: string | null) => Promise<boolean>
   onCreateDraft: (copyFromQuoteId: string | null) => Promise<boolean>
   onOpenQuote: (quoteId: string) => void
+  onScheduleVisit?: (quote: QuoteSummary) => void
 }) {
   const [note, setNote] = useState(request.info_needed ?? '')
   const latest = quotes.at(0)
@@ -73,11 +75,11 @@ export default function RequestDetail({
         ) : (
           <ul className="divide-y divide-(--line)">
             {quotes.map((quote) => (
-              <li key={quote.id}>
+              <li key={quote.id} className="flex flex-wrap items-center">
                 <button
                   type="button"
                   onClick={() => onOpenQuote(quote.id)}
-                  className="flex w-full cursor-pointer items-center gap-4 px-5 py-3.5 text-left hover:bg-(--cream)"
+                  className="flex min-w-0 flex-1 basis-60 cursor-pointer items-center gap-4 px-5 py-3.5 text-left hover:bg-(--cream)"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">
@@ -94,6 +96,20 @@ export default function RequestDetail({
                   </span>
                   <StatusBadge status={quote.status} />
                 </button>
+                {request.status === 'approved' &&
+                  quote.status === 'approved' &&
+                  onScheduleVisit && (
+                    <div className="px-5 py-2">
+                      <Btn
+                        variant="outline"
+                        size="sm"
+                        icon={CalendarPlus}
+                        onClick={() => onScheduleVisit(quote)}
+                      >
+                        Schedule visit
+                      </Btn>
+                    </div>
+                  )}
               </li>
             ))}
           </ul>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import {
   ArrowDown,
@@ -15,11 +15,13 @@ import {
   X,
 } from 'lucide-react'
 import {
+  Alert,
   Badge,
   Btn,
   Card,
   EmptyState,
   IconBtn,
+  Modal,
   SearchInput,
   SelectInput,
   TextInput,
@@ -66,6 +68,7 @@ export type RouteBuilderActions = {
   /** Resolves with the id of the route that replaces this one. */
   assignCrew: (routeId: string, crewId: string) => Promise<string>
   deleteRoute: (routeId: string) => Promise<void>
+  publishRoute: (routeId: string) => Promise<void>
   /** Builds draft routes from service areas; rejects with the server's message. */
   generateDrafts: () => Promise<DraftResult>
   addStop: (routeId: string, visitId: string, position?: number) => void
@@ -82,6 +85,7 @@ export type RouteBuilderProps = {
   crews: Array<CrewOption>
   status: 'loading' | 'error' | 'ready'
   errorMessage?: string
+  focusVisitId?: string
   onRetry?: () => void
   /** False for roles that cannot manage jobs: the build button is not shown. */
   canBuild?: boolean
@@ -127,6 +131,7 @@ export function RouteBuilder({
   crews,
   status,
   errorMessage,
+  focusVisitId,
   onRetry,
   canBuild = true,
   optimization,
@@ -138,6 +143,9 @@ export function RouteBuilder({
   const [feedback, setFeedback] = useState('')
   const [newCrewId, setNewCrewId] = useState('')
   const [busy, setBusy] = useState(false)
+  const [publishingRoute, setPublishingRoute] = useState<DayRoute | null>(null)
+  const [publishPending, setPublishPending] = useState(false)
+  const [publishError, setPublishError] = useState<string | null>(null)
   const [draftRun, setDraftRun] = useState<DraftRun>({ state: 'idle' })
 
   const selected =
@@ -292,6 +300,26 @@ export function RouteBuilder({
     }
   }
 
+  async function publishRoute(route: DayRoute) {
+    setPublishPending(true)
+    setPublishError(null)
+    try {
+      await actions.publishRoute(route.id)
+      setPublishingRoute(null)
+      say(`${routeName(route)} published.`)
+    } catch (error) {
+      setPublishError(
+        error instanceof Error ? error.message : 'Please try again.',
+      )
+    } finally {
+      setPublishPending(false)
+    }
+  }
+
+  function closePublish() {
+    if (!publishPending) setPublishingRoute(null)
+  }
+
   return (
     <div className="space-y-5" onDragEnd={() => setOver(null)}>
       <section aria-label="Create route">
@@ -430,6 +458,14 @@ export function RouteBuilder({
                   onSelect={() => setSelectedId(route.id)}
                   onChangeCrew={(crewId) => changeCrew(route, crewId)}
                   onDelete={() => deleteRoute(route)}
+                  onPublish={
+                    canBuild
+                      ? () => {
+                          setPublishError(null)
+                          setPublishingRoute(route)
+                        }
+                      : undefined
+                  }
                   onNudge={(stop, direction) => nudge(route, stop, direction)}
                   onReturn={(stop) => returnToPool(stop, route)}
                   onMove={(stop, to) => moveToRoute(stop, route, to)}
@@ -480,6 +516,7 @@ export function RouteBuilder({
                   key={visit.visitId}
                   visit={visit}
                   showOwner
+                  focused={visit.visitId === focusVisitId}
                   onDragStart={(e) =>
                     dragStart(e, { kind: 'visit', id: visit.visitId })
                   }
@@ -523,6 +560,42 @@ export function RouteBuilder({
       >
         {feedback}
       </p>
+      {publishingRoute && (
+        <Modal
+          open
+          onClose={closePublish}
+          title={`Publish ${routeName(publishingRoute)}?`}
+          footer={
+            <>
+              <Btn
+                variant="ghost"
+                disabled={publishPending}
+                onClick={closePublish}
+              >
+                Cancel
+              </Btn>
+              <Btn
+                disabled={publishPending}
+                onClick={() => void publishRoute(publishingRoute)}
+              >
+                {publishPending ? 'Publishing…' : 'Publish route'}
+              </Btn>
+            </>
+          }
+        >
+          <p className="text-sm text-(--ink-2)">
+            Publishing shares this route with its crew and locks editing in
+            Route Builder.
+          </p>
+          {publishError && (
+            <div className="mt-3">
+              <Alert tone="danger" title="Couldn't publish the route">
+                {publishError}
+              </Alert>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   )
 }
@@ -558,6 +631,7 @@ function RouteCard({
   onSelect,
   onChangeCrew,
   onDelete,
+  onPublish,
   onNudge,
   onReturn,
   onMove,
@@ -573,6 +647,7 @@ function RouteCard({
   onSelect: () => void
   onChangeCrew: (crewId: string) => void
   onDelete: () => void
+  onPublish?: () => void
   onNudge: (stop: RouteStop, direction: -1 | 1) => void
   onReturn: (stop: RouteStop) => void
   onMove: (stop: RouteStop, to: DayRoute) => void
@@ -675,6 +750,13 @@ function RouteCard({
           {route.road.stale && <Badge tone="sun">Out of date</Badge>}
         </p>
       )}
+      {onPublish && route.editable && route.stops.length > 0 && (
+        <div className="mb-3 flex justify-end">
+          <Btn size="sm" variant="outline" onClick={onPublish}>
+            Publish route
+          </Btn>
+        </div>
+      )}
       <ol aria-label={`Ordered stops for ${name}`} className="space-y-2">
         {route.stops.map((stop, index) => {
           const pending = isPendingStop(stop.id)
@@ -751,6 +833,7 @@ function VisitCard({
   sequence,
   draggable = true,
   showOwner = false,
+  focused = false,
   timing = null,
   onDragStart,
   children,
@@ -762,18 +845,27 @@ function VisitCard({
   draggable?: boolean
   /** Show the service area and crew that would own this visit. */
   showOwner?: boolean
+  focused?: boolean
   onDragStart: (e: DragEvent<HTMLElement>) => void
   children: ReactNode
 }) {
   const name = customer(visit)
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focused) card.current?.focus()
+  }, [focused])
   return (
     <article
+      ref={card}
+      tabIndex={focused ? -1 : undefined}
       draggable={draggable}
       aria-label={`Visit ${name}`}
       onDragStart={onDragStart}
       className={cn(
         'space-y-2 rounded-xl border border-(--line) bg-(--paper) p-3',
         draggable && 'cursor-grab active:cursor-grabbing',
+        focused &&
+          'border-(--leaf-600) ring-2 ring-(--leaf-600)/20 outline-none',
       )}
     >
       <div className="flex items-center gap-2 text-[10px] font-bold tracking-wide text-(--ink-3)">
