@@ -13,7 +13,7 @@ import type { NavItem } from './navItems'
 
 /** Keeps page content clear of the fixed phone bar. */
 export const PHONE_NAV_CLEARANCE =
-  'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'
+  'pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0'
 
 /** Movement under this is a tap, so the link under the finger still fires. */
 const DRAG_THRESHOLD = 8
