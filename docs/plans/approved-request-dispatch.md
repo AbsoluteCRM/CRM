@@ -98,6 +98,12 @@ Needs changes, medium confidence. Embedded descriptive shots in Requests, Quotes
 
 The three requested concurrency checks passed with two overlapping PostgreSQL sessions in the disposable Supabase database. In each check the first transaction completed its statement and held its transaction lock while the second started. The competing approved revision waited and was rejected after the first revision converted the request, leaving one job. In the two route checks, publication committed while the competing operation waited. Stop removal then rejected the published route, and optimizer write-back reported `not_editable`.
 
+### Final feature and security reviews
+
+- Feature review passed with high confidence. Verified the approved request handoff, routing, publishing, quote continuity, screenshot embeds, and concurrency evidence.
+- Security review passed with high confidence. Verified active-organization and role boundaries, invoker RPC grants, transaction locks, worker roster visibility, and token scope after conversion. The existing `post_quote_message` authenticated definer finding remains covered by its office-role check.
+- The Route Builder design record retains historical notes about earlier releases.
+
 ## Scope-change log
 
 None.
