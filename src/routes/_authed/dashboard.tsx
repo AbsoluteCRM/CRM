@@ -429,7 +429,7 @@ function OwnerDashboard({
                 </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-4">
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {[
                   { label: 'Today', now: r.today, before: r.yesterday },
                   { label: 'This week', now: r.week, before: r.prevWeek },
@@ -437,7 +437,11 @@ function OwnerDashboard({
                 ].map((k, i) => (
                   <div
                     key={k.label}
-                    className={i ? 'border-l border-white/10 pl-4' : ''}
+                    className={
+                      i
+                        ? 'border-t border-white/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4'
+                        : ''
+                    }
                   >
                     <p className="text-xs font-semibold text-(--cream)/60">
                       {k.label}
@@ -653,7 +657,7 @@ function KpiGroup({
         </Link>
       </div>
       <div
-        className={`mt-4 grid gap-3 ${stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}
+        className={`mt-4 grid gap-3 ${stats.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}
       >
         {stats.map((s) => (
           <div key={s.label}>
