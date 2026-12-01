@@ -2,7 +2,7 @@
 
 - **Slug / branch** `approved-request-dispatch` / `feat/approved-request-dispatch`
 - **Tier** Full, spanning database, procedures, and two existing screens.
-- **Status** Approved
+- **Status** Implemented
 - **Confidence** 95%. The user agreed to the proposed scheduling and routing flow. Existing query, conversion, visit creation, and worker visibility contracts anchor the design.
 - **Plan file** `docs/plans/approved-request-dispatch.md`
 
@@ -70,6 +70,13 @@ pnpm lint && pnpm check && pnpm exec vitest run && pnpm exec tsc --noEmit
 ## Verification
 
 Run the repository Definition of done. Include pgTAP coverage of data integrity and roles, Supabase advisors, dedicated-org procedure tests for cross-tenant and active-org behavior, and a running-app walkthrough from an existing approved quote to a rostered worker's published route. Capture screenshots during that walkthrough.
+
+### Implementation verification
+
+- On the running app with the seeded QA account, scheduled a one-time visit from an approved request without a property, added it to a new crew route, and published it. The worker-scoped routes and stops RPCs returned the published route and visit for its QA worker.
+- All 16 pgTAP files passed in disposable Supabase Postgres. The hosted quote request, route builder, and conversation suites also passed. Hosted migration history matches the feature branch. `clear_time_off` was already installed with matching definition and grants, so its existing version was recorded in migration history.
+- The hosted advisors reported no dispatch-related performance finding or new function exposure. The existing authenticated definer finding for `post_quote_message` has the same grants and tenant checks.
+- The pinned Supabase CLI applied the migration and generated types because the Supabase MCP was unavailable in this session.
 
 ## Audit log
 

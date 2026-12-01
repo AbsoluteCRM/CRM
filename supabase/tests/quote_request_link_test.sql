@@ -220,6 +220,16 @@ insert into _tap (line) select throws_ok(
 
 -- Dispatch converts the approved quote and preserves its private link.
 select set_config('role', 'authenticated', true);
+insert into _ids select 'competing-quote', public.create_quote_draft(
+  (select id from _ids where key = 'req1'), (select id from _ids where key = 'q2')
+);
+update public.quotes set valid_until = current_date + 7
+where id = (select id from _ids where key = 'competing-quote');
+select public.send_quote((select id from _ids where key = 'competing-quote'), repeat('1', 64));
+select set_config('role', 'service_role', true);
+select public.portal_token_approve(repeat('1', 64));
+
+select set_config('role', 'authenticated', true);
 insert into _tap (line) select throws_ok(
   $$select public.schedule_approved_request(
     (select id from _ids where key = 'org2'), (select id from _ids where key = 'req1'),
@@ -252,6 +262,12 @@ insert into _tap (line) select is(
 insert into _tap (line) select is(
   (select count(*) from public.properties where organization_id = (select id from _ids where key = 'org')),
   1::bigint, 'a retry does not create another service property');
+insert into _tap (line) select throws_ok(
+  $$select public.schedule_approved_request(
+    (select id from _ids where key = 'org'), (select id from _ids where key = 'req1'),
+    (select id from _ids where key = 'competing-quote'), current_date, 75, null,
+    '{"address_line1":"5 Elm St","city":"Edmonton","country":"CA"}'::jsonb
+  )$$, '55000', null, 'another approved revision cannot create a second job for the request');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
   public.portal_token_get_quote(repeat('c', 64)) ->> 'status', 'approved',

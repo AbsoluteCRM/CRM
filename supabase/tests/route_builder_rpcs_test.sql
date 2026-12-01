@@ -299,26 +299,31 @@ select set_config('role', 'postgres', true);
 -- Publication uses the existing route timestamp and worker visibility boundary.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true),
        set_config('role', 'authenticated', true);
-insert into _ids select 'publish-empty', public.create_route(
+insert into _ids select 'publish-test', public.create_route(
   (select id from _ids where key = 'pgtap-rb-e'), '2026-06-04',
-  (select id from _ids where key = 'crew-etwo')
+  (select id from _ids where key = 'crew-eone')
 );
 insert into _tap (line) select throws_ok(
   $$select public.publish_route(
     (select id from _ids where key = 'pgtap-rb-e'),
-    (select id from _ids where key = 'publish-empty')
+    (select id from _ids where key = 'publish-test')
   )$$, '23514', null, 'an empty route cannot be published');
 select public.add_route_stop(
   (select id from _ids where key = 'pgtap-rb-e'),
-  (select id from _ids where key = 'publish-empty'), (select id from _ids where key = 'v5')
+  (select id from _ids where key = 'publish-test'), (select id from _ids where key = 'v5')
 );
 insert into _tap (line) select is(
-  public.publish_route((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-empty')),
-  (select id from _ids where key = 'publish-empty'), 'publication returns the route');
+  public.publish_route((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-test')),
+  (select id from _ids where key = 'publish-test'), 'publication returns the route');
 insert into _tap (line) select ok(
   (select status = 'published' and published_at is not null from public.routes
-   where id = (select id from _ids where key = 'publish-empty')),
+   where id = (select id from _ids where key = 'publish-test')),
   'publication sets the status and timestamp');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e2","role":"authenticated"}', true);
+insert into _tap (line) select is(
+  (select stop_count from public.worker_my_routes('2026-06-04')
+   where route_id = (select id from _ids where key = 'publish-test')),
+  1, 'the rostered worker can see the newly published route and stop count');
 
 insert into _tap (line) select * from finish();
 select string_agg(line, e'\n' order by n) as tap from _tap;

@@ -59,6 +59,7 @@ read-only live data. Request creation and status changes remain deferred.
 - **Data** `quotes.listForRequest`, `properties.list`, `requests.scheduleVisit`, and `requests.linkedJob`.
 - **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
 - **Code** `src/components/requests/RequestWorkspace.tsx`, `RequestDetail.tsx`, and `ScheduleVisitForm.tsx`.
+- **Shots** [Schedule an approved visit](shots/schedule-approved-visit-desktop.png).
 
 ## Request portal
 

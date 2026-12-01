@@ -93,3 +93,4 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Data** `routes.list`, `routes.availableVisits`, and `routes.publish`.
 - **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
 - **Code** `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilderLive.tsx`, and `RouteBuilder.tsx`.
+- **Shots** [Published crew route](shots/published-crew-route-desktop.png).
