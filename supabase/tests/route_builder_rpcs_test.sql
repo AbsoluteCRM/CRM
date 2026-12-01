@@ -296,6 +296,30 @@ insert into _tap (line) select throws_ok(
   '42501', null, 'service_role can''t call the route builder functions');
 select set_config('role', 'postgres', true);
 
+-- Publication uses the existing route timestamp and worker visibility boundary.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true),
+       set_config('role', 'authenticated', true);
+insert into _ids select 'publish-empty', public.create_route(
+  (select id from _ids where key = 'pgtap-rb-e'), '2026-06-04',
+  (select id from _ids where key = 'crew-etwo')
+);
+insert into _tap (line) select throws_ok(
+  $$select public.publish_route(
+    (select id from _ids where key = 'pgtap-rb-e'),
+    (select id from _ids where key = 'publish-empty')
+  )$$, '23514', null, 'an empty route cannot be published');
+select public.add_route_stop(
+  (select id from _ids where key = 'pgtap-rb-e'),
+  (select id from _ids where key = 'publish-empty'), (select id from _ids where key = 'v5')
+);
+insert into _tap (line) select is(
+  public.publish_route((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-empty')),
+  (select id from _ids where key = 'publish-empty'), 'publication returns the route');
+insert into _tap (line) select ok(
+  (select status = 'published' and published_at is not null from public.routes
+   where id = (select id from _ids where key = 'publish-empty')),
+  'publication sets the status and timestamp');
+
 insert into _tap (line) select * from finish();
 select string_agg(line, e'\n' order by n) as tap from _tap;
 

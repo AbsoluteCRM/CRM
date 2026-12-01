@@ -218,17 +218,57 @@ insert into _tap (line) select throws_ok(
   $$select public.portal_token_decline(repeat('c', 64), 'changed my mind')$$, 'P0002', null,
   'an approved quote can''t be declined');
 
--- Converting the approved quote converts the request ---------------------------------------------
-select set_config('role', 'postgres', true);
-insert into public.properties (organization_id, client_id, address_line1, city)
-select organization_id, client_id, '5 Elm St', 'Edmonton' from public.quotes where id = (select id from _ids where key = 'q2');
-insert into public.jobs (organization_id, client_id, property_id, title, start_date, quote_id)
-select q.organization_id, q.client_id, p.id, 'From quote', current_date, q.id
-from public.quotes q join public.properties p on p.client_id = q.client_id
-where q.id = (select id from _ids where key = 'q2');
+-- Dispatch converts the approved quote and preserves its private link.
+select set_config('role', 'authenticated', true);
+insert into _tap (line) select throws_ok(
+  $$select public.schedule_approved_request(
+    (select id from _ids where key = 'org2'), (select id from _ids where key = 'req1'),
+    (select id from _ids where key = 'q2'), current_date, 60, null, '{}'::jsonb
+  )$$, 'P0002', null, 'another organization cannot schedule the request');
+insert into _tap (line) select throws_ok(
+  $$select public.schedule_approved_request(
+    (select id from _ids where key = 'org'), (select id from _ids where key = 'req1'),
+    (select id from _ids where key = 'q2'), current_date, 60, null, '{}'::jsonb
+  )$$, '23514', null, 'invalid service details reject conversion');
+
+insert into _ids
+select 'scheduled-visit', visit_id from public.schedule_approved_request(
+  (select id from _ids where key = 'org'), (select id from _ids where key = 'req1'),
+  (select id from _ids where key = 'q2'), current_date, 75, null,
+  '{"address_line1":"5 Elm St","city":"Edmonton","country":"CA"}'::jsonb, '09:00', 120
+);
 insert into _tap (line) select is(
-  (select status::text from public.requests where id = (select id from _ids where key = 'req1')), 'converted',
-  'converting the quote to a job converts the request');
+  (select status::text from public.requests where id = (select id from _ids where key = 'req1')),
+  'converted', 'scheduling converts the request');
+insert into _tap (line) select is(
+  (select duration_minutes from public.visits where id = (select id from _ids where key = 'scheduled-visit')),
+  75, 'the scheduled visit carries the entered duration');
+insert into _tap (line) select is(
+  (select visit_id from public.schedule_approved_request(
+    (select id from _ids where key = 'org'), (select id from _ids where key = 'req1'),
+    (select id from _ids where key = 'q2'), current_date, 75, null,
+    '{"address_line1":"5 Elm St","city":"Edmonton","country":"CA"}'::jsonb
+  )), (select id from _ids where key = 'scheduled-visit'), 'a retry returns the same visit');
+insert into _tap (line) select is(
+  (select count(*) from public.properties where organization_id = (select id from _ids where key = 'org')),
+  1::bigint, 'a retry does not create another service property');
+select set_config('role', 'service_role', true);
+insert into _tap (line) select is(
+  public.portal_token_get_quote(repeat('c', 64)) ->> 'status', 'approved',
+  'the converted quote remains accepted on its private link');
+select public.portal_token_post_message(
+  repeat('c', 64), 'Is the arrival window confirmed?', '00000000-0000-0000-0000-00000000c101'
+);
+select set_config('role', 'authenticated', true);
+select public.post_quote_message(
+  (select id from _ids where key = 'org'), (select id from _ids where key = 'q2'),
+  'Yes, the window is confirmed.', '00000000-0000-0000-0000-00000000c102'
+);
+select set_config('role', 'service_role', true);
+insert into _tap (line) select is(
+  (select count(*) from public.portal_token_list_messages(repeat('c', 64))), 2::bigint,
+  'the existing thread accepts customer and staff messages after conversion');
+
 
 -- Pull back and decline on the second request --------------------------------------------------
 select set_config('role', 'authenticated', true);

@@ -213,3 +213,14 @@ The nightly job that calls the app-side RRULE expander (pg_cron plus
 - `portal_my_visits(from date default null, to date default null)`: excludes
   `cancelled` visits, and returns `completed_at` (`actual_end`) and
   `completion_notes`
+
+### Scheduling approved requests
+
+`schedule_approved_request` is an invoker RPC for active owners, admins, and
+dispatchers. It locks the approved quote and its request, validates the
+client's property (or creates it from the confirmed address), and creates a
+one-off job and dated visit in one transaction. The existing conversion
+triggers copy accepted items and convert the quote and request. A retry of
+the same quote returns the existing job and its current visit, if any.
+A competing revision of a converted request cannot create another job.
+Quotes with accepted recurring line items require a recurring workflow.
