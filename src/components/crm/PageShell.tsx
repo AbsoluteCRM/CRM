@@ -1,5 +1,6 @@
 import { cn } from '#/lib/utils'
 import { NoAccess } from './ui'
+import { PHONE_NAV_CLEARANCE } from '#/components/layout/MobileNav'
 import { AppFooter } from '#/components/layout/Footer'
 
 import type { ReactNode } from 'react'
@@ -29,7 +30,12 @@ export default function PageShell({
   className?: string
 }) {
   return (
-    <div className="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink)">
+    <div
+      className={cn(
+        'crm-scroll h-dvh min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink)',
+        PHONE_NAV_CLEARANCE,
+      )}
+    >
       <div
         className={cn(
           'mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8',

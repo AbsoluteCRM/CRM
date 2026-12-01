@@ -31,6 +31,7 @@ import {
 import { DEFAULT_HOURS, DEFAULT_SERVICES, actions } from '#/mocks/crm-store'
 import { fmtDuration, money } from '#/components/crm/format'
 import { cn } from '#/lib/utils'
+import { PHONE_NAV_CLEARANCE } from '#/components/layout/MobileNav'
 import type { DayHours, Weekday } from '#/mocks/crm-types'
 import type { LucideIcon } from 'lucide-react'
 import { useOrganization } from '#/integrations/organization/context'
@@ -186,8 +187,13 @@ function OnboardingPage() {
   }
 
   return (
-    <div className="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink)">
-      <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-[1200px] gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:py-10">
+    <div
+      className={cn(
+        'crm-scroll h-dvh min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink)',
+        PHONE_NAV_CLEARANCE,
+      )}
+    >
+      <div className="mx-auto grid min-h-[calc(100dvh-4rem)] max-w-[1200px] gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:py-10">
         {/* Progress rail */}
         <aside className="relative overflow-hidden rounded-[28px] bg-(--leaf-900) p-7 text-(--cream)">
           <div

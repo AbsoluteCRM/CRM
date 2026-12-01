@@ -1,14 +1,4 @@
-import {
-  Calendar,
-  HardHat,
-  Handshake,
-  HomeIcon,
-  MessageSquareDiff,
-  Settings,
-  Toolbox,
-  Users,
-  Route,
-} from 'lucide-react'
+import { Settings } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
 import { LogoMark } from '#/components/crm/Logo'
@@ -16,39 +6,8 @@ import { useNewRequests } from '#/integrations/requests/requests'
 import { useOrganization } from '#/integrations/organization/context'
 import { ROLE_LABEL } from '#/integrations/organization/permissions'
 import { useRole } from '#/integrations/organization/use-role'
-import type { Section } from '#/integrations/organization/permissions'
 import OrgAvatar from './OrgAvatar'
-
-const NAV = [
-  {
-    label: 'Dashboard',
-    icon: HomeIcon,
-    to: '/dashboard',
-    section: 'dashboard',
-  },
-  {
-    label: 'Requests',
-    icon: MessageSquareDiff,
-    to: '/requests',
-    section: 'requests',
-  },
-  {
-    label: 'Route Builder',
-    icon: Route,
-    to: '/route-builder',
-    section: 'route-builder',
-  },
-  { label: 'Calendar', icon: Calendar, to: '/calendar', section: 'calendar' },
-  { label: 'Jobs', icon: HardHat, to: '/jobs', section: 'jobs' },
-  { label: 'Clients', icon: Handshake, to: '/clients', section: 'clients' },
-  { label: 'Team', icon: Users, to: '/teams', section: 'teams' },
-  { label: 'Services', icon: Toolbox, to: '/services', section: 'services' },
-] as const satisfies ReadonlyArray<{
-  label: string
-  icon: React.ElementType
-  to: string
-  section: Section
-}>
+import { NAV } from './navItems'
 
 function IconRow({
   label,
@@ -95,10 +54,10 @@ export default function SidePanel() {
 
   return (
     <>
-      <div className="w-[76px] shrink-0" aria-hidden />
+      <div className="hidden w-[76px] shrink-0 md:block" aria-hidden />
       <nav
         aria-label="Main"
-        className="group fixed top-0 bottom-0 left-0 z-50 flex w-[76px] flex-col overflow-hidden bg-(--leaf-900) px-[14px] pt-3 pb-4 transition-[width] duration-200 hover:w-60 hover:shadow-2xl"
+        className="group fixed top-0 bottom-0 left-0 z-50 hidden w-[76px] flex-col overflow-hidden bg-(--leaf-900) px-[14px] pt-3 pb-4 transition-[width] duration-200 hover:w-60 hover:shadow-2xl md:flex"
       >
         <div
           className="crm-leaf-pattern pointer-events-none absolute inset-0 opacity-60"
