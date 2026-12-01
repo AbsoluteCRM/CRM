@@ -83,3 +83,17 @@ See the [design record README](../design/README.md) for the visual system and sc
 **Verification**: Procedure tests (`routes.test.ts`, `routes.mutations.test.ts`) cover the org filter, role gating, cross-tenant and multi-org callers, validation and error mapping. `src/integrations/routes/routes.test.ts` covers the optimistic patches. The pgTAP file `supabase/tests/route_builder_rpcs_test.sql` covers the functions. Stories cover loading, error, empty, locked and populated states and button and drag actions. Against an in-memory tRPC link with the real hooks they cover load, move, add, reorder, remove, failed-move rollback, create, delete, crew change, date change and retry. Build routes: `routes.generate.test.ts` (access, org scoping, errors, result shape), `supabase/tests/generate_draft_routes_test.sql` (assignment, rotation, preferred crew, each reason, overlap priority, idempotency, locked and published routes, the cap, cross-org, roles), and stories for the result, each reason, progress, failure, hidden button and the live refresh. Not yet exercised against a live Supabase project: the migration is unapplied there.
 
 **Shots**: pending. Git LFS uploads are refused in the environment that built this, so the old mock screenshots were removed rather than left describing a different screen.
+
+## Schedule links and publication
+
+- **Route** `/route-builder`, with optional `date` and `visit` search parameters.
+- **Roles** Owner, admin, and dispatcher.
+- **Layout and states** A newly scheduled visit is highlighted and focused in Available jobs when it appears on the selected date. Changing the date clears the highlight. Missing and already-routed visits leave the board available.
+- **Interactions** Nonempty draft and optimized route cards offer Publish route. Confirmation shares the route with its crew and locks editing in Route Builder. A failure keeps the confirmation open for retry or cancellation. Publication refreshes the board and keeps the optimizer’s road distance, duration, and map line. Road results remain marked out of date if stops changed since optimization.
+- **Data** `routes.list`, `routes.availableVisits`, and `routes.publish`.
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Code** `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilderLive.tsx`, and `RouteBuilder.tsx`.
+<img src="shots/scheduled-visit-desktop-available.png" alt="Route Builder on the scheduled date with the new visit highlighted in Available jobs" width="620">
+
+<img src="shots/published-crew-route-desktop.png" alt="Published crew route with the scheduled visit and locked stop controls" width="620">
+<img src="shots/published-crew-route-phone.png" alt="Published crew route and its scheduled visit on a phone" width="300">

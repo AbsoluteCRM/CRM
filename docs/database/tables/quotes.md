@@ -306,3 +306,8 @@ expired, `42501` not signed in.
 own midnight) calls `private.expire_quotes()`. It moves `sent` quotes whose
 `valid_until` is before the org-local date to `expired`, then syncs each linked
 request's status.
+
+After scheduling converts an approved quote, the private link continues to show
+it as accepted until the original expiry. The customer and staff can continue
+the conversation while the token is valid. Decision RPCs still require a sent
+quote.

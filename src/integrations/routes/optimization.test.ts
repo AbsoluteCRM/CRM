@@ -5,7 +5,6 @@ import type { OptimizedRouteFacts } from './optimization'
 
 const FINISHED = '2026-11-03T12:00:05Z'
 const fresh = (): OptimizedRouteFacts => ({
-  status: 'optimized',
   optimizedStopCount: 2,
   updatedAt: FINISHED,
   run: { finishedAt: FINISHED, unassignedVisitIds: [] },
@@ -30,11 +29,20 @@ describe('isOptimizationStale', () => {
     expect(isOptimizationStale(fresh())).toBe(false)
   })
 
-  it('is false for a route that is not optimized', () => {
-    expect(isOptimizationStale({ ...fresh(), status: 'draft' })).toBe(false)
+  it('keeps results fresh when the route was only published', () => {
+    const publishedAt = '2026-11-03T12:30:00Z'
     expect(
-      isOptimizationStale({ ...fresh(), status: 'published', run: null }),
+      isOptimizationStale({ ...fresh(), publishedAt, updatedAt: publishedAt }),
     ).toBe(false)
+  })
+
+  it('detects stop edits before and after publication', () => {
+    const publishedAt = '2026-11-03T12:30:00Z'
+    for (const updatedAt of ['2026-11-03T12:15:00Z', '2026-11-03T12:45:00Z']) {
+      const route = { ...fresh(), publishedAt, updatedAt: publishedAt }
+      route.stops = [route.stops[0], { ...route.stops[1], updatedAt }]
+      expect(isOptimizationStale(route)).toBe(true)
+    }
   })
 
   it('is true when the run is gone or never finished', () => {

@@ -360,3 +360,52 @@ describe('routes.availableVisits', () => {
     ).resolves.toEqual([])
   })
 })
+
+it('retains road metrics for a published route and detects edits after optimization', async () => {
+  const finished = '2026-11-03T12:00:05Z'
+  const published = '2026-11-03T12:05:00Z'
+  const row = {
+    id: 'r1',
+    route_date: DATE,
+    status: 'published',
+    crews: null,
+    total_distance_m: 1200,
+    total_duration_s: 600,
+    polyline: 'encoded-road',
+    optimized_stop_count: 1,
+    updated_at: published,
+    published_at: published,
+    optimization_runs: {
+      provider: 'vroom',
+      finished_at: finished,
+      unassigned_visit_ids: [],
+    },
+    route_stops: [
+      {
+        id: 's1',
+        sequence: 1,
+        visit_id: 'v1',
+        planned_arrival: '2026-11-03T16:00:00Z',
+        updated_at: finished,
+        visits: visit('v1', 30),
+      },
+    ],
+  }
+  fake.result = { data: [row], error: null }
+  const list = () => caller().routes.list({ organizationId: ORG, date: DATE })
+
+  const [fresh] = await list()
+  expect(fresh).toMatchObject({
+    editable: false,
+    road: {
+      distanceM: 1200,
+      durationS: 600,
+      polyline: 'encoded-road',
+      stale: false,
+    },
+  })
+
+  row.route_stops[0].updated_at = '2026-11-03T12:03:00Z'
+  const [changed] = await list()
+  expect(changed.road?.stale).toBe(true)
+})

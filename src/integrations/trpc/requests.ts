@@ -9,6 +9,7 @@ import {
 } from '#/server/trusted/portal'
 import { dbError } from './errors'
 import { publicProcedure, requireOrgPermission } from './init'
+import { addressInput } from './properties'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -65,7 +66,91 @@ const manageRequests = requireOrgPermission('manageRequests')
 const REQUEST_COLUMNS =
   'id, organization_id, client_id, service_id, contact_name, contact_email, contact_phone, address, notes, info_needed, status, source, submitted_at, created_at, updated_at'
 
+const minutes = z.number().int().min(1).max(1440)
+
 export const requestsRouter = {
+  linkedJob: manageRequests
+    .input(z.object({ quoteId: z.uuid() }))
+    .query(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('jobs')
+        .select('number, visits(id, scheduled_date)')
+        .eq('organization_id', ctx.organizationId)
+        .eq('quote_id', input.quoteId)
+        .order('scheduled_date', {
+          referencedTable: 'visits',
+          ascending: false,
+          nullsFirst: false,
+        })
+        .order('id', { referencedTable: 'visits' })
+        .limit(1, { referencedTable: 'visits' })
+        .maybeSingle()
+      if (error) throw dbError(error)
+      if (!data) return null
+      const visit = data.visits.at(0)
+      return {
+        number: data.number,
+        visitId: visit?.id ?? null,
+        date: visit?.scheduled_date ?? null,
+      }
+    }),
+
+  scheduleVisit: manageRequests
+    .input(
+      z.object({
+        requestId: z.uuid(),
+        quoteId: z.uuid(),
+        date: z.iso.date(),
+        duration: minutes,
+        property: z.union([
+          z.object({ propertyId: z.uuid() }).strict(),
+          z.object({ address: addressInput }).strict(),
+        ]),
+        window: z
+          .object({
+            start: z.iso.time({ precision: -1 }),
+            minutes,
+          })
+          .optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc(
+        'schedule_approved_request',
+        {
+          p_organization_id: ctx.organizationId,
+          p_request_id: input.requestId,
+          p_quote_id: input.quoteId,
+          p_date: input.date,
+          p_duration: input.duration,
+          ...('propertyId' in input.property
+            ? { p_property_id: input.property.propertyId }
+            : { p_address: input.property.address }),
+          p_window_start: input.window?.start,
+          p_window_minutes: input.window?.minutes,
+        },
+      )
+      if (error) throw dbError(error)
+      // Generated types cannot see that the RPC's left join can return null.
+      const result:
+        | {
+            job_id: string
+            visit_id: string | null
+            scheduled_date: string | null
+          }
+        | undefined = data.at(0)
+      if (!result) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'The scheduled job could not be loaded. Try again.',
+        })
+      }
+      return {
+        jobId: result.job_id,
+        visitId: result.visit_id,
+        date: result.scheduled_date,
+      }
+    }),
   list: manageRequests.query(async ({ ctx }) => {
     const { data, error } = await ctx.supabase
       .from('requests')

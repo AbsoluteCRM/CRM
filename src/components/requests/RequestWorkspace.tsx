@@ -1,13 +1,19 @@
 import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, CalendarPlus } from 'lucide-react'
 import type { inferRouterOutputs } from '@trpc/server'
 
-import { Alert, Btn } from '#/components/crm/ui'
+import { Alert, Btn, btnClass } from '#/components/crm/ui'
 import QuoteConversation from '#/components/quotes/QuoteConversation'
 import QuoteEditor, { QuoteHeaderBadges } from '#/components/quotes/QuoteEditor'
 import { useQuoteBuilder, useRequestQuotes } from '#/integrations/quotes/quotes'
 import type { TRPCRouter } from '#/integrations/trpc/router'
+import { useTRPC } from '#/integrations/trpc/react'
+import { useScheduleVisit } from '#/integrations/requests/requests'
 import RequestDetail from './RequestDetail'
+import type { QuoteSummary } from './RequestDetail'
+import ScheduleVisitForm from './ScheduleVisitForm'
 
 type RequestRow = inferRouterOutputs<TRPCRouter>['requests']['list'][number]
 
@@ -21,6 +27,21 @@ export default function RequestWorkspace({
 }) {
   const [quoteId, setQuoteId] = useState<string | null>(null)
   const detail = useRequestQuotes(organizationId, request.id)
+  const [scheduling, setScheduling] = useState<QuoteSummary | null>(null)
+  const converted = detail.quotes.data?.find(
+    (quote) => quote.status === 'converted',
+  )
+
+  if (scheduling) {
+    return (
+      <ScheduleVisit
+        organizationId={organizationId}
+        request={request}
+        quote={scheduling}
+        onBack={() => setScheduling(null)}
+      />
+    )
+  }
 
   if (quoteId) {
     return (
@@ -29,6 +50,9 @@ export default function RequestWorkspace({
         organizationId={organizationId}
         quoteId={quoteId}
         onBack={() => setQuoteId(null)}
+        onScheduleVisit={
+          request.status === 'approved' ? setScheduling : undefined
+        }
       />
     )
   }
@@ -57,18 +81,153 @@ export default function RequestWorkspace({
   }
 
   return (
-    <RequestDetail
-      request={request}
-      quotes={detail.quotes.data}
-      busy={detail.busy}
-      error={detail.error}
-      onSaveInfoNeeded={detail.saveInfoNeeded}
-      onCreateDraft={async (copyFrom) => {
-        const id = await detail.createDraft(copyFrom)
-        if (id) setQuoteId(id)
-        return id !== null
+    <div className="space-y-4">
+      {converted && (
+        <LinkedJob organizationId={organizationId} quoteId={converted.id} />
+      )}
+      <RequestDetail
+        request={request}
+        quotes={detail.quotes.data}
+        busy={detail.busy}
+        error={detail.error}
+        onSaveInfoNeeded={detail.saveInfoNeeded}
+        onCreateDraft={async (copyFrom) => {
+          const id = await detail.createDraft(copyFrom)
+          if (id) setQuoteId(id)
+          return id !== null
+        }}
+        onOpenQuote={setQuoteId}
+        onScheduleVisit={setScheduling}
+      />
+    </div>
+  )
+}
+
+function LinkedJob({
+  organizationId,
+  quoteId,
+}: {
+  organizationId: string
+  quoteId: string
+}) {
+  const trpc = useTRPC()
+  const job = useQuery(
+    trpc.requests.linkedJob.queryOptions({ organizationId, quoteId }),
+  )
+  if (job.isPending)
+    return (
+      <p role="status" className="text-sm">
+        Loading linked job…
+      </p>
+    )
+  if (job.isError)
+    return (
+      <Alert
+        tone="danger"
+        title="Couldn't load the linked job"
+        action={
+          <Btn variant="outline" onClick={() => void job.refetch()}>
+            Try again
+          </Btn>
+        }
+      />
+    )
+  if (!job.data) return null
+  const { number, visitId, date } = job.data
+  return (
+    <Alert
+      tone="info"
+      title={`Converted to job ${number}`}
+      action={
+        visitId && (
+          <Link
+            to="/jobs"
+            search={{ id: visitId }}
+            className={btnClass('outline', 'sm')}
+          >
+            Open job
+          </Link>
+        )
+      }
+    >
+      {date
+        ? null
+        : visitId
+          ? 'The visit needs a scheduled date before it can be added to a route.'
+          : 'The job has no visit. It needs a scheduled visit before it can be added to a route.'}
+    </Alert>
+  )
+}
+
+function ScheduleVisit({
+  organizationId,
+  request,
+  quote,
+  onBack,
+}: {
+  organizationId: string
+  request: RequestRow
+  quote: QuoteSummary
+  onBack: () => void
+}) {
+  const trpc = useTRPC()
+  const navigate = useNavigate()
+  const properties = useQuery(
+    trpc.properties.list.queryOptions({ organizationId }),
+  )
+  const visit = useScheduleVisit(organizationId, request.id, quote.id)
+  const result = visit.result
+  if (result && (!result.visitId || !result.date))
+    return (
+      <div className="space-y-3">
+        <LinkedJob organizationId={organizationId} quoteId={quote.id} />
+        <Btn variant="ghost" size="sm" onClick={onBack}>
+          Back to quote workspace
+        </Btn>
+      </div>
+    )
+  if (properties.isError)
+    return (
+      <Alert
+        tone="danger"
+        title="Couldn't load properties"
+        action={
+          <Btn variant="outline" onClick={() => void properties.refetch()}>
+            Try again
+          </Btn>
+        }
+      >
+        <Btn variant="ghost" onClick={onBack}>
+          Back to quotes
+        </Btn>
+      </Alert>
+    )
+  if (properties.isPending)
+    return (
+      <p role="status" className="text-sm">
+        Loading properties…
+      </p>
+    )
+  return (
+    <ScheduleVisitForm
+      title={quote.title}
+      requestAddress={request.address}
+      preferredPropertyId={quote.property_id}
+      properties={properties.data.filter(
+        (p) => p.client_id === quote.client_id,
+      )}
+      busy={visit.busy}
+      error={visit.error}
+      onCancel={onBack}
+      onSchedule={async (input) => {
+        const scheduled = await visit.schedule(input).catch(() => null)
+        if (scheduled?.visitId && scheduled.date) {
+          await navigate({
+            to: '/route-builder',
+            search: { date: scheduled.date, visit: scheduled.visitId },
+          })
+        }
       }}
-      onOpenQuote={setQuoteId}
     />
   )
 }
@@ -77,10 +236,12 @@ function BuilderView({
   organizationId,
   quoteId,
   onBack,
+  onScheduleVisit,
 }: {
   organizationId: string
   quoteId: string
   onBack: () => void
+  onScheduleVisit?: (quote: QuoteSummary) => void
 }) {
   const builder = useQuoteBuilder(organizationId, quoteId)
   const { quote, taxRates, services, clients } = builder.queries
@@ -138,7 +299,9 @@ function BuilderView({
 
   const delivery = quote.data.delivery
   const writable =
-    ['sent', 'approved', 'declined'].includes(quote.data.quote.status) &&
+    ['sent', 'approved', 'declined', 'converted'].includes(
+      quote.data.quote.status,
+    ) &&
     !!delivery &&
     !delivery.revoked_at &&
     Date.parse(delivery.expires_at) > Date.now()
@@ -146,8 +309,21 @@ function BuilderView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-(--ink-2)">
         <QuoteHeaderBadges quote={quote.data.quote} />
-        {back}
+        <div className="flex flex-wrap gap-2">
+          {quote.data.quote.status === 'approved' && onScheduleVisit && (
+            <Btn
+              icon={CalendarPlus}
+              onClick={() => onScheduleVisit(quote.data.quote)}
+            >
+              Schedule visit
+            </Btn>
+          )}
+          {back}
+        </div>
       </div>
+      {quote.data.quote.status === 'converted' && (
+        <LinkedJob organizationId={organizationId} quoteId={quoteId} />
+      )}
       <QuoteEditor
         key={`${organizationId}:${quoteId}`}
         recipient={quote.data.recipient.email}

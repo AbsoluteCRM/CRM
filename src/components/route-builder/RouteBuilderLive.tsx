@@ -14,10 +14,24 @@ import {
 import type { OrgScope } from '#/integrations/routes/routes'
 
 /** Route Builder wired to the database for the active organization. */
-export function RouteBuilderLive() {
+export function RouteBuilderLive({
+  date,
+  visitId,
+  onDateChange,
+}: {
+  date?: string
+  visitId?: string
+  onDateChange: (date: string) => void
+}) {
   const access = useRole()
   return (
-    <RouteBoard scope={useOrgScope()} canBuild={access.can('manageJobs')} />
+    <RouteBoard
+      scope={useOrgScope()}
+      canBuild={access.can('manageJobs')}
+      selectedDate={date}
+      visitId={visitId}
+      onDateChange={onDateChange}
+    />
   )
 }
 
@@ -25,13 +39,20 @@ export function RouteBuilderLive() {
 export function RouteBoard({
   scope,
   initialDate,
+  selectedDate,
+  visitId,
+  onDateChange,
   canBuild = true,
 }: {
   scope: OrgScope
   initialDate?: string
+  selectedDate?: string
+  visitId?: string
+  onDateChange?: (date: string) => void
   canBuild?: boolean
 }) {
-  const [date, setDate] = useState(initialDate ?? todayISO())
+  const [localDate, setDate] = useState(initialDate ?? todayISO())
+  const date = selectedDate ?? localDate
   const routes = useDayRoutes(scope, date)
   const pool = useAvailableVisits(scope, date)
   const crews = useCrewsFor(scope)
@@ -45,7 +66,8 @@ export function RouteBoard({
   return (
     <RouteBuilder
       date={date}
-      onDateChange={setDate}
+      onDateChange={onDateChange ?? setDate}
+      focusVisitId={selectedDate === date ? visitId : undefined}
       routes={routes.data ?? []}
       available={pool.data ?? []}
       crews={crews.data ?? []}

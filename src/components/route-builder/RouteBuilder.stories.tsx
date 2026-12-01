@@ -263,6 +263,7 @@ const actionSpies = () => ({
   createRoute: fn(() => Promise.resolve('route-new')),
   assignCrew: fn((routeId: string) => Promise.resolve(routeId)),
   deleteRoute: fn(() => Promise.resolve()),
+  publishRoute: fn(() => Promise.resolve()),
   generateDrafts: fn(() => Promise.resolve(DRAFTED)),
   addStop: fn(),
   moveStop: fn(),
@@ -739,6 +740,16 @@ function handle(server: Server, path: string, input: Record<string, string>) {
       }
       return { id: `route-${crew.id}` }
     }
+    case 'routes.publish':
+      server.board = {
+        ...b,
+        routes: b.routes.map((r) =>
+          r.id === input.routeId
+            ? { ...r, status: 'published', editable: false }
+            : r,
+        ),
+      }
+      return { id: input.routeId }
     case 'routes.delete':
       server.board = {
         ...b,
@@ -1517,5 +1528,68 @@ export const LiveOptimizeUpdatesTheBoard = liveStory(
     await expect(server().calls.some(([p]) => p === 'routes.optimize')).toBe(
       true,
     )
+  },
+)
+
+export const FocusScheduledVisit: Story = {
+  args: { focusVisitId: 'visit-5' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      region(canvasElement, 'Available jobs').getByRole('article', {
+        name: 'Visit Oliver Bennett',
+      }),
+    ).toHaveFocus()
+  },
+}
+
+export const LivePublishRoute = liveStory(
+  [],
+  async ({ canvasElement }, server) => {
+    const canvas = within(canvasElement)
+    await loaded(canvas)
+    const north = region(canvasElement, 'North crew')
+    const initialReads = countOf(server(), 'routes.list')
+    await userEvent.click(north.getByRole('button', { name: 'Publish route' }))
+    let confirmation = within(
+      canvas.getByRole('dialog', { name: 'Publish North crew?' }),
+    )
+    await userEvent.click(confirmation.getByRole('button', { name: 'Cancel' }))
+    await expect(countOf(server(), 'routes.publish')).toBe(0)
+    await userEvent.click(north.getByRole('button', { name: 'Publish route' }))
+    confirmation = within(
+      canvas.getByRole('dialog', { name: 'Publish North crew?' }),
+    )
+    await userEvent.click(
+      confirmation.getByRole('button', { name: 'Publish route' }),
+    )
+    await expect(await north.findByText('Published')).toBeVisible()
+    await expect(
+      north.getByRole('combobox', { name: 'Crew for North crew' }),
+    ).toBeDisabled()
+    await expect(countOf(server(), 'routes.publish')).toBe(1)
+    await expect(countOf(server(), 'routes.list')).toBeGreaterThan(initialReads)
+  },
+)
+
+export const LivePublishFailure = liveStory(
+  ['routes.publish'],
+  async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await loaded(canvas)
+    const north = region(canvasElement, 'North crew')
+    await userEvent.click(north.getByRole('button', { name: 'Publish route' }))
+    const confirmation = within(
+      canvas.getByRole('dialog', { name: 'Publish North crew?' }),
+    )
+    await userEvent.click(
+      confirmation.getByRole('button', { name: 'Publish route' }),
+    )
+    await expect(
+      await confirmation.findByText('The database said no'),
+    ).toBeVisible()
+    await userEvent.click(confirmation.getByRole('button', { name: 'Cancel' }))
+    await expect(
+      north.getByRole('combobox', { name: 'Crew for North crew' }),
+    ).toBeEnabled()
   },
 )

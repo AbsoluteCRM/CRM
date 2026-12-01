@@ -187,7 +187,7 @@ export function useAvailableVisits(scope: OrgScope, date: string) {
 /**
  * Route edits for one date. Drags, adds, removes and reorders update the
  * cached board first; a failure restores the snapshot and toasts, and every
- * settle refetches. Create, crew change and delete wait for the server.
+ * settle refetches. Create, crew change, delete and publish wait for the server.
  * Mutations run one at a time so the server sees them in the order made.
  */
 export function useRouteMutations(scope: OrgScope, date: string) {
@@ -255,6 +255,7 @@ export function useRouteMutations(scope: OrgScope, date: string) {
   const remove = useMutation(
     trpc.routes.delete.mutationOptions(failed('delete the route')),
   )
+  const publish = useMutation(trpc.routes.publish.mutationOptions(settle))
   const add = useMutation(
     trpc.routes.addStop.mutationOptions(
       optimistic((board, v) =>
@@ -290,6 +291,9 @@ export function useRouteMutations(scope: OrgScope, date: string) {
       generate.mutateAsync({ ...base, date }),
     deleteRoute: async (routeId: string) => {
       await remove.mutateAsync({ ...base, routeId })
+    },
+    publishRoute: async (routeId: string) => {
+      await publish.mutateAsync({ ...base, routeId })
     },
     addStop: (routeId: string, visitId: string, position?: number) =>
       add.mutate({ ...base, routeId, visitId, position }),

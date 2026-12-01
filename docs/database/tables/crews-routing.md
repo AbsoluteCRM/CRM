@@ -347,3 +347,12 @@ caller's active membership on `route_members` of a route office staff have
 published. Actions need a published or in-progress route; completed routes
 and billed visits are read-only. Draft and optimized routes are invisible to
 workers.
+
+### Publishing from Route Builder
+
+`publish_route` is an invoker RPC for active owners, admins, and dispatchers.
+It locks the organization-scoped route, requires a nonempty draft or optimized
+route, and sets `published`. The existing trigger stamps `published_at`.
+Repeating publication returns the already-published route. The roster defines
+which workers can see the published route. Route Builder and the optimizer
+use their existing editability checks after publication.
