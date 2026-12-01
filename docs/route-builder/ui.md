@@ -93,4 +93,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Data** `routes.list`, `routes.availableVisits`, and `routes.publish`.
 - **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
 - **Code** `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilderLive.tsx`, and `RouteBuilder.tsx`.
-- **Shots** [Published crew route](shots/published-crew-route-desktop.png).
+<img src="shots/scheduled-visit-desktop-available.png" alt="Route Builder on the scheduled date with the new visit highlighted in Available jobs" width="620">
+
+<img src="shots/published-crew-route-desktop.png" alt="Published crew route with the scheduled visit and locked stop controls" width="620">
+<img src="shots/published-crew-route-phone.png" alt="Published crew route and its scheduled visit on a phone" width="300">

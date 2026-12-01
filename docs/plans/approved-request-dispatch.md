@@ -92,6 +92,12 @@ Needs changes, high confidence. Scoped the edit lock to Route Builder and its op
 
 Needs changes, high confidence. The plan now locks the request before evaluating conversion eligibility across revisions and includes the staff composer in the conversation continuity changes. Adopted notes on file paths and addresses without coordinates.
 
+### Review round 1
+
+Needs changes, medium confidence. Embedded descriptive shots in Requests, Quotes, and Route Builder and recaptured desktop and phone layouts at device scale factor 2.
+
+The three requested concurrency checks passed with two overlapping PostgreSQL sessions in the disposable Supabase database. In each check the first transaction completed its statement and held its transaction lock while the second started. The competing approved revision waited and was rejected after the first revision converted the request, leaving one job. In the two route checks, publication committed while the competing operation waited. Stop removal then rejected the published route, and optimizer write-back reported `not_editable`.
+
 ## Scope-change log
 
 None.

@@ -98,3 +98,6 @@ status/message refresh; the remote database suites cover tenant and role gates.
 - **Data** The existing quote and message procedures read the converted quote. Customer approval and decline still apply to sent quotes.
 - **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
 - **Code** `src/components/requests/RequestWorkspace.tsx`, `src/components/quotes/PublicQuote.tsx`, and `src/routes/q/$token.tsx`.
+
+<img src="shots/converted-quote-job-desktop.png" alt="Converted quote with its job number and the Open job action" width="620">
+<img src="shots/converted-quote-job-phone.png" alt="Converted quote and its linked job in the phone request drawer" width="300">
