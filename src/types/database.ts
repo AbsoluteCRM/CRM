@@ -2833,10 +2833,6 @@ export type Database = {
         }
         Returns: string
       }
-      approve_quote: {
-        Args: { p_quote_id: string; p_selected_optional_line_ids?: string[] }
-        Returns: undefined
-      }
       apply_optimization_results: {
         Args: {
           p_organization_id: string
@@ -2846,6 +2842,15 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_quote: {
+        Args: { p_quote_id: string; p_selected_optional_line_ids?: string[] }
+        Returns: undefined
+      }
+      authorize_image_upload: {
+        Args: { p_folder: string; p_organization_id: string }
+        Returns: string
+      }
+      cancel_time_off: { Args: { p_id: string }; Returns: undefined }
       change_route_crew: {
         Args: {
           p_crew_id: string
@@ -2854,11 +2859,6 @@ export type Database = {
         }
         Returns: string
       }
-      authorize_image_upload: {
-        Args: { p_folder: string; p_organization_id: string }
-        Returns: string
-      }
-      cancel_time_off: { Args: { p_id: string }; Returns: undefined }
       clear_time_off: {
         Args: { p_end: string; p_member_id: string; p_start: string }
         Returns: number
@@ -2933,18 +2933,15 @@ export type Database = {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
       }
+      delete_crew: { Args: { p_crew_id: string }; Returns: number }
       delete_route: {
-        Args: {
-          p_organization_id: string
-          p_route_id: string
-        }
+        Args: { p_organization_id: string; p_route_id: string }
         Returns: undefined
       }
       generate_draft_routes: {
         Args: { p_date: string; p_organization_id: string }
         Returns: Json
       }
-      delete_crew: { Args: { p_crew_id: string }; Returns: number }
       generate_visits: {
         Args: { p_dates: string[]; p_job_id: string; p_through: string }
         Returns: number
@@ -3182,6 +3179,10 @@ export type Database = {
         }
         Returns: Json
       }
+      publish_route: {
+        Args: { p_organization_id: string; p_route_id: string }
+        Returns: string
+      }
       pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
       record_quote_delivery: {
         Args: {
@@ -3189,21 +3190,6 @@ export type Database = {
           p_message_id: string
           p_status: Database['public']['Enums']['quote_delivery_status']
           p_token_id: string
-        }
-        Returns: undefined
-      }
-      remove_route_stop: {
-        Args: {
-          p_organization_id: string
-          p_stop_id: string
-        }
-        Returns: undefined
-      }
-      reorder_route_stops: {
-        Args: {
-          p_organization_id: string
-          p_route_id: string
-          p_stop_ids: string[]
         }
         Returns: undefined
       }
@@ -3216,6 +3202,18 @@ export type Database = {
           p_start: string
         }
         Returns: string
+      }
+      remove_route_stop: {
+        Args: { p_organization_id: string; p_stop_id: string }
+        Returns: undefined
+      }
+      reorder_route_stops: {
+        Args: {
+          p_organization_id: string
+          p_route_id: string
+          p_stop_ids: string[]
+        }
+        Returns: undefined
       }
       request_time_off: {
         Args: {
@@ -3238,6 +3236,24 @@ export type Database = {
       rotate_quote_token: {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
+      }
+      schedule_approved_request: {
+        Args: {
+          p_address?: Json
+          p_date: string
+          p_duration: number
+          p_organization_id: string
+          p_property_id?: string
+          p_quote_id: string
+          p_request_id: string
+          p_window_minutes?: number
+          p_window_start?: string
+        }
+        Returns: {
+          job_id: string
+          scheduled_date: string
+          visit_id: string
+        }[]
       }
       send_quote: {
         Args: { p_quote_id: string; p_token_hash: string }
