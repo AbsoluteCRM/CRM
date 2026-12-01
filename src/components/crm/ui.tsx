@@ -982,7 +982,7 @@ export function PhotoTile({
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${label}`}
-          className="absolute top-2 right-2 hidden size-7 cursor-pointer items-center justify-center rounded-full bg-white/90 text-(--ink) group-hover:flex"
+          className="absolute top-2 right-2 flex size-7 cursor-pointer items-center justify-center rounded-full bg-white/90 text-(--ink) sm:hidden sm:group-hover:flex"
         >
           <X className="size-3.5" />
         </button>

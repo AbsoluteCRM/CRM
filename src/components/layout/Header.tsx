@@ -61,7 +61,7 @@ function Menu({
       {open && (
         <div
           className={cn(
-            'crm-pop absolute top-full z-50 mt-2 overflow-hidden rounded-2xl border border-(--line) bg-(--paper) p-1.5 shadow-xl',
+            'crm-pop absolute top-full z-50 mt-2 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-(--line) bg-(--paper) p-1.5 shadow-xl',
             align === 'right' ? 'right-0' : 'left-0',
           )}
           style={{ width }}
@@ -233,7 +233,7 @@ export default function Header() {
   return (
     <>
       <Toaster placement="below-header" />
-      <header className="fixed top-0 right-0 left-0 z-40 flex h-16 items-center gap-3 border-b border-(--line) bg-(--paper)/90 pr-4 pl-[92px] backdrop-blur-md sm:pr-6">
+      <header className="fixed top-0 right-0 left-0 z-40 flex h-16 items-center gap-2 border-b border-(--line) bg-(--paper)/90 pr-3 pl-3 backdrop-blur-md sm:gap-3 sm:pr-6 md:pl-[92px]">
         <AppThemeStyles />
 
         {/* Workspace (tenant) switcher */}

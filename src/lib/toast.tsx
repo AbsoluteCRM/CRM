@@ -51,8 +51,10 @@ export function Toaster({
     <div
       aria-live="polite"
       className={cn(
-        'pointer-events-none fixed right-5 z-[80] flex flex-col items-end gap-2',
-        placement === 'below-header' ? 'top-20' : 'bottom-5',
+        'pointer-events-none fixed z-[80] flex flex-col items-end gap-2',
+        placement === 'below-header'
+          ? 'top-20 right-3 left-3 sm:right-5 sm:left-auto'
+          : 'right-5 bottom-5',
       )}
     >
       {items.map((t) => {

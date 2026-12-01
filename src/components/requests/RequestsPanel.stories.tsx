@@ -1,8 +1,9 @@
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import type { inferRouterOutputs } from '@trpc/server'
 
 import RequestsPanel from './RequestsPanel'
+import '#/styles.css'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type RequestRow = inferRouterOutputs<TRPCRouter>['requests']['list'][number]
@@ -83,6 +84,17 @@ const meta = {
   title: 'Requests/RequestsPanel',
   component: RequestsPanel,
   args: { requests, services: [service, snowService] },
+  parameters: {
+    viewport: {
+      options: {
+        phone: {
+          name: 'Phone 390x844',
+          styles: { width: '390px', height: '844px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
 } satisfies Meta<typeof RequestsPanel>
 
 export default meta
@@ -91,27 +103,29 @@ type Story = StoryObj<typeof meta>
 export const FiltersAndReadOnlyDetails: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getAllByRole('row')).toHaveLength(2)
+    const table = within(canvas.getByRole('table'))
+    await expect(table.getAllByRole('row')).toHaveLength(2)
 
     await userEvent.click(canvas.getByRole('tab', { name: /All/ }))
-    await expect(canvas.getAllByRole('row')).toHaveLength(3)
+    await expect(table.getAllByRole('row')).toHaveLength(3)
 
     const search = canvas.getByRole('searchbox', {
       name: 'Search name, address, service',
     })
     await userEvent.type(search, '123 Main')
-    await expect(canvas.getAllByRole('row')).toHaveLength(2)
-    await expect(canvas.getByText('Ava Green')).toBeInTheDocument()
-    await expect(canvas.queryByText('Ben Stone')).toBeNull()
+    await expect(table.getAllByRole('row')).toHaveLength(2)
+    await expect(table.getByText('Ava Green')).toBeInTheDocument()
+    await expect(table.queryByText('Ben Stone')).toBeNull()
 
     await userEvent.clear(search)
     await userEvent.click(
-      canvas.getByRole('button', { name: 'Open request from Ava Green' }),
+      table.getByRole('button', { name: 'Open request from Ava Green' }),
     )
     const dialog = within(canvas.getByRole('dialog'))
-    await expect(
-      dialog.getByRole('heading', { name: 'Ava Green' }),
-    ).toBeVisible()
+    // The drawer fades in, so give it a moment to become visible.
+    await waitFor(() =>
+      expect(dialog.getByRole('heading', { name: 'Ava Green' })).toBeVisible(),
+    )
     await expect(dialog.getAllByText('Lawn maintenance')).toHaveLength(1)
     await expect(dialog.getByText('Please call before arriving.')).toBeVisible()
     await expect(dialog.getByText('Web form')).toBeVisible()
@@ -123,8 +137,25 @@ export const FiltersAndReadOnlyDetails: Story = {
     await expect(canvas.queryByRole('dialog')).toBeNull()
 
     await userEvent.click(canvas.getByRole('tab', { name: /Rejected/ }))
-    await expect(canvas.getAllByRole('row')).toHaveLength(2)
-    await expect(canvas.getByText('Ben Stone')).toBeInTheDocument()
-    await expect(canvas.queryByText('Ava Green')).toBeNull()
+    await expect(table.getAllByRole('row')).toHaveLength(2)
+    await expect(table.getByText('Ben Stone')).toBeInTheDocument()
+    await expect(table.queryByText('Ava Green')).toBeNull()
+  },
+}
+
+export const PhoneCards: Story = {
+  globals: { viewport: { value: 'phone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('table')).toBeNull()
+    const list = within(canvas.getByRole('list', { name: 'Requests' }))
+    await expect(list.getAllByRole('listitem')).toHaveLength(1)
+    await expect(list.getByText('Lawn maintenance')).toBeVisible()
+    await userEvent.click(list.getByRole('button', { name: /Ava Green/ }))
+    const dialog = within(canvas.getByRole('dialog'))
+    // The drawer fades in, so give it a moment to become visible.
+    await waitFor(() =>
+      expect(dialog.getByRole('heading', { name: 'Ava Green' })).toBeVisible(),
+    )
   },
 }

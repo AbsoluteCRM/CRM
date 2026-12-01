@@ -282,7 +282,7 @@ function JobsList({
         </div>
       )}
       <div className="crm-scroll overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <table className="hidden w-full min-w-[900px] text-left text-sm sm:table">
           <thead>
             <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
               <th className="px-5 py-3">Job ID</th>
@@ -361,6 +361,65 @@ function JobsList({
             })}
           </tbody>
         </table>
+        <ul className="sm:hidden">
+          {rows.slice(0, limit).map((j) => {
+            const c = crewOf(j.crewId)
+            const conflict = conflicts.get(j.id)
+            return (
+              <li key={j.id} className="border-t border-(--line)">
+                <button
+                  type="button"
+                  onClick={() => onOpen(j.id)}
+                  className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left hover:bg-(--cream)"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-sm font-bold">
+                        {j.number}
+                        {conflict && (
+                          <AlertTriangle
+                            className="size-3.5 text-(--clay)"
+                            aria-label={conflict[0].message}
+                          />
+                        )}
+                      </span>
+                      <span className="block truncate text-sm font-semibold">
+                        {j.clientName}
+                      </span>
+                    </span>
+                    <StatusBadge status={j.status} />
+                  </span>
+                  <span className="text-xs text-(--ink-2)">
+                    {j.date === today
+                      ? 'Today'
+                      : fmtDate(j.date, {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                    {' · '}
+                    {fmtTime(j.start)}–{fmtTime(rowEnd(j))}
+                  </span>
+                  <span className="flex items-center justify-between gap-3 text-xs">
+                    {c ? (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ColorDot color={c.color ?? DEFAULT_CREW_COLOR} />
+                        <span className="truncate">{c.name}</span>
+                      </span>
+                    ) : (
+                      <span className="text-(--ink-3)">Unassigned</span>
+                    )}
+                    {access.can('viewRevenue') && (
+                      <span className="text-sm font-semibold">
+                        {j.priceCents === null ? '—' : money(j.priceCents)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
         {loading && (
           <p className="p-6 text-center text-sm text-(--ink-3)">
             Loading jobs…
@@ -461,7 +520,7 @@ function Routes({ onOpen }: { onOpen: (id: string) => void }) {
               }))}
             />
           )}
-          <Field label="Date" className="ml-auto w-44">
+          <Field label="Date" className="ml-auto w-full sm:w-44">
             <TextInput
               type="date"
               value={date}

@@ -3,6 +3,7 @@ import { Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { useAuth } from '#/integrations/auth/context'
 import SidePanel from '#/components/layout/SidePanel'
+import MobileNav from '#/components/layout/MobileNav'
 import Header from '#/components/layout/Header'
 import Footer from '#/components/layout/Footer'
 import PageLoading from '#/components/layout/PageLoading'
@@ -26,11 +27,12 @@ function AuthedLayout() {
   }
 
   return (
-    <div className="h-screen">
+    <div className="h-dvh">
       <Header />
 
-      <main className="flex h-screen">
+      <main className="flex h-dvh">
         <SidePanel />
+        <MobileNav />
         <Outlet />
       </main>
       <Footer />

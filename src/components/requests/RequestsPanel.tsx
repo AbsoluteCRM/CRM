@@ -102,10 +102,14 @@ export default function RequestsPanel({
     )
   })
 
+  const sortedRows = [...rows].sort((a, b) =>
+    b.submitted_at.localeCompare(a.submitted_at),
+  )
+
   return (
     <>
       <div className="crm-scroll mb-5 overflow-x-auto">
-        <ol className="flex min-w-[900px] items-stretch gap-2">
+        <ol className="grid grid-cols-2 gap-2 sm:flex sm:min-w-[900px] sm:items-stretch">
           {STAGES.map((stage, index) => {
             const active = filter === stage.key
             const Icon = stage.icon
@@ -148,7 +152,7 @@ export default function RequestsPanel({
                 <ArrowRight
                   aria-hidden
                   className={cn(
-                    'size-4 shrink-0 text-(--ink-3)',
+                    'hidden size-4 shrink-0 text-(--ink-3) sm:block',
                     index === STAGES.length - 1 && 'invisible',
                   )}
                 />
@@ -204,21 +208,61 @@ export default function RequestsPanel({
             body="New requests from your website and client portal will appear here."
           />
         ) : (
-          <div className="crm-scroll overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead>
-                <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-3 py-3">Service requested</th>
-                  <th className="px-3 py-3">Submitted</th>
-                  <th className="px-3 py-3">Source</th>
-                  <th className="px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...rows]
-                  .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))
-                  .map((request) => {
+          <>
+            <ul className="sm:hidden" aria-label="Requests">
+              {sortedRows.map((request) => {
+                const service = serviceById.get(request.service_id)
+                return (
+                  <li key={request.id} className="border-t border-(--line)">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(request.id)}
+                      className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left hover:bg-(--cream)"
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-bold">
+                            {request.contact_name}
+                          </span>
+                          <span className="block truncate text-xs text-(--ink-3)">
+                            {request.address}
+                          </span>
+                        </span>
+                        <StatusBadge status={request.status} />
+                      </span>
+                      <span className="flex items-center gap-2 text-[13px]">
+                        {service && (
+                          <span
+                            className="size-2.5 shrink-0 rounded-full"
+                            style={{ background: service.color }}
+                          />
+                        )}
+                        <span className="truncate">
+                          {service?.name ?? 'Service unavailable'}
+                        </span>
+                      </span>
+                      <span className="text-xs text-(--ink-3)">
+                        {fmtDate(request.submitted_at.slice(0, 10))} ·{' '}
+                        {relativeTime(request.submitted_at)}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="crm-scroll hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead>
+                  <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
+                    <th className="px-5 py-3">Customer</th>
+                    <th className="px-3 py-3">Service requested</th>
+                    <th className="px-3 py-3">Submitted</th>
+                    <th className="px-3 py-3">Source</th>
+                    <th className="px-5 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedRows.map((request) => {
                     const service = serviceById.get(request.service_id)
                     const SourceIcon = SOURCE[request.source].icon
                     return (
@@ -274,9 +318,10 @@ export default function RequestsPanel({
                       </tr>
                     )
                   })}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 

@@ -161,7 +161,68 @@ export function WeekCalendar({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <div
+        role="group"
+        aria-label="Week strip"
+        className="grid grid-cols-7 gap-1.5 sm:hidden"
+      >
+        {days.map((day) => {
+          const date = parseISO(day.date)
+          const count = day.stops.length
+          const active = selected === day.date
+          return (
+            <button
+              key={day.date}
+              type="button"
+              aria-pressed={active}
+              aria-label={`${format(date, 'EEEE, MMMM d')}, ${count === 0 ? 'no jobs' : `${count} ${count === 1 ? 'job' : 'jobs'}`}`}
+              disabled={count === 0}
+              onClick={() => {
+                setSelected(day.date)
+                setCrewId(null)
+              }}
+              className={cn(
+                'flex min-w-0 cursor-pointer flex-col items-center gap-0.5 rounded-2xl border px-0 py-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                active
+                  ? 'border-(--leaf-900) bg-(--leaf-900) text-(--cream)'
+                  : 'border-(--line) bg-(--paper) text-(--ink)',
+                isToday(date) && !active && 'ring-2 ring-(--lime)',
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'text-[11px] font-bold uppercase',
+                  active ? 'text-(--lime)' : 'text-(--ink-3)',
+                )}
+              >
+                {format(date, 'EEEEE')}
+              </span>
+              <span
+                aria-hidden
+                className="crm-display text-lg leading-none font-semibold"
+              >
+                {format(date, 'd')}
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  'text-[11px] font-semibold',
+                  active ? 'text-(--cream)/80' : 'text-(--ink-2)',
+                )}
+              >
+                {count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div
+        role="group"
+        aria-label="Week days"
+        className="hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4 lg:grid-cols-7"
+      >
         {days.map((day) => {
           const date = parseISO(day.date)
           const count = day.stops.length
