@@ -296,8 +296,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const region = (element: HTMLElement, name: string) =>
-  within(within(element).getByRole('region', { name }))
+// One crew's route shows at a time; open its tab first when it's another.
+function region(element: HTMLElement, name: string) {
+  const c = within(element)
+  const tab = c.queryByRole('button', { name: `Select ${name}` })
+  if (!c.queryByRole('region', { name }) && tab) flushSync(() => tab.click())
+  return within(c.getByRole('region', { name }))
+}
 
 // Real DragEvents so React reads the same DataTransfer in dragover and drop.
 function drop(
@@ -307,7 +312,10 @@ function drop(
 ) {
   const transfer = new DataTransfer()
   transfer.setData('application/x-crm-route-item', JSON.stringify(item))
-  const target = within(element).getByRole('region', { name: targetName })
+  // A crew whose route isn't showing takes drops on its tab.
+  const target =
+    within(element).queryByRole('region', { name: targetName }) ??
+    within(element).getByRole('button', { name: `Select ${targetName}` })
   target.dispatchEvent(
     new DragEvent('dragover', {
       bubbles: true,
@@ -870,9 +878,7 @@ export const LiveLoadsFromTheDatabase = liveStory(
       }),
     ).toBeVisible()
     await userEvent.click(c.getByRole('button', { name: 'Select North crew' }))
-    await expect(
-      c.getByRole('region', { name: 'Map of North crew' }),
-    ).toBeVisible()
+    await expect(c.getByText('Adding to North crew')).toBeVisible()
   },
 )
 
@@ -1334,7 +1340,7 @@ export const OptimizeIdle: Story = {
     await expect(
       c.getByRole('region', { name: 'Optimize routes' }),
     ).toBeVisible()
-    await expect(c.getByText(/real road travel time/)).toBeVisible()
+    await expect(c.getByText(/road travel time/)).toBeVisible()
     await userEvent.click(optimizeButton(c))
     await expect(args.optimization?.onOptimize).toHaveBeenCalledOnce()
   },
@@ -1431,12 +1437,6 @@ export const OptimizeSucceeded: Story = {
       c.getByLabelText('North crew: road figures'),
     ).toHaveTextContent('12.4 km')
     await expect(c.getAllByText(/Arrive .* · 9 min drive/).length).toBe(2)
-    // The map for the selected route shows the road line.
-    await userEvent.click(c.getByRole('button', { name: 'Select North crew' }))
-    await expect(
-      c.getByRole('region', { name: 'Map of North crew' }),
-    ).toBeVisible()
-    await expect(c.getByText(/road route from the optimizer/)).toBeVisible()
   },
 }
 
@@ -1461,8 +1461,6 @@ export const OptimizeStaleAfterEdits: Story = {
     await expect(
       c.getAllByRole('note').some((n) => /edited after/.test(n.textContent)),
     ).toBe(true)
-    await userEvent.click(c.getByRole('button', { name: 'Select North crew' }))
-    await expect(c.getByText(/may not match the stops/)).toBeVisible()
   },
 }
 

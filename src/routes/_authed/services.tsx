@@ -186,9 +186,14 @@ function ServicesPage() {
       ) : rows.length === 0 ? (
         <Card>
           <EmptyState
-            title="No services match"
+            title={
+              filter === 'inactive' && !q.trim()
+                ? 'No inactive services'
+                : 'No services match'
+            }
             action={
-              editable && (
+              editable &&
+              filter !== 'inactive' && (
                 <Btn icon={Plus} onClick={() => setEditing('new')}>
                   Add service
                 </Btn>

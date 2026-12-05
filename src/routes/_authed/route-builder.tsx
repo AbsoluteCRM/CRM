@@ -22,18 +22,15 @@ function RouteBuilderPage() {
     <PageShell
       kicker="Operations"
       title="Route Builder"
-      subtitle="Bring the day together. Build a route, arrange the stops, and choose your crew."
       allowed={access.canSee('route-builder')}
       section="Route Builder"
     >
-      <div className="grid gap-5">
-        <RouteBuilderLive
-          date={date}
-          visitId={date ? visit : undefined}
-          onDateChange={(next) => void navigate({ search: { date: next } })}
-        />
-        <ServiceAreasSection />
-      </div>
+      <RouteBuilderLive
+        date={date}
+        visitId={date ? visit : undefined}
+        onDateChange={(next) => void navigate({ search: { date: next } })}
+        areas={(route) => <ServiceAreasSection route={route} />}
+      />
     </PageShell>
   )
 }

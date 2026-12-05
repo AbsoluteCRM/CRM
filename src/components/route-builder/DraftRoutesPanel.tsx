@@ -118,19 +118,18 @@ export function DraftRoutesPanel({
 }) {
   const building = run.state === 'building'
   return (
-    <section aria-label="Build routes from service areas">
-      <Card className="space-y-4 p-5">
+    <section aria-label="Build routes from service areas" className="h-full">
+      <Card className="flex h-full flex-col gap-4 p-5 [&>[role=alert]]:flex-1 [&>[role=status]]:flex-1">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="crm-display text-xl font-semibold">
-              Build routes from service areas
+            <h2 className="crm-display text-lg font-semibold">
+              Build from service areas
             </h2>
-            <p className="mt-1 max-w-xl text-xs text-(--ink-3)">
-              Puts each scheduled visit on {fmtDate(date)} that is not on a
-              route onto a draft route for the crew that owns its service area.
-              A job’s preferred crew comes first, then the area’s weekday
-              rotation, then the area’s crew. Stops already on routes, locked
-              stops and published routes are left alone. Safe to run again.
+            <p
+              className="mt-1 text-xs text-(--ink-3)"
+              title="A job’s preferred crew comes first, then the area’s weekday rotation, then the area’s crew. Stops already on routes, locked stops and published routes are left alone. Safe to run again."
+            >
+              Drafts {fmtDate(date)}’s unrouted visits onto each area’s crew.
             </p>
           </div>
           <Btn

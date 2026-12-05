@@ -38,10 +38,14 @@ import {
 import { toast } from '#/lib/toast'
 import { addDays, fmtDate, fmtTime, todayISO } from '#/components/crm/format'
 import InvitationDelivery from '#/components/team/InvitationDelivery'
-import CrewBuilder from '#/components/team/CrewBuilder'
+import CrewBuilder, { ArchivedCrews } from '#/components/team/CrewBuilder'
 import { ServiceAreasSection } from '#/components/service-areas/ServiceAreasSection'
 import MembersTab from '#/components/team/MembersTab'
-import { useCrewMutations, useCrews } from '#/integrations/crews/crews'
+import {
+  useArchivedCrews,
+  useCrewMutations,
+  useCrews,
+} from '#/integrations/crews/crews'
 import {
   useInviteTeamMember,
   useMemberMutations,
@@ -90,6 +94,7 @@ function TeamsPage() {
   const [inviting, setInviting] = useState(false)
   const [profile, setProfile] = useState<string | null>(null)
   const editable = access.can('manageTeam')
+  const archivedCrews = useArchivedCrews(editable)
   const isWorker = access.role === 'worker'
   const today = todayISO()
   const timeOff = useTimeOff(today, addDays(today, DAYS_SHOWN + 60))
@@ -258,7 +263,9 @@ function TeamsPage() {
         />
       )}
       {tab === 'crews' && (
-        <div className="grid gap-5">
+        // One shrinkable column, so a wide crew board scrolls inside the page
+        // width instead of stretching the page.
+        <div className="grid grid-cols-1 gap-5">
           <CrewBuilder
             members={realMembers}
             crews={crews.data}
@@ -266,7 +273,17 @@ function TeamsPage() {
             crewsError={crews.error}
             editable={editable}
             actions={crewActions}
+            today={today}
+            timeOff={timeOff.data ?? []}
+            hours={hours}
           />
+          {editable && (
+            <ArchivedCrews
+              crews={archivedCrews.data ?? []}
+              editable={editable}
+              actions={crewActions}
+            />
+          )}
           <ServiceAreasSection />
         </div>
       )}
