@@ -7,7 +7,7 @@ import { Suspense, lazy, useState } from 'react'
 import type OlMapInstance from 'ol/Map'
 
 import { MapView } from '#/components/map/MapView'
-import type { BasemapChoice } from '#/components/map/MapView'
+import type { BasemapChoice, MapStop } from '#/components/map/MapView'
 import type { LonLat } from '#/lib/map/geo'
 import type { AreaGeometry } from '#/lib/map/geojson'
 import { cn } from '#/lib/utils'
@@ -15,6 +15,14 @@ import type { AreaMapApi, AreaMapMode, MapArea } from './AreaMapLayers'
 import type { Bbox } from './model'
 
 const AreaMapLayers = lazy(() => import('./AreaMapLayers'))
+
+/** A crew's route drawn over the areas (Route Builder's selected route). */
+export interface AreaMapOverlay {
+  name: string
+  color: string
+  stops: Array<MapStop>
+  path: Array<LonLat>
+}
 
 export interface AreaMapProps {
   areas: Array<MapArea>
@@ -35,6 +43,7 @@ export interface AreaMapProps {
   onMapReady?: (map: OlMapInstance) => void
   basemap?: BasemapChoice
   className?: string
+  overlay?: AreaMapOverlay | null
 }
 
 export function AreaMap({
@@ -53,6 +62,7 @@ export function AreaMap({
   onMapReady,
   basemap,
   className,
+  overlay = null,
 }: AreaMapProps) {
   const [map, setMap] = useState<OlMapInstance | null>(null)
   return (
@@ -60,7 +70,14 @@ export function AreaMap({
       <MapView
         label="Service areas map"
         basemap={basemap}
-        frameBounds={bounds}
+        // Zoom to the crew's route when one is shown, else frame the city.
+        frameBounds={overlay?.stops.length ? undefined : bounds}
+        stops={overlay?.stops}
+        route={
+          overlay && overlay.path.length >= 2
+            ? { path: overlay.path, color: overlay.color }
+            : undefined
+        }
         style={{ width: '100%', height: '100%' }}
         onReady={(m) => {
           setMap(m)
@@ -83,6 +100,19 @@ export function AreaMap({
             onApi={onApi}
           />
         </Suspense>
+      )}
+      {overlay && (
+        <p className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-2 rounded-full bg-(--paper)/95 px-3 py-1.5 text-xs font-semibold text-(--ink) shadow-md">
+          <span
+            aria-hidden
+            className="size-2.5 rounded-full"
+            style={{ background: overlay.color }}
+          />
+          {overlay.name} route ·{' '}
+          {overlay.stops.length === 1
+            ? '1 stop'
+            : `${overlay.stops.length} stops`}
+        </p>
       )}
       {hint && (
         <p

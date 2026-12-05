@@ -7,6 +7,19 @@ import { useTRPC } from '#/integrations/trpc/react'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 export type Crew = inferRouterOutputs<TRPCRouter>['crews']['list'][number]
+export type ArchivedCrew =
+  inferRouterOutputs<TRPCRouter>['crews']['archived'][number]
+export type CrewHistory = inferRouterOutputs<TRPCRouter>['crews']['history']
+
+/** Archived crews, newest first (office staff). */
+export function useArchivedCrews(enabled = true) {
+  const trpc = useTRPC()
+  const { input, enabled: scoped } = useOrgScope()
+  return useQuery({
+    ...trpc.crews.archived.queryOptions(input),
+    enabled: scoped && enabled,
+  })
+}
 
 export function useCrewsFor({
   input,
@@ -121,6 +134,67 @@ export function useCrewMutations() {
     ),
   )
 
+  const archivedKey = trpc.crews.archived.queryKey(base)
+  // Archive, restore and delete change both lists.
+  const settleBoth = {
+    scope: { id: 'crews' },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: listKey }),
+        queryClient.invalidateQueries({ queryKey: archivedKey }),
+      ]),
+  }
+
+  const setActive = useMutation(
+    trpc.crews.setActive.mutationOptions(
+      optimistic((crews, v) =>
+        crews.map((c) =>
+          c.id === v.crewId
+            ? { ...c, disabled_at: v.active ? null : new Date().toISOString() }
+            : c,
+        ),
+      ),
+    ),
+  )
+
+  const archive = useMutation(
+    trpc.crews.archive.mutationOptions({
+      ...settleBoth,
+      onMutate: async (v) => {
+        await queryClient.cancelQueries({ queryKey: listKey })
+        queryClient.setQueryData<CrewList>(listKey, (old) =>
+          old?.filter((c) => c.id !== v.crewId),
+        )
+      },
+      onError: (e) => toast(`Couldn't archive the crew: ${e.message}`),
+    }),
+  )
+
+  const restore = useMutation(
+    trpc.crews.restore.mutationOptions({
+      ...settleBoth,
+      onError: (e) => toast(`Couldn't restore the crew: ${e.message}`),
+    }),
+  )
+
+  const remove = useMutation(
+    trpc.crews.delete.mutationOptions({
+      ...settleBoth,
+      onSuccess: (_, v) =>
+        queryClient.setQueryData<CrewList>(listKey, (old) =>
+          old?.filter((c) => c.id !== v.crewId),
+        ),
+      onError: (e) => toast(`Couldn't delete the crew: ${e.message}`),
+    }),
+  )
+
+  // Errors are already toasted; callers only need to know whether it worked.
+  const ok = (p: Promise<unknown>) =>
+    p.then(
+      () => true,
+      () => false,
+    )
+
   return {
     createCrew: (name: string, color: string) =>
       create.mutateAsync({ ...base, name, color }),
@@ -132,6 +206,18 @@ export function useCrewMutations() {
       moveMember.mutate({ ...base, memberId, crewId }),
     setLead: (crewId: string, memberId: string | null) =>
       setLead.mutate({ ...base, crewId, memberId }),
+    setCrewActive: (crewId: string, active: boolean) =>
+      setActive.mutate({ ...base, crewId, active }),
+    archiveCrew: (crewId: string) =>
+      ok(archive.mutateAsync({ ...base, crewId })),
+    restoreCrew: (crewId: string) =>
+      ok(restore.mutateAsync({ ...base, crewId })),
+    deleteCrew: (crewId: string) => ok(remove.mutateAsync({ ...base, crewId })),
+    crewHistory: (crewId: string) =>
+      queryClient.fetchQuery({
+        ...trpc.crews.history.queryOptions({ ...base, crewId }),
+        staleTime: 0,
+      }),
     creating: create.isPending,
   }
 }

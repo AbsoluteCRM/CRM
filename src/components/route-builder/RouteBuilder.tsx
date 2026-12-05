@@ -27,9 +27,6 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { fmtDate, fmtDuration } from '#/components/crm/format'
-import { MapView } from '#/components/map/MapView'
-import type { MapStop } from '#/components/map/MapView'
-import { UnplacedStops } from '#/components/map/UnplacedStops'
 import { DraftRoutesPanel } from '#/components/route-builder/DraftRoutesPanel'
 import { OptimizePanel } from '#/components/route-builder/OptimizePanel'
 import {
@@ -46,8 +43,10 @@ import type {
   OptimizationControl,
   RouteStop,
 } from '#/integrations/routes/routes'
-import { decodePolyline } from '#/lib/map/polyline'
 import { cn } from '#/lib/utils'
+import { decodePolyline } from '#/lib/map/polyline'
+import type { LonLat } from '#/lib/map/geo'
+import type { MapStop } from '#/components/map/MapView'
 
 const DRAG_MIME = 'application/x-crm-route-item'
 const DEFAULT_COLOR = '#2f7350'
@@ -60,6 +59,17 @@ export type CrewOption = {
   name: string
   color: string | null
   vehicle: string | null
+  /** Set when the crew is disabled: it can't take new routes. */
+  disabled_at?: string | null
+}
+
+/** The selected route, drawn on the service area map. */
+export type RouteOverlay = {
+  name: string
+  color: string
+  stops: Array<MapStop>
+  /** Road line from the optimizer, or straight legs between stops. */
+  path: Array<LonLat>
 }
 
 export type RouteBuilderActions = {
@@ -95,6 +105,11 @@ export type RouteBuilderProps = {
    */
   optimization?: OptimizationControl
   actions: RouteBuilderActions
+  /**
+   * Shown beside the routes on wide screens (the service area map), given
+   * the selected route to draw on it.
+   */
+  areas?: (route: RouteOverlay | null) => ReactNode
 }
 
 const STATUS_LABEL: Record<DayRoute['status'], string> = {
@@ -136,6 +151,7 @@ export function RouteBuilder({
   canBuild = true,
   optimization,
   actions,
+  areas,
 }: RouteBuilderProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -152,9 +168,18 @@ export function RouteBuilder({
     routes.find((r) => r.id === selectedId) ??
     routes.find((r) => r.editable) ??
     routes.at(0)
+  const overlay = selected ? routeOverlay(selected) : null
+  // Keep showing the same crew's route when it changes (e.g. once it's
+  // published it's no longer the first editable one).
+  const shownId = selected?.id ?? null
+  useEffect(() => {
+    if (shownId && selectedId === null) setSelectedId(shownId)
+  }, [shownId, selectedId])
   const editableRoutes = routes.filter((r) => r.editable)
   const usedCrewIds = new Set(routes.map((r) => r.crew?.id))
-  const freeCrews = crews.filter((c) => !usedCrewIds.has(c.id))
+  const freeCrews = crews.filter(
+    (c) => !usedCrewIds.has(c.id) && !c.disabled_at,
+  )
   const newCrew = freeCrews.find((c) => c.id === newCrewId) ?? freeCrews.at(0)
   const needle = query.trim().toLowerCase()
   const filtered = available.filter(
@@ -322,219 +347,138 @@ export function RouteBuilder({
 
   return (
     <div className="space-y-5" onDragEnd={() => setOver(null)}>
-      <section aria-label="Create route">
-        <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <div>
-            <h2 className="crm-display text-xl font-semibold">Create route</h2>
-            <p className="mt-1 max-w-md text-xs text-(--ink-3)">
-              Pick the day and a crew. Each crew has one route a day. Then add
-              the day’s scheduled visits to it.
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-            <label className="min-w-0 flex-1 basis-40 text-xs font-bold text-(--ink-2)">
-              Route date
-              <TextInput
-                aria-label="Route date"
-                type="date"
-                value={date}
-                className="mt-1.5"
-                onChange={(e) => {
-                  if (e.target.value) {
-                    onDateChange(e.target.value)
-                    setOver(null)
-                    setFeedback('')
-                    setDraftRun({ state: 'idle' })
-                  }
-                }}
-              />
-            </label>
-            <label className="min-w-0 flex-1 basis-44 text-xs font-bold text-(--ink-2)">
-              Crew for new route
-              <SelectInput
-                aria-label="Crew for new route"
-                className="mt-1.5"
-                value={newCrew?.id ?? ''}
-                disabled={!freeCrews.length}
-                onChange={(e) => setNewCrewId(e.target.value)}
-              >
-                {!freeCrews.length && <option value="">No free crew</option>}
-                {freeCrews.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </SelectInput>
-            </label>
-            <Btn
-              icon={Plus}
-              disabled={!newCrew || busy || status !== 'ready'}
-              onClick={createRoute}
-            >
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+        <section aria-label="Create route" className="lg:col-span-2">
+          <Card className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 p-5">
+            <h2 className="crm-display self-center text-lg font-semibold">
               Create route
-            </Btn>
-          </div>
-          {status === 'ready' && !freeCrews.length && (
-            <p className="w-full text-xs text-(--ink-3)">
-              {crews.length
-                ? 'Every crew already has a route on this date.'
-                : 'There are no crews yet. Add one in Teams to build routes.'}
-            </p>
-          )}
-        </Card>
-      </section>
-      {canBuild && (
-        <DraftRoutesPanel
-          date={date}
-          run={draftRun}
-          visits={available}
-          disabled={status !== 'ready'}
-          onBuild={buildDrafts}
-          onDismiss={() => setDraftRun({ state: 'idle' })}
-        />
-      )}
-      {canBuild && optimization && (
-        <OptimizePanel
-          date={date}
-          routes={routes}
-          control={optimization}
-          disabled={status !== 'ready'}
-        />
-      )}
-      {status === 'loading' && <BoardSkeleton />}
-      {status === 'error' && (
-        <Card role="alert" className="p-2">
-          <EmptyState
-            icon={TriangleAlert}
-            title="Routes didn’t load"
-            body={errorMessage ?? 'Something went wrong. Try again.'}
-            action={
-              onRetry && (
-                <Btn variant="outline" size="sm" onClick={onRetry}>
-                  Try again
-                </Btn>
-              )
-            }
-          />
-        </Card>
-      )}
-      {status === 'ready' && (
-        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <section aria-label="Existing routes" className="min-w-0 space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="crm-display text-2xl font-semibold">
-                  Existing routes{' '}
-                  <span className="text-base text-(--ink-3)">
-                    ({routes.length})
-                  </span>
-                </h2>
-                <p className="mt-1 text-xs text-(--ink-3)">
-                  {fmtDate(date)} · Drag visits between routes, or use the move
-                  controls.
-                </p>
-              </div>
-            </div>
-            {!routes.length && (
-              <Card>
-                <EmptyState
-                  icon={Route}
-                  title="A fresh start"
-                  body="No routes for this date. Choose a crew above and create the first one."
+            </h2>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="w-44 min-w-0 text-xs font-bold text-(--ink-2)">
+                Route date
+                <TextInput
+                  aria-label="Route date"
+                  type="date"
+                  value={date}
+                  className="mt-1.5"
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      onDateChange(e.target.value)
+                      setOver(null)
+                      setFeedback('')
+                      setDraftRun({ state: 'idle' })
+                    }
+                  }}
                 />
-              </Card>
-            )}
-            <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
-              {routes.map((route) => (
-                <RouteCard
-                  key={route.id}
-                  route={route}
-                  crews={crews}
-                  routes={routes}
-                  editableRoutes={editableRoutes}
-                  active={selected?.id === route.id}
-                  highlighted={over === route.id}
-                  dropProps={dropProps(route)}
-                  onSelect={() => setSelectedId(route.id)}
-                  onChangeCrew={(crewId) => changeCrew(route, crewId)}
-                  onDelete={() => deleteRoute(route)}
-                  onPublish={
-                    canBuild
-                      ? () => {
-                          setPublishError(null)
-                          setPublishingRoute(route)
-                        }
-                      : undefined
-                  }
-                  onNudge={(stop, direction) => nudge(route, stop, direction)}
-                  onReturn={(stop) => returnToPool(stop, route)}
-                  onMove={(stop, to) => moveToRoute(stop, route, to)}
-                  onDragStart={dragStart}
-                />
-              ))}
-            </div>
-            {selected && <RoutePreview route={selected} />}
-          </section>
-          <section
-            aria-label="Available jobs"
-            {...dropProps(null)}
-            className={cn(
-              'min-w-0 rounded-[22px] border bg-(--paper) transition-colors',
-              over === 'pool'
-                ? 'border-(--leaf-500) bg-(--lime-100)'
-                : 'border-(--line)',
-            )}
-          >
-            <div className="border-b border-(--line) p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="crm-display text-xl font-semibold">
-                  Available jobs
-                </h2>
-                <Badge>{available.length}</Badge>
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-(--ink-3)">
-                Scheduled visits on this date that are not on a route. Each stop
-                is one visit. Drop a route stop here to return it.
-              </p>
-              <SearchInput
-                className="mt-4"
-                value={query}
-                onChange={setQuery}
-                placeholder="Search jobs, customers, addresses"
-              />
-              <p className="mt-3 text-[11px] font-semibold text-(--leaf-700)">
-                {selected?.editable
-                  ? `Adding to ${routeName(selected)}`
-                  : selected
-                    ? `${routeName(selected)} is locked. Select a draft route to add jobs.`
-                    : 'Create or select a route to add jobs.'}
-              </p>
-            </div>
-            <div className="min-h-24 space-y-3 p-3">
-              {filtered.map((visit) => (
-                <VisitCard
-                  key={visit.visitId}
-                  visit={visit}
-                  showOwner
-                  focused={visit.visitId === focusVisitId}
-                  onDragStart={(e) =>
-                    dragStart(e, { kind: 'visit', id: visit.visitId })
-                  }
+              </label>
+              <label className="w-52 min-w-0 text-xs font-bold text-(--ink-2)">
+                Crew for new route
+                <SelectInput
+                  aria-label="Crew for new route"
+                  className="mt-1.5"
+                  value={newCrew?.id ?? ''}
+                  disabled={!freeCrews.length}
+                  onChange={(e) => setNewCrewId(e.target.value)}
                 >
-                  <Btn
-                    variant="outline"
-                    size="sm"
-                    icon={Plus}
-                    className="w-full"
-                    aria-label={`Add ${customer(visit)} to route`}
-                    disabled={!selected?.editable}
-                    onClick={() => selected && addToRoute(visit, selected)}
-                  >
-                    Add to {selected ? routeName(selected) : 'route'}
-                  </Btn>
-                </VisitCard>
-              ))}
-              {!filtered.length && (
+                  {!freeCrews.length && <option value="">No free crew</option>}
+                  {freeCrews.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </label>
+              <Btn
+                icon={Plus}
+                disabled={!newCrew || busy || status !== 'ready'}
+                onClick={createRoute}
+              >
+                Create route
+              </Btn>
+            </div>
+            {status === 'ready' && !freeCrews.length && (
+              <p className="w-full text-xs text-(--ink-3)">
+                {crews.length
+                  ? 'Every crew already has a route on this date.'
+                  : 'There are no crews yet. Add one in Teams to build routes.'}
+              </p>
+            )}
+          </Card>
+        </section>
+        {canBuild && (
+          <DraftRoutesPanel
+            date={date}
+            run={draftRun}
+            visits={available}
+            disabled={status !== 'ready'}
+            onBuild={buildDrafts}
+            onDismiss={() => setDraftRun({ state: 'idle' })}
+          />
+        )}
+        {canBuild && optimization && (
+          <OptimizePanel
+            date={date}
+            routes={routes}
+            control={optimization}
+            disabled={status !== 'ready'}
+          />
+        )}
+      </div>
+      {status === 'ready' && (
+        <section
+          aria-label="Available jobs"
+          {...dropProps(null)}
+          className={cn(
+            'min-w-0 rounded-[22px] border bg-(--paper) transition-colors',
+            over === 'pool'
+              ? 'border-(--leaf-500) bg-(--lime-100)'
+              : 'border-(--line)',
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-(--line) px-5 py-4">
+            <h2 className="crm-display flex items-center gap-2 text-lg font-semibold">
+              Available jobs <Badge>{available.length}</Badge>
+            </h2>
+            <p className="text-[11px] font-semibold text-(--leaf-700)">
+              {selected?.editable
+                ? `Adding to ${routeName(selected)}`
+                : selected
+                  ? `${routeName(selected)} is locked. Select a draft route to add jobs.`
+                  : 'Create or select a route to add jobs.'}
+            </p>
+            <SearchInput
+              className="w-full sm:ml-auto sm:w-72"
+              value={query}
+              onChange={setQuery}
+              placeholder="Search jobs, customers, addresses"
+            />
+          </div>
+          <div className="crm-scroll grid max-h-[26rem] min-h-24 items-start gap-3 overflow-y-auto p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {filtered.map((visit) => (
+              <VisitCard
+                key={visit.visitId}
+                visit={visit}
+                showOwner
+                focused={visit.visitId === focusVisitId}
+                onDragStart={(e) =>
+                  dragStart(e, { kind: 'visit', id: visit.visitId })
+                }
+              >
+                <Btn
+                  variant="outline"
+                  size="sm"
+                  icon={Plus}
+                  className="w-full"
+                  aria-label={`Add ${customer(visit)} to route`}
+                  disabled={!selected?.editable}
+                  onClick={() => selected && addToRoute(visit, selected)}
+                >
+                  Add to {selected ? routeName(selected) : 'route'}
+                </Btn>
+              </VisitCard>
+            ))}
+            {!filtered.length && (
+              <div className="col-span-full">
                 <EmptyState
                   icon={available.length ? Route : Check}
                   title={
@@ -548,11 +492,139 @@ export function RouteBuilder({
                       : 'No scheduled visits are waiting on this date. Remove a stop or drag it here to make it available again.'
                   }
                 />
-              )}
-            </div>
-          </section>
-        </div>
+              </div>
+            )}
+          </div>
+        </section>
       )}
+      <div
+        className={cn(
+          'grid min-w-0 items-start gap-5',
+          areas && 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+        )}
+      >
+        {areas && <div className="min-w-0">{areas(overlay)}</div>}
+        <div className="min-w-0">
+          {status === 'loading' && <BoardSkeleton />}
+          {status === 'error' && (
+            <Card role="alert" className="p-2">
+              <EmptyState
+                icon={TriangleAlert}
+                title="Routes didn’t load"
+                body={errorMessage ?? 'Something went wrong. Try again.'}
+                action={
+                  onRetry && (
+                    <Btn variant="outline" size="sm" onClick={onRetry}>
+                      Try again
+                    </Btn>
+                  )
+                }
+              />
+            </Card>
+          )}
+          {status === 'ready' && (
+            <section
+              aria-label="Existing routes"
+              className="min-w-0 space-y-3 rounded-[22px] border border-(--line) bg-(--paper) p-4"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+                <h2 className="crm-display text-lg font-semibold">
+                  Existing routes{' '}
+                  <span className="text-sm text-(--ink-3)">
+                    ({routes.length})
+                  </span>
+                </h2>
+                <p className="text-xs text-(--ink-3)">{fmtDate(date)}</p>
+              </div>
+              {!routes.length && (
+                <EmptyState
+                  icon={Route}
+                  title="A fresh start"
+                  body="No routes for this date. Choose a crew above and create the first one."
+                />
+              )}
+              {routes.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Crew routes"
+                  className="flex flex-wrap gap-2"
+                >
+                  {routes.map((route) => {
+                    const active = selected?.id === route.id
+                    return (
+                      <button
+                        key={route.id}
+                        type="button"
+                        aria-label={`Select ${routeName(route)}`}
+                        aria-pressed={active}
+                        onClick={() => setSelectedId(route.id)}
+                        {...dropProps(route)}
+                        className={cn(
+                          'flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--leaf-500)',
+                          active
+                            ? 'border-(--leaf-900) bg-(--leaf-900) text-(--cream)'
+                            : 'border-(--line) bg-(--paper) text-(--ink-2) hover:border-(--leaf-500)',
+                          over === route.id &&
+                            'border-(--leaf-500) bg-(--lime-100) text-(--ink)',
+                        )}
+                      >
+                        <span
+                          aria-hidden
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{
+                            background: route.crew?.color ?? DEFAULT_COLOR,
+                          }}
+                        />
+                        {routeName(route)}
+                        <span
+                          className={cn(
+                            'rounded-full px-1.5 text-[11px]',
+                            active
+                              ? 'bg-white/15'
+                              : 'bg-(--cream-2) text-(--ink-3)',
+                          )}
+                        >
+                          {route.stops.length}
+                        </span>
+                        {!route.editable && (
+                          <Lock className="size-3" aria-hidden />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              {selected && (
+                <RouteCard
+                  key={selected.id}
+                  route={selected}
+                  crews={crews}
+                  routes={routes}
+                  editableRoutes={editableRoutes}
+                  highlighted={over === selected.id}
+                  dropProps={dropProps(selected)}
+                  onChangeCrew={(crewId) => changeCrew(selected, crewId)}
+                  onDelete={() => deleteRoute(selected)}
+                  onPublish={
+                    canBuild
+                      ? () => {
+                          setPublishError(null)
+                          setPublishingRoute(selected)
+                        }
+                      : undefined
+                  }
+                  onNudge={(stop, direction) =>
+                    nudge(selected, stop, direction)
+                  }
+                  onReturn={(stop) => returnToPool(stop, selected)}
+                  onMove={(stop, to) => moveToRoute(stop, selected, to)}
+                  onDragStart={dragStart}
+                />
+              )}
+            </section>
+          )}
+        </div>
+      </div>
       <p
         role="status"
         aria-live="polite"
@@ -605,9 +677,9 @@ function BoardSkeleton() {
     <div
       role="status"
       aria-label="Loading routes"
-      className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"
+      className="grid min-w-0 gap-5"
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4">
         {[0, 1].map((i) => (
           <div
             key={i}
@@ -625,10 +697,8 @@ function RouteCard({
   crews,
   routes,
   editableRoutes,
-  active,
   highlighted,
   dropProps,
-  onSelect,
   onChangeCrew,
   onDelete,
   onPublish,
@@ -641,10 +711,8 @@ function RouteCard({
   crews: Array<CrewOption>
   routes: Array<DayRoute>
   editableRoutes: Array<DayRoute>
-  active: boolean
   highlighted: boolean
   dropProps: object
-  onSelect: () => void
   onChangeCrew: (crewId: string) => void
   onDelete: () => void
   onPublish?: () => void
@@ -663,21 +731,12 @@ function RouteCard({
       aria-label={name}
       {...dropProps}
       className={cn(
-        'min-w-0 rounded-[22px] border bg-(--paper) p-3 transition-colors',
-        active
-          ? 'border-(--leaf-600) ring-2 ring-(--leaf-600)/10'
-          : 'border-(--line)',
+        'min-w-0 rounded-2xl border border-transparent transition-colors',
         highlighted && 'border-(--leaf-500) bg-(--lime-100)',
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label={`Select ${name}`}
-          aria-pressed={active}
-          onClick={onSelect}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--leaf-500)"
-        >
+        <div className="flex min-w-0 flex-1 items-center gap-2 p-2">
           <span
             style={{ background: route.crew?.color ?? undefined }}
             className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-(--leaf-900) text-(--lime)"
@@ -686,11 +745,8 @@ function RouteCard({
           </span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold">{name}</span>
-            <span className="text-[11px] text-(--ink-3)">
-              {active ? 'Selected route' : 'Select route'}
-            </span>
           </span>
-        </button>
+        </div>
         {!route.editable && (
           <Lock className="size-3.5 text-(--ink-3)" aria-hidden />
         )}
@@ -716,9 +772,17 @@ function RouteCard({
             onChange={(e) => onChangeCrew(e.target.value)}
           >
             {crews.map((c) => (
-              <option key={c.id} value={c.id} disabled={taken.has(c.id)}>
+              <option
+                key={c.id}
+                value={c.id}
+                disabled={taken.has(c.id) || !!c.disabled_at}
+              >
                 {c.name}
-                {taken.has(c.id) ? ' · already has a route' : ''}
+                {taken.has(c.id)
+                  ? ' · already has a route'
+                  : c.disabled_at
+                    ? ' · inactive'
+                    : ''}
               </option>
             ))}
           </SelectInput>
@@ -1000,70 +1064,24 @@ function MoveControl({
   )
 }
 
-/** The selected route on the map: numbered stops joined in order. */
-function RoutePreview({ route }: { route: DayRoute }) {
-  const name = routeName(route)
+function routeOverlay(route: DayRoute): RouteOverlay {
   const color = route.crew?.color ?? DEFAULT_COLOR
-  const located = route.stops.filter(
-    (s) => s.latitude !== null && s.longitude !== null,
-  )
-  const unplaced = route.stops.filter(
-    (s) => s.latitude === null || s.longitude === null,
-  )
-  const mapStops: Array<MapStop> = located.map((s) => ({
-    id: s.id,
-    position: { lon: s.longitude!, lat: s.latitude! },
-    label: String(s.sequence),
-    title: `${s.sequence}. ${customer(s)}, ${s.address ?? 'no address'}`,
+  const stops: Array<MapStop> = route.stops
+    .filter((s) => s.latitude !== null && s.longitude !== null)
+    .map((s) => ({
+      id: s.id,
+      position: { lon: s.longitude!, lat: s.latitude! },
+      label: String(s.sequence),
+      title: `${s.sequence}. ${customer(s)}, ${s.address ?? 'no address'}`,
+      color,
+    }))
+  const road = route.road?.polyline ? decodePolyline(route.road.polyline) : null
+  return {
+    name: routeName(route),
     color,
-  }))
-  const decoded = route.road?.polyline
-    ? decodePolyline(route.road.polyline)
-    : null
-  const roadPath = decoded && decoded.length >= 2 ? decoded : null
-  return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap justify-between gap-2 p-4">
-        <div>
-          <h3 className="text-sm font-bold">{name} · Map preview</h3>
-          <p className="mt-1 text-[11px] text-(--ink-3)">
-            {roadPath
-              ? route.road?.stale
-                ? 'Road route from the last optimization. The route was edited since, so the line may not match the stops. Optimize again.'
-                : 'Stops in order, joined by the road route from the optimizer.'
-              : 'Stops in order, joined by straight lines. No road directions or travel estimates.'}
-          </p>
-        </div>
-        <span className="text-xs text-(--leaf-700)">
-          {route.totals.stops} stops · {fmtDuration(route.totals.onSiteMinutes)}{' '}
-          on site
-        </span>
-      </div>
-      {route.stops.length ? (
-        <div className="space-y-3 px-4 pb-4">
-          <MapView
-            label={`Map of ${name}`}
-            className="w-full border border-(--line)"
-            style={{ height: 320 }}
-            stops={mapStops}
-            route={{ path: roadPath ?? mapStops.map((s) => s.position), color }}
-          />
-          <UnplacedStops
-            stops={unplaced.map((s) => ({
-              id: s.id,
-              label: String(s.sequence),
-              title: customer(s),
-              detail: s.address ?? undefined,
-            }))}
-          />
-        </div>
-      ) : (
-        <p className="px-4 pb-4 text-xs text-(--ink-2)">
-          Add stops to see this route on the map.
-        </p>
-      )}
-    </Card>
-  )
+    stops,
+    path: road && road.length >= 2 ? road : stops.map((s) => s.position),
+  }
 }
 
 function formatTime(value: string) {

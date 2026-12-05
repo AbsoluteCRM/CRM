@@ -10,9 +10,17 @@ import {
 } from '#/integrations/service-areas/serviceAreas'
 import { ServiceAreasEditor } from './ServiceAreasEditor'
 import type { ServiceAreaActions } from './ServiceAreasEditor'
+import type { AreaMapOverlay } from './AreaMap'
 
-/** Shared service area editor for Route Builder and Crew Builder. */
-export function ServiceAreasSection() {
+/**
+ * Shared service area editor for Route Builder and Crew Builder. In Route
+ * Builder, `route` is the selected crew route, drawn on the map.
+ */
+export function ServiceAreasSection({
+  route = null,
+}: {
+  route?: AreaMapOverlay | null
+} = {}) {
   const { organization } = useOrganization()
   const areas = useServiceAreas()
   const regions = useServiceRegions()
@@ -85,6 +93,7 @@ export function ServiceAreasSection() {
         organization !== null && can.manageServiceAreas(organization.role)
       }
       actions={actions}
+      route={route}
     />
   )
 }

@@ -31,7 +31,20 @@ re-optimization unless someone first moves it back to `draft`.
 | `default_end_location`   | `geography(Point,4326)` | yes  |           | Null = return to start                      |
 | `default_start_time`     | `time`                  | no   | `'08:00'` | Local time                                  |
 | `max_work_minutes`       | `integer`               | yes  |           | Daily capacity passed to the optimizer      |
+| `disabled_at`            | `timestamptz`           | yes  |           | Set: inactive. Stays on the board, takes no new routes |
 | `archived_at`            | `timestamptz`           | yes  |           |                                             |
+
+**Lifecycle** (migration `crew_lifecycle`): a crew is active, **disabled**
+(`disabled_at` set: keeps its roster and history, but a `before insert`
+trigger on `routes` rejects new routes for it with `55000`), **archived**
+(`archived_at` set: hidden from the board, members moved to Unassigned,
+restorable; archived crews can't take routes either), or **deleted** for good
+with `delete_crew(p_crew_id)` (`security definer`, owners and admins; removes
+its routes, whose stops' visits become unrouted, and returns how many).
+`crew_history(p_crew_id)` (`security invoker`) returns past and upcoming route
+counts, completed visits and the last route date, so the app can suggest
+disabling or archiving instead. Workers' own time entries, shifts and
+completed visits are never removed.
 
 ## `crew_members`
 

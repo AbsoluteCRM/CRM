@@ -16,13 +16,9 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarPlus,
-  CheckCircle2,
-  ClipboardList,
   HardHat,
   Handshake,
   MessageSquareDiff,
-  Receipt,
-  UserPlus,
   Users,
 } from 'lucide-react'
 
@@ -43,8 +39,6 @@ import {
   Progress,
   StatusBadge,
 } from '#/components/crm/ui'
-import { useTenant } from '#/mocks/crm-store'
-import { SampleDataNote } from '#/mocks/SampleDataBadge'
 import {
   addDays,
   compactMoney,
@@ -52,12 +46,11 @@ import {
   fmtLongDate,
   fmtTime,
   money,
-  relativeTime,
   startOfMonth,
   startOfWeek,
   todayISO,
 } from '#/components/crm/format'
-import type { ActivityKind, Job } from '#/mocks/crm-types'
+import type { Job } from '#/mocks/crm-types'
 import type { LucideIcon } from 'lucide-react'
 import { themeVars } from '#/components/crm/colors'
 import { useAppTheme } from '#/components/layout/AppTheme'
@@ -65,20 +58,6 @@ import { useAppTheme } from '#/components/layout/AppTheme'
 export const Route = createFileRoute('/_authed/dashboard')({
   component: DashboardPage,
 })
-
-const ACTIVITY_ICON: Record<ActivityKind, LucideIcon> = {
-  client_created: UserPlus,
-  job_completed: CheckCircle2,
-  job_scheduled: CalendarPlus,
-  request_submitted: MessageSquareDiff,
-  request_approved: CheckCircle2,
-  request_rejected: MessageSquareDiff,
-  crew_assigned: Users,
-  invoice_paid: Receipt,
-  invoice_sent: Receipt,
-  member_invited: UserPlus,
-  settings: ClipboardList,
-}
 
 function greeting() {
   const h = new Date().getHours()
@@ -617,7 +596,6 @@ function OwnerDashboard({
 
       {/* Today + activity */}
       <TodayByCrew board={board} />
-      <ActivityFeed />
     </div>
   )
 }
@@ -681,7 +659,7 @@ function TodayByCrew({ board }: { board: JobBoard | undefined }) {
     (j) => j.date === today && j.status === 'scheduled',
   )
   return (
-    <Card className="lg:col-span-8">
+    <Card className="lg:col-span-12">
       <CardHeader
         title="Today’s crews"
         subtitle="Live progress by crew"
@@ -774,48 +752,6 @@ function TodayByCrew({ board }: { board: JobBoard | undefined }) {
           </Link>
         )}
       </div>
-    </Card>
-  )
-}
-
-/** Still demo data: there is no activity log in the database yet. */
-function ActivityFeed() {
-  const t = useTenant()
-  return (
-    <Card className="lg:col-span-4">
-      <CardHeader title="Recent activity" subtitle="Across your workspace" />
-      <div className="px-5 pt-3">
-        <SampleDataNote>Activity is still demo data.</SampleDataNote>
-      </div>
-      <ol className="relative space-y-1 px-3 pb-3">
-        {t.activity.slice(0, 9).map((a) => {
-          const Icon = ACTIVITY_ICON[a.kind]
-          return (
-            <li
-              key={a.id}
-              className="flex gap-3 rounded-xl px-2 py-2 hover:bg-(--cream)"
-            >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--sage) text-(--leaf-700)">
-                <Icon className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[13px] leading-snug text-(--ink)">
-                  {a.text}
-                </p>
-                <p className="mt-0.5 text-[11px] text-(--ink-3)">
-                  {a.actor} · {relativeTime(a.at)}
-                </p>
-              </div>
-            </li>
-          )
-        })}
-        {t.activity.length === 0 && (
-          <EmptyState
-            title="Nothing yet"
-            body="Activity from your team shows up here."
-          />
-        )}
-      </ol>
     </Card>
   )
 }

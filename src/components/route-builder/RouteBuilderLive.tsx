@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { RouteBuilder } from '#/components/route-builder/RouteBuilder'
+import type { RouteBuilderProps } from '#/components/route-builder/RouteBuilder'
 import { todayISO } from '#/components/crm/format'
 import { useCrewsFor } from '#/integrations/crews/crews'
 import { useOrgScope } from '#/integrations/organization/org-query'
@@ -18,10 +19,13 @@ export function RouteBuilderLive({
   date,
   visitId,
   onDateChange,
+  areas,
 }: {
   date?: string
   visitId?: string
   onDateChange: (date: string) => void
+  /** Shown beside the routes (the service area map). */
+  areas?: RouteBuilderProps['areas']
 }) {
   const access = useRole()
   return (
@@ -31,6 +35,7 @@ export function RouteBuilderLive({
       selectedDate={date}
       visitId={visitId}
       onDateChange={onDateChange}
+      areas={areas}
     />
   )
 }
@@ -43,6 +48,7 @@ export function RouteBoard({
   visitId,
   onDateChange,
   canBuild = true,
+  areas,
 }: {
   scope: OrgScope
   initialDate?: string
@@ -50,6 +56,7 @@ export function RouteBoard({
   visitId?: string
   onDateChange?: (date: string) => void
   canBuild?: boolean
+  areas?: RouteBuilderProps['areas']
 }) {
   const [localDate, setDate] = useState(initialDate ?? todayISO())
   const date = selectedDate ?? localDate
@@ -81,6 +88,7 @@ export function RouteBoard({
       canBuild={canBuild}
       optimization={optimization}
       actions={actions}
+      areas={areas}
     />
   )
 }

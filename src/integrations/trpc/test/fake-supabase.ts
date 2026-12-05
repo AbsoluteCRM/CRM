@@ -20,6 +20,7 @@ const CHAIN = [
   'neq',
   'in',
   'is',
+  'not',
   'gte',
   'lte',
   'order',

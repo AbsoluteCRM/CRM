@@ -36,6 +36,7 @@ const crew = (
   vehicle: null,
   default_start_time: '08:00:00',
   max_work_minutes: null,
+  disabled_at: null,
   archived_at: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',

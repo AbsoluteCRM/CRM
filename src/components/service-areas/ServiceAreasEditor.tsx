@@ -22,6 +22,7 @@ import type { AreaGeometry } from '#/lib/map/geojson'
 import { AreaForm } from './AreaForm'
 import { AreaList } from './AreaList'
 import { AreaMap } from './AreaMap'
+import type { AreaMapOverlay } from './AreaMap'
 import type { AreaMapApi } from './AreaMapLayers'
 import { CoveragePanel } from './CoveragePanel'
 import { ImpactDialog } from './ImpactDialog'
@@ -69,6 +70,8 @@ export interface ServiceAreasEditorProps {
   basemap?: BasemapChoice
   /** Called with the OpenLayers map once it exists, for tests. */
   onMapReady?: (map: OlMapInstance) => void
+  /** A crew route to draw over the areas (Route Builder). */
+  route?: AreaMapOverlay | null
 }
 
 type Editor =
@@ -134,6 +137,7 @@ function ReadyEditor({
   actions,
   basemap,
   onMapReady,
+  route = null,
 }: ServiceAreasEditorProps) {
   const phone = usePhoneWidth()
   const readOnlyWidth = compact ?? phone
@@ -278,7 +282,7 @@ function ReadyEditor({
     startArea(emptyDraft(nextColor(areas)), region?.id ?? null)
 
   return (
-    <Card>
+    <Card className="@container">
       <CardHeader
         title="Service areas"
         subtitle="Draw where each crew works. Visits inside an area go to its crew."
@@ -350,7 +354,7 @@ function ReadyEditor({
         )}
       </div>
 
-      <div className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-4 p-5 @4xl:grid-cols-[minmax(0,1fr)_380px]">
         <AreaMap
           className="overflow-hidden rounded-2xl border border-(--line)"
           areas={visibleAreas.map((a) => ({
@@ -368,6 +372,7 @@ function ReadyEditor({
           hint={hint}
           basemap={basemap}
           onMapReady={onMapReady}
+          overlay={route}
           onSelect={(id) => {
             if (editor.kind === 'none') setSelectedId(id)
           }}

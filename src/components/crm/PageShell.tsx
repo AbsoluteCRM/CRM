@@ -7,6 +7,8 @@ import type { ReactNode } from 'react'
 /**
  * Scrollable page frame for every `_authed` screen. The header is fixed
  * (64px), so the frame pads the top and scrolls independently of the sidebar.
+ * The scrollbar's space is always reserved, so the page doesn't shift sideways
+ * when switching tabs or filters makes it start or stop scrolling.
  */
 export default function PageShell({
   kicker,
@@ -29,7 +31,7 @@ export default function PageShell({
   className?: string
 }) {
   return (
-    <div className="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink)">
+    <div className="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]">
       <div
         className={cn(
           'mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8',

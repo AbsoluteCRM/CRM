@@ -50,20 +50,18 @@ export function OptimizePanel({
       : null
 
   return (
-    <section aria-label="Optimize routes">
-      <Card className="space-y-4 p-5">
+    <section aria-label="Optimize routes" className="h-full">
+      <Card className="flex h-full flex-col gap-4 p-5 [&>*:nth-child(2)]:flex-1">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="crm-display text-xl font-semibold">
+            <h2 className="crm-display text-lg font-semibold">
               Optimize routes
             </h2>
-            <p className="mt-1 max-w-xl text-xs text-(--ink-3)">
-              Orders each open route’s stops for {fmtDate(date)} by real road
-              travel time, not straight-line distance. It uses the crew’s start
-              location and shift length and each visit’s duration and arrival
-              window, then sets arrival times, drive times and a road line on
-              the map. Stops stay with their crew. Locked stops keep their
-              place, and published routes are not changed.
+            <p
+              className="mt-1 text-xs text-(--ink-3)"
+              title="Uses each crew’s start location and shift, and each visit’s duration and arrival window. Stops stay with their crew; locked stops keep their place; published routes are not changed."
+            >
+              Orders {fmtDate(date)}’s open routes by road travel time.
             </p>
           </div>
           <Btn

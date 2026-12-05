@@ -431,7 +431,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       className={cn(
-        'flex gap-1 overflow-x-auto border-b border-(--line)',
+        'flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]',
         className,
       )}
     >
@@ -445,7 +445,7 @@ export function Tabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(t.value)}
             className={cn(
-              'relative -mb-px cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
+              'relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
               active
                 ? 'border-(--leaf-700) text-(--ink)'
                 : 'border-transparent text-(--ink-3) hover:text-(--ink)',
