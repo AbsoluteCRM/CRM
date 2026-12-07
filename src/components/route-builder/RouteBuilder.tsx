@@ -48,7 +48,10 @@ import { decodePolyline } from '#/lib/map/polyline'
 import type { LonLat } from '#/lib/map/geo'
 import type { MapStop } from '#/components/map/MapView'
 
-const DRAG_MIME = 'application/x-crm-route-item'
+const DRAG_MIME = {
+  visit: 'application/x-crm-route-visit',
+  stop: 'application/x-crm-route-stop',
+}
 const DEFAULT_COLOR = '#2f7350'
 
 /** A pooled visit or a stop on a route, carried by a drag. */
@@ -121,16 +124,20 @@ const STATUS_LABEL: Record<DayRoute['status'], string> = {
 }
 
 const routeName = (route: DayRoute) => route.crew?.name ?? 'Route'
+const canAddJobs = (route: DayRoute) =>
+  route.editable || route.status === 'published'
 const customer = (v: { clientName: string | null }) =>
   v.clientName ?? 'Customer unavailable'
 
-function readDrag(e: DragEvent<HTMLElement>): DragItem | null {
+function readDrag(
+  e: DragEvent<HTMLElement>,
+  kind: DragItem['kind'],
+): DragItem | null {
   try {
     const raw = JSON.parse(
-      e.dataTransfer.getData(DRAG_MIME),
+      e.dataTransfer.getData(DRAG_MIME[kind]),
     ) as Partial<DragItem>
-    return (raw.kind === 'visit' || raw.kind === 'stop') &&
-      typeof raw.id === 'string'
+    return raw.kind === kind && typeof raw.id === 'string'
       ? { kind: raw.kind, id: raw.id }
       : null
   } catch {
@@ -168,6 +175,7 @@ export function RouteBuilder({
     routes.find((r) => r.id === selectedId) ??
     routes.find((r) => r.editable) ??
     routes.at(0)
+  const selectedAcceptsJobs = !!selected && canAddJobs(selected)
   const overlay = selected ? routeOverlay(selected) : null
   // Keep showing the same crew's route when it changes (e.g. once it's
   // published it's no longer the first editable one).
@@ -195,7 +203,7 @@ export function RouteBuilder({
   }
 
   function addToRoute(visit: AvailableVisit, route: DayRoute) {
-    if (!route.editable) return say(`${routeName(route)} is locked.`)
+    if (!canAddJobs(route)) return say(`${routeName(route)} is locked.`)
     actions.addStop(route.id, visit.visitId)
     say(`${customer(visit)} added to ${routeName(route)}.`)
   }
@@ -240,16 +248,22 @@ export function RouteBuilder({
   }
 
   function dragStart(e: DragEvent<HTMLElement>, item: DragItem) {
-    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(item))
+    e.dataTransfer.setData(DRAG_MIME[item.kind], JSON.stringify(item))
     e.dataTransfer.effectAllowed = 'move'
   }
 
   function dropProps(route: DayRoute | null) {
     const key = route?.id ?? 'pool'
-    const accepts = route === null || route.editable
+    function acceptedKind(types: ReadonlyArray<string>) {
+      if (route && canAddJobs(route) && types.includes(DRAG_MIME.visit))
+        return 'visit'
+      if ((!route || route.editable) && types.includes(DRAG_MIME.stop))
+        return 'stop'
+      return null
+    }
     return {
       onDragOver: (e: DragEvent<HTMLElement>) => {
-        if (!accepts || !e.dataTransfer.types.includes(DRAG_MIME)) return
+        if (!acceptedKind(e.dataTransfer.types)) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
         setOver(key)
@@ -259,10 +273,11 @@ export function RouteBuilder({
           setOver(null)
       },
       onDrop: (e: DragEvent<HTMLElement>) => {
-        e.preventDefault()
         setOver(null)
-        if (!accepts) return
-        const item = readDrag(e)
+        const kind = acceptedKind(e.dataTransfer.types)
+        if (!kind) return
+        e.preventDefault()
+        const item = readDrag(e, kind)
         if (item) drop(item, route)
       },
     }
@@ -440,10 +455,10 @@ export function RouteBuilder({
               Available jobs <Badge>{available.length}</Badge>
             </h2>
             <p className="text-[11px] font-semibold text-(--leaf-700)">
-              {selected?.editable
+              {selected && selectedAcceptsJobs
                 ? `Adding to ${routeName(selected)}`
                 : selected
-                  ? `${routeName(selected)} is locked. Select a draft route to add jobs.`
+                  ? `${routeName(selected)} is locked. Select a draft, optimized, or published route to add jobs.`
                   : 'Create or select a route to add jobs.'}
             </p>
             <SearchInput
@@ -470,7 +485,7 @@ export function RouteBuilder({
                   icon={Plus}
                   className="w-full"
                   aria-label={`Add ${customer(visit)} to route`}
-                  disabled={!selected?.editable}
+                  disabled={!selectedAcceptsJobs}
                   onClick={() => selected && addToRoute(visit, selected)}
                 >
                   Add to {selected ? routeName(selected) : 'route'}
@@ -586,7 +601,7 @@ export function RouteBuilder({
                         >
                           {route.stops.length}
                         </span>
-                        {!route.editable && (
+                        {!canAddJobs(route) && (
                           <Lock className="size-3" aria-hidden />
                         )}
                       </button>
@@ -656,8 +671,9 @@ export function RouteBuilder({
           }
         >
           <p className="text-sm text-(--ink-2)">
-            Publishing shares this route with its crew and locks editing in
-            Route Builder.
+            Publishing shares this route with its crew. You can still add jobs
+            to the end of the route. Crew assignment and existing stops are
+            locked.
           </p>
           {publishError && (
             <div className="mt-3">
@@ -747,7 +763,7 @@ function RouteCard({
             <span className="block truncate text-sm font-bold">{name}</span>
           </span>
         </div>
-        {!route.editable && (
+        {!canAddJobs(route) && (
           <Lock className="size-3.5 text-(--ink-3)" aria-hidden />
         )}
         <Badge tone={route.editable ? 'gray' : 'green'}>
@@ -839,7 +855,11 @@ function RouteCard({
               >
                 <div className="flex items-center justify-between border-t border-(--line) pt-2">
                   <span className="text-[10px] text-(--ink-3)">
-                    {route.editable ? 'Arrange stops' : 'Route is locked'}
+                    {route.editable
+                      ? 'Arrange stops'
+                      : route.status === 'published'
+                        ? 'Stop order locked'
+                        : 'Route is locked'}
                   </span>
                   <div className="flex gap-0.5">
                     <IconBtn
@@ -877,15 +897,15 @@ function RouteCard({
         <div className="rounded-xl border border-dashed border-(--line-2) px-3 py-8 text-center">
           <p className="text-sm font-bold">Empty route</p>
           <p className="mt-1 text-xs text-(--ink-3)">
-            {route.editable
+            {canAddJobs(route)
               ? 'Drop visits here or select this route and add available jobs.'
               : 'This route has no stops.'}
           </p>
         </div>
       )}
-      {route.editable && (
+      {canAddJobs(route) && (
         <p className="mt-3 text-center text-[10px] text-(--ink-3)">
-          Drop a job visit onto this route
+          Drop an available job to add it to the end of this route
         </p>
       )}
     </section>
