@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `published-route-additions` / `feat/published-route-additions`
 - **Tier**: Full, spanning a database function and Route Builder.
-- **Status**: Approved
+- **Status**: Implemented
 - **Confidence**: 96%. The follow-up narrows the requested operation to adding jobs after publication. The existing UI, RPC, and worker read path support that scope.
 - **Plan file**: `docs/plans/published-route-additions.md`
 
@@ -94,8 +94,8 @@ Run the workflow Definition of Done. Extend `supabase/tests/route_builder_rpcs_t
 
 The follow-up narrows general editing to adding last-minute jobs.
 
-## Implementation handoff
+## Implementation and deployment
 
-- Code review and security review passed on the change. Deployed function grants and advisors are pending.
-- TypeScript, lint, formatting, and all 1,158 Vitest tests passed. All 62 Route Builder pgTAP assertions passed in disposable Supabase Postgres, including rostered worker visibility.
-- Hosted migration history is missing `20261030200000_crew_lifecycle.sql`, which is present on `main`. The hosted apply, migration version rename, type regeneration, advisors, and live application verification with screenshot are pending reconciliation. The PR remains a draft.
+- Code review and security review passed. Hosted advisors reported no findings for `add_route_stop`.
+- Reconciled `20261030200000_crew_lifecycle.sql` in the hosted migration history after comparing the existing column, grants, trigger, and functions against the migration. Applied `20261207234847_allow_published_route_additions.sql` and regenerated database types.
+- All 62 Route Builder pgTAP assertions passed both in disposable Supabase Postgres and on the hosted project. Chromium verification used the seeded owner in a dedicated QA organization. The Add button added the last-minute job through tRPC, the route stayed Published, and reload showed the original stop followed by the new stop. See the [Route Builder design record](../route-builder/ui.md#schedule-links-and-publication).
