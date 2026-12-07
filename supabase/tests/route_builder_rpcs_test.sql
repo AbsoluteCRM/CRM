@@ -51,11 +51,11 @@ insert into public.properties (organization_id, client_id, address_line1, city)
 select organization_id, id, '1 Main St', 'Calgary' from public.clients
 where organization_id in (select id from _ids where key in ('pgtap-rb-e', 'pgtap-rb-f'));
 
--- One-off jobs create one scheduled visit each. v1..v4 are on 2026-06-03, v5 on 2026-06-04.
+-- One-off jobs create one scheduled visit each. v1..v4 are on 2026-06-03, v5 and v6 on 2026-06-04.
 insert into public.jobs (organization_id, client_id, property_id, title, start_date)
 select p.organization_id, p.client_id, p.id, t.title, t.d::date
 from public.properties p
-join (values ('v1', '2026-06-03'), ('v2', '2026-06-03'), ('v3', '2026-06-03'), ('v4', '2026-06-03'), ('v5', '2026-06-04')) t(title, d)
+join (values ('v1', '2026-06-03'), ('v2', '2026-06-03'), ('v3', '2026-06-03'), ('v4', '2026-06-03'), ('v5', '2026-06-04'), ('v6', '2026-06-04')) t(title, d)
   on p.organization_id = (select id from _ids where key = 'pgtap-rb-e');
 insert into public.jobs (organization_id, client_id, property_id, title, start_date)
 select p.organization_id, p.client_id, p.id, 'vf', '2026-06-03'::date
@@ -225,9 +225,6 @@ update public.routes set status = 'published' where id = (select id from _ids wh
 update public.routes set status = 'optimized' where id = (select id from _ids where key = 'r4');
 select set_config('role', 'authenticated', true);
 insert into _tap (line) select throws_ok(
-  $$select public.add_route_stop((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'r2'), (select id from _ids where key = 'v4'))$$,
-  '55000', 'only a draft or optimized route can be changed', 'a published route takes no new stop');
-insert into _tap (line) select throws_ok(
   $$select public.move_route_stop((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 's1'), (select id from _ids where key = 'r4'), 1)$$,
   '55000', 'only a draft or optimized route can be changed', 'a stop can''t leave a published route');
 insert into _tap (line) select throws_ok(
@@ -319,11 +316,49 @@ insert into _tap (line) select ok(
   (select status = 'published' and published_at is not null from public.routes
    where id = (select id from _ids where key = 'publish-test')),
   'publication sets the status and timestamp');
+-- Model a sequence gap left by a rescheduled visit.
+update public.route_stops set sequence = 3
+where route_id = (select id from _ids where key = 'publish-test');
+create temp table _publication as
+select published_at from public.routes where id = (select id from _ids where key = 'publish-test');
+insert into _ids select 'late-stop', public.add_route_stop(
+  (select id from _ids where key = 'pgtap-rb-e'),
+  (select id from _ids where key = 'publish-test'), (select id from _ids where key = 'v6'), 1
+);
+insert into _tap (line) select is(
+  (select array_agg(sequence order by sequence) from public.route_stops
+   where route_id = (select id from _ids where key = 'publish-test')),
+  array[3, 4], 'a last-minute stop goes after the highest sequence despite the requested position');
+insert into _tap (line) select ok(
+  (select status = 'published' and published_at = (select published_at from _publication)
+   from public.routes where id = (select id from _ids where key = 'publish-test')),
+  'adding a stop preserves publication status and timestamp');
+insert into _tap (line) select throws_ok(
+  $$select public.add_route_stop((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-test'), (select id from _ids where key = 'v6'))$$,
+  '23505', 'that visit is already on a route', 'a published route still rejects duplicate stops');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e2","role":"authenticated"}', true);
 insert into _tap (line) select is(
   (select stop_count from public.worker_my_routes('2026-06-04')
    where route_id = (select id from _ids where key = 'publish-test')),
-  1, 'the rostered worker can see the newly published route and stop count');
+  2, 'the rostered worker can see the updated published route stop count');
+insert into _tap (line) select ok(
+  exists (select 1 from public.worker_route_stops((select id from _ids where key = 'publish-test'))
+          where visit_id = (select id from _ids where key = 'v6')),
+  'the rostered worker can see the last-minute visit');
+
+select set_config('role', 'postgres', true);
+update public.routes set status = 'in_progress' where id = (select id from _ids where key = 'publish-test');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true),
+       set_config('role', 'authenticated', true);
+insert into _tap (line) select throws_ok(
+  $$select public.add_route_stop((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-test'), (select id from _ids where key = 'v6'))$$,
+  '55000', 'stops can only be added to a draft, optimized or published route', 'an in-progress route rejects additions');
+select set_config('role', 'postgres', true);
+update public.routes set status = 'completed' where id = (select id from _ids where key = 'publish-test');
+select set_config('role', 'authenticated', true);
+insert into _tap (line) select throws_ok(
+  $$select public.add_route_stop((select id from _ids where key = 'pgtap-rb-e'), (select id from _ids where key = 'publish-test'), (select id from _ids where key = 'v6'))$$,
+  '55000', 'stops can only be added to a draft, optimized or published route', 'a completed route rejects additions');
 
 insert into _tap (line) select * from finish();
 select string_agg(line, e'\n' order by n) as tap from _tap;
