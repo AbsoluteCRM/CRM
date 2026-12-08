@@ -1067,7 +1067,7 @@ begin
     select distinct on (pp.client_id) pp.client_id, pp.address_line1, pp.city, pp.region, pp.postal_code
     from public.properties pp
     where pp.organization_id = v_org
-    order by pp.client_id, pp.created_at, pp.id
+    order by pp.client_id, pp.name nulls first, pp.created_at, pp.id
   ) p
   where cl.organization_id = v_org and cl.id = p.client_id and cl.kind = 'individual'
     and cl.billing_address_line1 is null;
