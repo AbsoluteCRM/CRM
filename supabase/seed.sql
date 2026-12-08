@@ -1056,6 +1056,22 @@ begin
     end if;
   end loop;
 
+  -- Households bill to their home, as the app's own client form does
+  -- (billingColumns in src/integrations/trpc/clients.ts): copy the first
+  -- property's address to every individual that has none, including the
+  -- clients created at quote approval above.
+  update public.clients cl
+  set billing_address_line1 = p.address_line1, billing_city = p.city, billing_region = p.region,
+      billing_postal_code = p.postal_code, billing_country = 'CA'
+  from (
+    select distinct on (pp.client_id) pp.client_id, pp.address_line1, pp.city, pp.region, pp.postal_code
+    from public.properties pp
+    where pp.organization_id = v_org
+    order by pp.client_id, pp.created_at, pp.id
+  ) p
+  where cl.organization_id = v_org and cl.id = p.client_id and cl.kind = 'individual'
+    and cl.billing_address_line1 is null;
+
   perform set_config('request.jwt.claims', '', true);
   raise notice 'seeded absolute-demo 2/5: % requests, % quotes, % quote messages',
     (select count(*) from public.requests where organization_id = v_org),
