@@ -177,14 +177,13 @@ below, and the remote was reset and rebuilt from them. Files are named
 assigned. Before running `pnpm db:types`, compare `list_migrations` with
 `supabase/migrations/`.
 
-**Demo data**: `supabase/seed.sql` is idempotent and creates two demo orgs
-owned by the first auth user: `absolute-demo` (a full Edmonton landscaping
-company) and a small `northside-demo` for checking tenant isolation.
-`supabase/seed/teardown.sql` removes them. See [seed.md](seed.md) for what it
-creates and how to run it after the migrations are applied. The
-`absolute-demo` org also contains a Calgary region, four service areas
-(including unassigned and overlapping areas), and Calgary properties both
-inside and outside those areas.
+**Demo data**: `supabase/seed.sql` is idempotent and creates two demo orgs:
+`absolute-demo` (a busy Calgary landscaping and snow-removal company with a
+year of history, for presenting) and a small `northside-demo` for checking
+tenant isolation. The owner, admin, dispatcher and crew-lead logins are
+chosen with `seed.*_email` settings. `supabase/seed/teardown.sql` removes
+both. See [seed.md](seed.md) for what it creates and how to run it after the
+migrations are applied.
 
 ## Migration plan
 
