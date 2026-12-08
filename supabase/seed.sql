@@ -1838,6 +1838,14 @@ begin
   insert into public.quote_line_item_taxes (organization_id, line_item_id, tax_rate_id)
   select v_org, id, v_gst from public.quote_line_items where organization_id = v_org and quote_id = v_q;
 
+  -- Households bill to their home, as in absolute-demo.
+  update public.clients cl
+  set billing_address_line1 = p.address_line1, billing_city = p.city, billing_region = p.region,
+      billing_postal_code = p.postal_code, billing_country = 'CA'
+  from public.properties p
+  where cl.organization_id = v_org and p.organization_id = v_org and p.client_id = cl.id
+    and cl.kind = 'individual';
+
   perform set_config('request.jwt.claims', '', true);
   raise notice 'seeded % (%)', v_slug, v_org;
 end;
