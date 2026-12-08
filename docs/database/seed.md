@@ -31,6 +31,16 @@ with the Supabase MCP `execute_sql` tool (pass the whole file) or with psql.
   A setting that names no user raises an error and creates nothing. If no
   user exists at all, the seed raises a notice and creates nothing.
 
+  More logins can join with `seed.extra_members`, a comma-separated
+  `email:role` list (role defaults to `worker`). One whose email matches a
+  made-up member (for example `wes.kowalski@example.com`) takes that member
+  over, crew and all; owners are added to `northside-demo` too.
+
+  ```sql
+  select set_config('seed.extra_members',
+    'qa@example.com:owner,wes.kowalski@example.com:worker', false);
+  ```
+
   A login's display name is their profile name, else the name they use in
   another org, else the part of their email before the `@`.
 
@@ -48,8 +58,10 @@ the session) and then seven blocks: `absolute-demo` in five parts, then
 `northside-demo`. Each block is its own transaction. Part 1 is skipped if
 the slug exists; each later part finds the org by slug and is skipped if its
 data is already there (requests, routes, invoices, time off). So re-running
-the file changes nothing, and if a call fails or times out part way, running
-it again finishes the rest. A part on its own needs the helpers in the same
+the file changes nothing, and under psql, if a call fails part way, running
+it again finishes the rest. `execute_sql` may run the whole call as one
+transaction, so there a failure rolls everything back; to split the work,
+send the helpers with one block per call. A part on its own needs the helpers in the same
 session.
 
 To get fresh data (the dates have gone stale), run the teardown and then the
@@ -83,7 +95,7 @@ days give similar numbers.
 
 | Table                                                          | Rows            | Notes                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization_members`                                         | 20              | Owner, admin, dispatcher and crew lead (logins, see Prerequisites), 13 active workers without a login, 1 `invited`, 1 `disabled`. Working days and hours, ratings, certifications from their crew's work, and jobs completed and hours worked from the visits they finished                                                       |
+| `organization_members`                                         | 20              | Owner, admin, dispatcher and crew lead (logins, see Prerequisites), 14 active workers without a login, 1 `invited`, 1 `disabled`. Working days and hours, ratings, certifications from their crew's work, and jobs completed and hours worked from the visits they finished                                                       |
 | `organization_invitations`                                     | 3               | One linked to the invited worker, one pending without a member row, one expired. Token hashes are random, so the links can't be used                                                                                                                                                                                              |
 | `member_pay_rates`                                             | 16              | One per worker, plus a raise for the Truck 1 lead                                                                                                                                                                                                                                                                                 |
 | `time_off`                                                     | 7               | Approved, pending, declined (with a review note) and cancelled; sick, vacation and personal; past and upcoming                                                                                                                                                                                                                    |
@@ -91,7 +103,7 @@ days give similar numbers.
 | `tax_rates` / `service_default_taxes`                          | 1 / 13          | GST 5%                                                                                                                                                                                                                                                                                                                            |
 | `services`                                                     | 13              | 12 active and 1 archived. Every unit, every frequency, seasons that wrap over new year, one year-round, and every precipitation setting                                                                                                                                                                                           |
 | `service_regions` / `service_areas` / `service_area_rotations` | 1 / 6 / 1       | Calgary: NW (Truck 1), NE (Truck 2), SW and SE (Truck 3), a downtown core over NW and NE at priority 10 (Saturdays to Truck 1), and an unassigned area at the south edge                                                                                                                                                          |
-| `clients`                                                      | ~115            | 96 households (names from two lists, each pair once), 18 companies (HOAs, clinics, a church, a school, retail, a property group), and the clients made from approved quotes. Active, leads (recent) and inactive (2 archived); 2 tax exempt. Long-time clients go back over a year                                                |
+| `clients`                                                      | ~115            | 96 households (names from two lists, each pair once), 18 companies (HOAs, clinics, a church, a school, retail, a property group), and the clients made from approved quotes. Active, leads (recent) and inactive (4 archived); 2 tax exempt. Long-time clients go back over a year                                                |
 | `client_contacts`                                              | 14              | On the companies, with primary and billing contacts                                                                                                                                                                                                                                                                               |
 | `properties`                                                   | ~125            | One per household (a few with a rental too) placed around 30 real neighbourhood centres, the companies' sites, one property in the unassigned area, one in Cochrane (outside every area) and one not geocoded. Street names are made up                                                                                           |
 | `requests`                                                     | 40              | submitted 9, reviewing 5 (2 with an `info_needed` note, 3 with a draft quote), estimated 10, approved 4, converted 6, rejected 5 (2 outside the service area, 3 declined), scheduled 1. Every source. New contacts as well as existing clients                                                                                    |
@@ -107,8 +119,9 @@ days give similar numbers.
 The same owner, so the org switcher shows both demo orgs: 2 workers without
 a login in one crew, GST, 3 services, 4 clients with properties in north
 Calgary, a recurring job with 16 visits, a new request, and a request with a
-draft quote (Q-1001, its own numbering). Its names don't overlap with
-`absolute-demo`'s, so anything leaking across tenants is easy to spot.
+draft quote (Q-1001, its own numbering). Its people, clients and
+addresses don't overlap with `absolute-demo`'s (service and tax names do),
+so anything leaking across tenants is easy to spot.
 Because one user owns both, this checks the app's org filter. To check RLS
 between users, sign in as someone who is in neither demo org.
 

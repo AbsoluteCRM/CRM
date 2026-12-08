@@ -20,7 +20,11 @@
 --   select set_config('seed.admin_email',      'admin@example.com', false);
 --   select set_config('seed.dispatcher_email', 'dispatch@example.com', false);
 --   select set_config('seed.worker_email',     'crew@example.com', false);
--- The worker leads Truck 1 - NW, which has a route today.
+-- The worker leads Truck 1 - NW, which has a route today. More logins can
+-- be added as a comma-separated email:role list; one whose email matches a
+-- made-up member takes that member over (crew and all), and owners are
+-- added to northside-demo too:
+--   select set_config('seed.extra_members', 'qa@example.com:owner,wes.kowalski@example.com:worker', false);
 --
 -- The file is a set of blocks that run in order. Each later block finds
 -- absolute-demo by slug and skips itself if its part is already there, so a
@@ -93,6 +97,32 @@ language sql stable as $$
     (select display_name from public.organization_members
      where user_id = p_user order by updated_at desc limit 1),
     (select initcap(replace(split_part(email, '@', 1), '.', ' ')) from auth.users where id = p_user))
+$$;
+
+-- The seed.extra_members list as (user, role) rows; errors on an unknown
+-- email or role.
+create or replace function pg_temp.seed_extra_members()
+returns table (user_id uuid, email text, role public.org_role)
+language plpgsql as $$
+declare
+  e text;
+  v_email text;
+  v_id uuid;
+begin
+  foreach e in array coalesce(string_to_array(current_setting('seed.extra_members', true), ','), '{}')
+  loop
+    continue when trim(e) = '';
+    v_email := lower(trim(split_part(e, ':', 1)));
+    select u.id into v_id from auth.users u where lower(u.email) = v_email;
+    if v_id is null then
+      raise exception 'seed.extra_members: no auth user has the email %', v_email;
+    end if;
+    user_id := v_id;
+    email := v_email;
+    role := coalesce(nullif(trim(split_part(e, ':', 2)), ''), 'worker')::public.org_role;
+    return next;
+  end loop;
+end;
 $$;
 
 -- Calgary neighbourhoods: centre, quadrant and postal prefix.
@@ -437,6 +467,20 @@ begin
   end loop;
   -- Ella Novak stays unassigned (the crew builder's bench).
 
+  -- Extra logins: take over the made-up member with the same email, else
+  -- join as a new member.
+  update public.organization_members m
+  set user_id = x.user_id, role = x.role
+  from pg_temp.seed_extra_members() x
+  where m.organization_id = v_org and m.user_id is null and m.email = x.email
+    and not exists (select 1 from public.organization_members o
+                    where o.organization_id = v_org and o.user_id = x.user_id);
+  insert into public.organization_members (organization_id, user_id, role, display_name, email, color)
+  select v_org, x.user_id, x.role, pg_temp.seed_user_name(x.user_id), x.email, '#64748b'
+  from pg_temp.seed_extra_members() x
+  where not exists (select 1 from public.organization_members o
+                    where o.organization_id = v_org and o.user_id = x.user_id);
+
   ----------------------------------------------------------------------------
   -- Tax and service catalog
   ----------------------------------------------------------------------------
@@ -772,7 +816,7 @@ begin
         null, '{"message2": "Revised: 10% off for a two-season commitment."}'),
       ('active:31',                              null,                           null,             'Fertilizer program', 'web_form',      600,   'approved',  null, null, 'Core aeration', 'The lawn is thin in the back.', null, '{"select_optional": true}'),
       ('active:35',                              null,                           null,             'Sod installation',   'phone',         650,   'approved',  600,  null, null, 'Back yard, after the deck is finished in spring.', null,
-        '{"convo": [["customer", "Is the grading included?", 10], ["staff", "Yes, grading and prep are in the per-square-foot price.", 11], ["customer", "Perfect, approving now.", 30]]}'),
+        '{"convo": [["customer", "Is the grading included?", 10], ["staff", "Yes, grading and prep are in the per-square-foot price.", 11], ["customer", "Perfect, approving now.", 26]]}'),
       ('co:Mahogany Lake Residents Association', null,                           null,             'Lawn mowing',        'email',         700,   'approved',  4,    'weekly', null, 'Both sites for next season.', null, null),
       ('active:40',                              null,                           null,             'Lawn mowing',        'web_form',      720,   'approved',  null, 'biweekly', null, 'Every other week is plenty.', null, null),
       (null,                                     'Dev Mehta',                    'Saddle Ridge',   'Snow clearing',      'web_form',      800,   'converted', null, 'weekly', null, 'New build, driveway and walk.', null, null),
@@ -1035,6 +1079,7 @@ declare
   v_green boolean := extract(month from (now() at time zone 'America/Edmonton'))::int between 4 and 10;
   v_from date := (now() at time zone 'America/Edmonton')::date - 364;
   v_to date := (now() at time zone 'America/Edmonton')::date + 56;
+  v_winter_to date;
   v_s jsonb;
   v_crews jsonb;
   v_gst uuid;
@@ -1115,17 +1160,21 @@ begin
         case when h % 4 = 0 then 'Bag clippings on the first cut only.' end);
     end if;
 
-    -- Snow: every company (twice a week), most households; not for those
-    -- whose snow clearing came from a quote this season (2/5).
-    if (v_co or h % 7 in (0, 2, 4, 5))
-       and not exists (select 1 from public.jobs j where j.organization_id = v_org and j.client_id = c.client_id
-                       and j.quote_id is not null and j.title in ('Snow clearing', 'Sidewalk sanding')) then
+    -- Clients whose winter work came from a quote (2/5) keep only the
+    -- seasons before it.
+    v_winter_to := case when exists (
+        select 1 from public.jobs j where j.organization_id = v_org and j.client_id = c.client_id
+          and j.quote_id is not null and j.title in ('Snow clearing', 'Sidewalk sanding'))
+      then v_today - 150 else v_to end;
+
+    -- Snow: every company (twice a week), most households.
+    if v_co or h % 7 in (0, 2, 4, 5) then
       perform pg_temp.seed_recurring(v_org, c.client_id, c.prop_id, (v_s ->> 'Snow clearing')::uuid,
         'Snow clearing' || case when c.prop_name <> '' then ' - ' || c.prop_name else '' end,
         case when v_co then array[1 + h % 2, 4 + h % 2] else array[1 + (h / 7) % 5] end, 1, null,
         case when v_co then time '04:30' else time '05:00' end, 180,
         case when v_co then 60 + (h % 3) * 15 else 30 end,
-        v_crew, v_co, case when v_co then 2 + h % 3 else 1 end, v_tax, v_start, v_to, v_today, v_past,
+        v_crew, v_co, case when v_co then 2 + h % 3 else 1 end, v_tax, v_start, v_winter_to, v_today, v_past,
         case when v_co then 'Clear and sand all walks before opening.' else 'Clear walks and steps; salt the front steps.' end);
     end if;
 
@@ -1133,7 +1182,7 @@ begin
     if v_co and h % 2 = 0 then
       perform pg_temp.seed_recurring(v_org, c.client_id, c.prop_id, (v_s ->> 'Sidewalk sanding')::uuid,
         'Sidewalk sanding' || case when c.prop_name <> '' then ' - ' || c.prop_name else '' end,
-        array[3], 1, null, time '04:30', 180, 20, v_crew, true, 4 + h % 4, v_tax, v_start, v_to, v_today, v_past, null);
+        array[3], 1, null, time '04:30', 180, 20, v_crew, true, 4 + h % 4, v_tax, v_start, v_winter_to, v_today, v_past, null);
     end if;
 
     -- Fertilizer program: a quarter of households and the HOAs, monthly.
@@ -1504,7 +1553,7 @@ begin
 
   -- One invoice voided (billed at last year's rate) and re-issued.
   select i.id, i.client_id into v_void, v_client from public.invoices i
-  where i.organization_id = v_org and i.status = 'sent' and i.issue_date between v_today - 25 and v_today - 5
+  where i.organization_id = v_org and i.status = 'sent' and i.issue_date between v_today - 45 and v_today - 3
     and i.amount_paid_cents = 0
   order by i.number limit 1;
   if v_void is not null then
@@ -1570,11 +1619,11 @@ begin
          case when t.status in ('approved', 'declined') then now() - (t.age - 1) * interval '1 day' end,
          t.review, now() - t.age * interval '1 day'
   from (values
-    ('Riley Tran',    'vacation', 14, 26, 'Family in Vancouver over the holidays.', 'approved', null::text, 20),
+    ('Riley Tran',    'vacation', 14, 26, 'Family visit in Vancouver.', 'approved', null::text, 20),
     ('Jordan Lee',    'sick',     -1, -1, 'Flu.', 'approved', null, 1),
     ('Mateo Silva',   'personal',  4,  4, 'Moving apartments.', 'pending', null, 1),
     ('Liam Fraser',   'vacation', 40, 47, 'Ski trip.', 'pending', null, 2),
-    ('Casey Dubois',  'vacation', 18, 22, 'Over Christmas.', 'declined', 'We''re short over Christmas; can you take the week after?', 10),
+    ('Casey Dubois',  'vacation', 18, 22, 'Long weekend away.', 'declined', 'We''re short that week; can you take the week after?', 10),
     ('Diego Alvarez', 'personal', -30, -30, 'Kid''s school event.', 'approved', null, 40),
     ('Sam Okafor',    'vacation', 60, 66, null, 'cancelled', null, 15)
   ) as t(name, kind, s, e, note, status, review, age);
@@ -1674,6 +1723,10 @@ begin
   insert into public.organization_members (organization_id, user_id, role, display_name, email, color)
   select v_org, u.id, 'owner', pg_temp.seed_user_name(u.id), lower(u.email), '#7c3aed'
   from auth.users u where u.id = v_owner;
+  insert into public.organization_members (organization_id, user_id, role, display_name, email, color)
+  select distinct on (x.user_id) v_org, x.user_id, 'owner', pg_temp.seed_user_name(x.user_id), x.email, '#64748b'
+  from pg_temp.seed_extra_members() x
+  where x.role = 'owner' and x.user_id <> v_owner;
   insert into public.organization_members (organization_id, role, display_name, email, phone, color)
   values
     (v_org, 'worker', 'Kai Northcott', 'kai.northcott@example.com', '(587) 555-0301', '#0284c7'),
