@@ -91,6 +91,23 @@ describe('applyAdd', () => {
     expect(order(applyAdd(board(), 'v5', 'a', -3), 'a')[0]).toBe('pending:v5:1')
   })
 
+  it('appends to a published route without filling gaps or using the requested position', () => {
+    const start = board()
+    start.routes[1] = {
+      ...route('b', [stop(4, 3, 40)]),
+      status: 'published',
+      editable: false,
+    }
+
+    const next = applyAdd(start, 'v5', 'b', 1)
+
+    expect(order(next, 'b')).toEqual(['s4:3', 'pending:v5:4'])
+    expect(next.routes[1].status).toBe('published')
+    expect(next.routes[1].stops[0]).toBe(start.routes[1].stops[0])
+    expect(next.routes[1].totals).toEqual({ stops: 2, onSiteMinutes: 90 })
+    expect(next.available.map((v) => v.visitId)).toEqual(['v6'])
+  })
+
   it('marks the new stop pending', () => {
     const next = applyAdd(board(), 'v5', 'b')
     expect(isPendingStop(next.routes[1].stops[1].id)).toBe(true)

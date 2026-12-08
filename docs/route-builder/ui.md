@@ -14,7 +14,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 
 - **Create route** pairs the page-level date filter with a crew dropdown and a Create route button. The dropdown lists only crews with no route on that date and preselects the first.
 - **Build routes from service areas** is a card with one button for the selected date and, after a run, the result (see Interactions). It is hidden when the viewer cannot manage jobs.
-- **Existing routes** is a responsive board of rounded paper cards, beside **Available jobs** on desktop and above it on phone. Each route card has its own selection button, a status badge, a crew dropdown, the date, stop count, on-site duration, and ordered draggable visit cards. A draft route with no stops also shows a delete button.
+- **Existing routes** is a responsive board of rounded paper cards, beside **Available jobs** on desktop and above it on phone. Each route card has its own selection button, a status badge, a crew dropdown, the date, stop count, on-site duration, and ordered visit cards with drag handles on draft and optimized routes. A draft route with no stops also shows a delete button.
 - Beneath the board, the selected route is drawn on the OpenLayers map ([ADR 0014](../database/decisions/0014-map-provider.md)): numbered pins in the crew colour joined by straight lines. Stops with no coordinates are listed under the map ([Calendar UI](../calendar/ui.md) shows the same pattern). No depot is drawn.
 
 **Data**: Live, through the `routes` tRPC router ([plan](../plans/route-builder-live-data.md)).
@@ -31,14 +31,15 @@ See the [design record README](../design/README.md) for the visual system and sc
 - Error: an alert with the message and Try again; the date filter stays usable.
 - No routes for the date: "A fresh start". No free crew: the crew dropdown is disabled with a note ("Every crew already has a route on this date", or "no crews yet" with a pointer to Teams).
 - An empty route shows "Empty route". The pool shows "No matching visits" for a search with no hits and "Everything is routed" when nothing is waiting.
-- Locked: a `published`, `in_progress` or `completed` route shows a lock and its status. Its crew dropdown, stop controls and drag are disabled, it takes no drops, and it is not offered as a move target.
+- Published: the route shows its Published badge and accepts Available jobs. Its crew dropdown, existing stop controls and stop dragging are locked.
+- Locked: an `in_progress` or `completed` route shows a lock and its status. The crew dropdown, stop controls and stop dragging are disabled, and the route accepts no drops.
 - Pending: a stop added a moment ago, before the server has given it an id, cannot be dragged or edited until the refetch lands.
 
 **Interactions**:
 
 - Create route makes a draft for the chosen crew and date and selects it. A crew is required because `routes.crew_id` is not null (see Decisions).
 - Changing a route's crew builds a route for the new crew, keeps the stops, and removes the old route, so the route's id changes and the selection follows. A crew with a route that day is disabled in the dropdown.
-- Drag a visit card from Available jobs onto any open route, a stop between routes, or a stop back onto Available jobs. A drop onto a route appends. Regions highlight while accepting a drag. The drag carries a JSON payload on a custom MIME type, and a payload that is stale, unknown, or for a locked route changes nothing.
+- Drag a visit card from Available jobs onto a draft, optimized, or published route to append it. Drag existing stops between draft and optimized routes, or drag them back to Available jobs. A route card or crew tab highlights when it accepts the drag. Separate drag types identify available visits and routed stops, and the drop is checked against the current board.
 - Add, remove, Move to route (dropdown plus Move), and up/down controls are the keyboard and touch equivalents; they call the same procedures. A live status announces each change and each refused action.
 - Search matches customer, address, job number and service title in the pool.
 - Moves, adds, removes and reorders update the board first. If the server refuses, the board is restored to the snapshot and a toast reports the error; after every mutation the board refetches. Mutations run one at a time, in the order made. Create, crew change and delete wait for the server.
@@ -51,13 +52,13 @@ See the [design record README](../design/README.md) for the visual system and sc
   | `no_area`          | Outside every service area        | Link to Settings (service areas); or give the job a preferred crew |
   | `area_has_no_crew` | Area has no crew                  | Link to Settings, to assign a crew to the area                     |
   | `crew_archived`    | Crew is archived                  | Link to Teams                                                      |
-  | `route_locked`     | Crew's route is already published | Add the visit to an open route by hand                             |
+  | `route_locked`     | Crew's route is already published | Add the visit by hand to a draft, optimized, or published route    |
 
   The panel is dismissable and clears when the date changes. After a run the board refetches routes and the pool. A failure shows an alert with the server's message and "Nothing was changed"; the button works again. Running it twice places nothing new. Pool cards show the job's preferred crew, the service area with its crew, or "Outside every service area" / "No map location". The card shows the area's default crew; the weekday rotation is applied only by the server when it builds.
   **Decisions**:
 
 - **Crew at creation.** The earlier prototype made crew-less templates, which have no database row. A route now needs a crew when it is created, and changing the crew replaces the route inside one transaction. Making `crew_id` nullable would have changed the routes contract and is left for Eric to decide.
-- **Editable statuses.** Only `draft` and `optimized` routes change; the database functions enforce it.
+- **Editable statuses.** Draft and optimized routes allow stop changes. Published routes accept additions at the end and retain the order and sequence numbers of existing stops. In-progress and completed routes are locked.
 - **Build is a button, not automatic** (roadmap Q6). Stops are ordered by straight-line distance only (nearest neighbour, then 2-opt) and carry a distance but no travel time or arrival; road-based ordering and ETAs arrive with the optimizer.
 - **Reorder.** Up/down send the route's whole new order (`reorderStops`); drag between routes sends one move (`moveStop`).
 
@@ -89,11 +90,13 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Route** `/route-builder`, with optional `date` and `visit` search parameters.
 - **Roles** Owner, admin, and dispatcher.
 - **Layout and states** A newly scheduled visit is highlighted and focused in Available jobs when it appears on the selected date. Changing the date clears the highlight. Missing and already-routed visits leave the board available.
-- **Interactions** Nonempty draft and optimized route cards offer Publish route. Confirmation shares the route with its crew and locks editing in Route Builder. A failure keeps the confirmation open for retry or cancellation. Publication refreshes the board and keeps the optimizer’s road distance, duration, and map line. Road results remain marked out of date if stops changed since optimization.
-- **Data** `routes.list`, `routes.availableVisits`, and `routes.publish`.
-- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Interactions** Nonempty draft and optimized route cards offer Publish route. Confirmation shares the route with its crew and locks crew assignment and existing stops. Select a published route and use Add in Available jobs, or drag a visit from Available jobs onto its card or crew tab. The route stays published, and its crew sees the added visit when their schedule reloads. A failure keeps the confirmation open for retry or cancellation. Publication refreshes the board and keeps the optimizer’s road distance, duration, and map line. Road results remain marked out of date if stops changed since optimization.
+- **Data** `routes.list`, `routes.availableVisits`, `routes.publish`, and `routes.addStop`.
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md) and the [published route additions plan](../plans/published-route-additions.md).
 - **Code** `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilderLive.tsx`, and `RouteBuilder.tsx`.
 <img src="shots/scheduled-visit-desktop-available.png" alt="Route Builder on the scheduled date with the new visit highlighted in Available jobs" width="620">
 
 <img src="shots/published-crew-route-desktop.png" alt="Published crew route with the scheduled visit and locked stop controls" width="620">
 <img src="shots/published-crew-route-phone.png" alt="Published crew route and its scheduled visit on a phone" width="300">
+
+<img src="shots/published-route-add-job-desktop.png" alt="Available job with its Add button enabled after selecting a published crew route" width="620">

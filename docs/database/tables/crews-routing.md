@@ -22,17 +22,17 @@ re-optimization unless someone first moves it back to `draft`.
 
 ## `crews`
 
-| Column                   | Type                    | Null | Default   | Notes                                       |
-| ------------------------ | ----------------------- | ---- | --------- | ------------------------------------------- |
-| `name`                   | `text`                  | no   |           | Unique per org among non-archived rows      |
-| `color`                  | `text`                  | yes  |           | `#rrggbb`                                   |
-| `vehicle`                | `text`                  | yes  |           | Truck name or plate                         |
-| `default_start_location` | `geography(Point,4326)` | yes  |           | Yard or shop. Falls back to the org address |
-| `default_end_location`   | `geography(Point,4326)` | yes  |           | Null = return to start                      |
-| `default_start_time`     | `time`                  | no   | `'08:00'` | Local time                                  |
-| `max_work_minutes`       | `integer`               | yes  |           | Daily capacity passed to the optimizer      |
+| Column                   | Type                    | Null | Default   | Notes                                                  |
+| ------------------------ | ----------------------- | ---- | --------- | ------------------------------------------------------ |
+| `name`                   | `text`                  | no   |           | Unique per org among non-archived rows                 |
+| `color`                  | `text`                  | yes  |           | `#rrggbb`                                              |
+| `vehicle`                | `text`                  | yes  |           | Truck name or plate                                    |
+| `default_start_location` | `geography(Point,4326)` | yes  |           | Yard or shop. Falls back to the org address            |
+| `default_end_location`   | `geography(Point,4326)` | yes  |           | Null = return to start                                 |
+| `default_start_time`     | `time`                  | no   | `'08:00'` | Local time                                             |
+| `max_work_minutes`       | `integer`               | yes  |           | Daily capacity passed to the optimizer                 |
 | `disabled_at`            | `timestamptz`           | yes  |           | Set: inactive. Stays on the board, takes no new routes |
-| `archived_at`            | `timestamptz`           | yes  |           |                                             |
+| `archived_at`            | `timestamptz`           | yes  |           |                                                        |
 
 **Lifecycle** (migration `crew_lifecycle`): a crew is active, **disabled**
 (`disabled_at` set: keeps its roster and history, but a `before insert`
@@ -215,20 +215,21 @@ The Route Builder ([UI](../../route-builder/ui.md)) writes through seven
 `security invoker` functions in `public`, so RLS (office staff only) decides
 access and each change is one transaction. Each locks the route row first
 (two routes in id order), so edits to one route serialize. A route that is
-missing, or belongs to another org, raises `P0002`. Only `draft` and
-`optimized` routes can change; a `published`, `in_progress` or `completed`
-route raises `55000`. Triggers don't enforce that lock; the functions do.
+missing, or belongs to another org, raises `P0002`. Draft and optimized routes support stop edits. Published routes support
+appending available visits through `add_route_stop`. The functions reject
+other stop edits on published routes and all stop edits on in-progress or
+completed routes with `55000`.
 Execute is granted to `authenticated` only.
 
-| Function                                                                   | Does                                                                                                                                                                                                                                 |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `create_route(p_organization_id, p_route_date, p_crew_id)`                 | Inserts a draft route and returns its id. The crew must exist and not be archived (`P0002`), and have no route that date (`23505`). The insert triggers copy depots and seed `route_members`                                         |
-| `change_route_crew(p_organization_id, p_route_id, p_crew_id)`              | `crew_id` is fixed, so this builds a route for the new crew (same date and status), re-points the stops, clears their planned times, and deletes the old route and its roster. Returns the new id; the same crew returns the same id |
-| `add_route_stop(p_organization_id, p_route_id, p_visit_id, p_position)`    | The visit must be `scheduled` (`55000`) and unrouted (`23505`). The date guard rejects another date (`23514`). Inserts at the clamped 1-based position (null = last) and shifts later stops. Returns the stop id                     |
-| `move_route_stop(p_organization_id, p_stop_id, p_to_route_id, p_position)` | Moves a stop to a position on another route or its own. Both routes must be editable and on one date. Closes the gap, opens the slot, and clears the moved stop's planned times and travel                                           |
-| `reorder_route_stops(p_organization_id, p_route_id, p_stop_ids)`           | Applies a full order. The array must name every stop on the route once (`22023`)                                                                                                                                                     |
-| `remove_route_stop(p_organization_id, p_stop_id)`                          | Deletes the stop and closes the gap                                                                                                                                                                                                  |
-| `delete_route(p_organization_id, p_route_id)`                              | Deletes a `draft` route with no stops (`55000` otherwise)                                                                                                                                                                            |
+| Function                                                                   | Does                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_route(p_organization_id, p_route_date, p_crew_id)`                 | Inserts a draft route and returns its id. The crew must exist and not be archived (`P0002`), and have no route that date (`23505`). The insert triggers copy depots and seed `route_members`                                                                                                                                                              |
+| `change_route_crew(p_organization_id, p_route_id, p_crew_id)`              | `crew_id` is fixed, so this builds a route for the new crew (same date and status), re-points the stops, clears their planned times, and deletes the old route and its roster. Returns the new id; the same crew returns the same id                                                                                                                      |
+| `add_route_stop(p_organization_id, p_route_id, p_visit_id, p_position)`    | The visit must be `scheduled` (`55000`) and unrouted (`23505`). The date guard rejects another date (`23514`). For a published route, appends after the highest existing sequence and preserves every existing stop and publication metadata. Otherwise inserts at the clamped 1-based position (null = last) and shifts later stops. Returns the stop id |
+| `move_route_stop(p_organization_id, p_stop_id, p_to_route_id, p_position)` | Moves a stop to a position on another route or its own. Both routes must be editable and on one date. Closes the gap, opens the slot, and clears the moved stop's planned times and travel                                                                                                                                                                |
+| `reorder_route_stops(p_organization_id, p_route_id, p_stop_ids)`           | Applies a full order. The array must name every stop on the route once (`22023`)                                                                                                                                                                                                                                                                          |
+| `remove_route_stop(p_organization_id, p_stop_id)`                          | Deletes the stop and closes the gap                                                                                                                                                                                                                                                                                                                       |
+| `delete_route(p_organization_id, p_route_id)`                              | Deletes a `draft` route with no stops (`55000` otherwise)                                                                                                                                                                                                                                                                                                 |
 
 Renumbering uses the deferred `route_stops_sequence_key`, so no temporary
 sequence values are needed. Concurrent moves of one stop are resolved under the

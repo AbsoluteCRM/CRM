@@ -308,15 +308,28 @@ function region(element: HTMLElement, name: string) {
 function drop(
   element: HTMLElement,
   targetName: string,
-  item: { kind: 'visit' | 'stop'; id: string },
+  source: HTMLElement | { kind: 'visit' | 'stop'; id: string },
 ) {
   const transfer = new DataTransfer()
-  transfer.setData('application/x-crm-route-item', JSON.stringify(item))
+  if (source instanceof HTMLElement) {
+    source.dispatchEvent(
+      new DragEvent('dragstart', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+      }),
+    )
+  } else {
+    transfer.setData(
+      `application/x-crm-route-${source.kind}`,
+      JSON.stringify(source),
+    )
+  }
   // A crew whose route isn't showing takes drops on its tab.
   const target =
     within(element).queryByRole('region', { name: targetName }) ??
     within(element).getByRole('button', { name: `Select ${targetName}` })
-  target.dispatchEvent(
+  const accepted = !target.dispatchEvent(
     new DragEvent('dragover', {
       bubbles: true,
       cancelable: true,
@@ -332,6 +345,7 @@ function drop(
       }),
     )
   })
+  return accepted
 }
 
 export const Loading: Story = {
@@ -533,7 +547,7 @@ export const IgnoresUnknownAndSameRouteDrops: Story = {
   },
 }
 
-export const LockedRoute: Story = {
+export const PublishedRoute: Story = {
   args: {
     routes: [
       ...seedRoutes(),
@@ -541,9 +555,21 @@ export const LockedRoute: Story = {
     ],
   },
   play: async ({ canvasElement, args }) => {
+    const c = within(canvasElement)
+    const north = region(canvasElement, 'North crew')
+    await expect(
+      within(
+        north.getByRole('combobox', { name: 'Move Eleanor Mitchell to route' }),
+      ).queryByRole('option', { name: 'West crew' }),
+    ).toBeNull()
+    await expect(
+      drop(canvasElement, 'West crew', { kind: 'stop', id: 'stop-1' }),
+    ).toBe(false)
+    await expect(args.actions.moveStop).not.toHaveBeenCalled()
+
     const west = region(canvasElement, 'West crew')
     await expect(west.getByText('Published')).toBeVisible()
-    await expect(west.getByText('Route is locked')).toBeVisible()
+    await expect(west.getByText('Stop order locked')).toBeVisible()
     await expect(
       west.getByRole('combobox', { name: 'Crew for West crew' }),
     ).toBeDisabled()
@@ -553,26 +579,39 @@ export const LockedRoute: Story = {
     await expect(
       west.getByRole('article', { name: 'Visit Hannah Brooks' }),
     ).toHaveAttribute('draggable', 'false')
-    // It takes no drops, and is not offered as a move target.
-    drop(canvasElement, 'West crew', { kind: 'visit', id: 'visit-5' })
+    await expect(c.getByText('Adding to West crew')).toBeVisible()
+
+    drop(canvasElement, 'North crew', { kind: 'stop', id: 'stop-9' })
+    drop(canvasElement, 'Available jobs', { kind: 'stop', id: 'stop-9' })
+    await expect(args.actions.moveStop).not.toHaveBeenCalled()
+    await expect(args.actions.removeStop).not.toHaveBeenCalled()
+  },
+}
+
+export const LockedRoutes: Story = {
+  args: {
+    routes: [
+      route('route-north', CREWS[0], [], 'in_progress'),
+      route('route-south', CREWS[1], [], 'completed'),
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    const c = within(canvasElement)
+    for (const [crew, status] of [
+      ['North crew', 'In progress'],
+      ['South crew', 'Completed'],
+    ]) {
+      const card = region(canvasElement, crew)
+      await expect(card.getByText(status)).toBeVisible()
+      await expect(
+        c.getByRole('button', { name: 'Add Oliver Bennett to route' }),
+      ).toBeDisabled()
+      await expect(
+        drop(canvasElement, crew, { kind: 'visit', id: 'visit-5' }),
+      ).toBe(false)
+      await expect(c.getByText(new RegExp(`${crew} is locked`))).toBeVisible()
+    }
     await expect(args.actions.addStop).not.toHaveBeenCalled()
-    const north = region(canvasElement, 'North crew')
-    await expect(
-      within(
-        north.getByRole('combobox', { name: 'Move Eleanor Mitchell to route' }),
-      ).queryByRole('option', { name: 'West crew' }),
-    ).toBeNull()
-    await userEvent.click(
-      within(canvasElement).getByRole('button', { name: 'Select West crew' }),
-    )
-    await expect(
-      within(canvasElement).getByRole('button', {
-        name: 'Add Oliver Bennett to route',
-      }),
-    ).toBeDisabled()
-    await expect(
-      within(canvasElement).getByText(/West crew is locked/),
-    ).toBeVisible()
   },
 }
 
@@ -1566,6 +1605,88 @@ export const LivePublishRoute = liveStory(
     ).toBeDisabled()
     await expect(countOf(server(), 'routes.publish')).toBe(1)
     await expect(countOf(server(), 'routes.list')).toBeGreaterThan(initialReads)
+  },
+)
+
+export const LiveAddsJobsToPublishedRoute = liveStory(
+  [],
+  async ({ canvasElement }, server) => {
+    const c = within(canvasElement)
+    const north = within(await loaded(c))
+    await userEvent.click(north.getByRole('button', { name: 'Publish route' }))
+    const dialog = within(
+      c.getByRole('dialog', { name: 'Publish North crew?' }),
+    )
+    await userEvent.click(dialog.getByRole('button', { name: 'Publish route' }))
+    await expect(await north.findByText('Published')).toBeVisible()
+
+    const readsBeforeButton = countOf(server(), 'routes.list')
+    await userEvent.click(
+      c.getByRole('button', { name: 'Add Oliver Bennett to route' }),
+    )
+    await waitFor(() =>
+      expect(countOf(server(), 'routes.list')).toBeGreaterThan(
+        readsBeforeButton,
+      ),
+    )
+    const readsBeforeDrag = countOf(server(), 'routes.list')
+    const grace = region(canvasElement, 'Available jobs').getByRole('article', {
+      name: 'Visit Grace Kim',
+    })
+    await expect(drop(canvasElement, 'North crew', grace)).toBe(true)
+    await waitFor(() =>
+      expect(countOf(server(), 'routes.list')).toBeGreaterThan(readsBeforeDrag),
+    )
+    const stops = within(
+      north.getByRole('list', { name: 'Ordered stops for North crew' }),
+    )
+    await expect(
+      stops
+        .getAllByRole('article')
+        .map((card) => card.getAttribute('aria-label')),
+    ).toEqual([
+      'Visit Eleanor Mitchell',
+      'Visit Priya Shah',
+      'Visit Oliver Bennett',
+      'Visit Grace Kim',
+    ])
+    await expect(north.getByText('Published')).toBeVisible()
+    await expect(countOf(server(), 'routes.addStop')).toBe(2)
+  },
+)
+
+export const LiveFailedPublishedAddRollsBack = liveStory(
+  ['routes.addStop'],
+  async ({ canvasElement }, server) => {
+    const c = within(canvasElement)
+    const north = within(await loaded(c))
+    await userEvent.click(north.getByRole('button', { name: 'Publish route' }))
+    const dialog = within(
+      c.getByRole('dialog', { name: 'Publish North crew?' }),
+    )
+    await userEvent.click(dialog.getByRole('button', { name: 'Publish route' }))
+    await expect(await north.findByText('Published')).toBeVisible()
+
+    const readsBeforeAdd = countOf(server(), 'routes.list')
+    await userEvent.click(
+      c.getByRole('button', { name: 'Add Oliver Bennett to route' }),
+    )
+    await expect(
+      await north.findByRole('article', { name: 'Visit Oliver Bennett' }),
+    ).toBeVisible()
+
+    const pool = region(canvasElement, 'Available jobs')
+    await expect(
+      await pool.findByRole('article', { name: 'Visit Oliver Bennett' }),
+    ).toBeVisible()
+    await expect(
+      north.queryByRole('article', { name: 'Visit Oliver Bennett' }),
+    ).toBeNull()
+    await expect(north.getByText('Published')).toBeVisible()
+    await expect(countOf(server(), 'routes.addStop')).toBe(1)
+    await waitFor(() =>
+      expect(countOf(server(), 'routes.list')).toBeGreaterThan(readsBeforeAdd),
+    )
   },
 )
 

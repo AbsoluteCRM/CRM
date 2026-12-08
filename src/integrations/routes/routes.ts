@@ -40,13 +40,12 @@ const renumber = (stops: Array<RouteStop>): Array<RouteStop> =>
   stops.map((s, i) => (s.sequence === i + 1 ? s : { ...s, sequence: i + 1 }))
 
 function withStops(route: DayRoute, stops: Array<RouteStop>): DayRoute {
-  const ordered = renumber(stops)
   return {
     ...route,
-    stops: ordered,
+    stops,
     totals: {
-      stops: ordered.length,
-      onSiteMinutes: ordered.reduce((n, s) => n + s.durationMinutes, 0),
+      stops: stops.length,
+      onSiteMinutes: stops.reduce((n, s) => n + s.durationMinutes, 0),
     },
   }
 }
@@ -80,7 +79,7 @@ const byWindow = (a: AvailableVisit, b: AvailableVisit) =>
 // on the cached board, for optimistic updates. The refetch after each
 // mutation settles on the server's truth.
 
-/** Puts a pooled visit on a route at a 1-based position (default last). */
+/** Places a pooled visit at a 1-based position, or appends on a published route. */
 export function applyAdd(
   board: Board,
   visitId: string,
@@ -90,17 +89,20 @@ export function applyAdd(
   const visit = board.available.find((v) => v.visitId === visitId)
   const route = board.routes.find((r) => r.id === routeId)
   if (!visit || !route) return board
-  const at = clamp(
-    position ?? route.stops.length + 1,
-    1,
-    route.stops.length + 1,
-  )
+  const stop = toStop(visit, `${PENDING}${visitId}`)
   const stops = [...route.stops]
-  stops.splice(at - 1, 0, toStop(visit, `${PENDING}${visitId}`))
+  if (route.status === 'published') {
+    const lastSequence = stops.reduce((max, s) => Math.max(max, s.sequence), 0)
+    stops.push({ ...stop, sequence: lastSequence + 1 })
+  } else {
+    const at = clamp(position ?? stops.length + 1, 1, stops.length + 1)
+    stops.splice(at - 1, 0, stop)
+  }
+  const ordered = route.status === 'published' ? stops : renumber(stops)
   return {
     available: board.available.filter((v) => v.visitId !== visitId),
     routes: board.routes.map((r) =>
-      r.id === routeId ? withStops(r, stops) : r,
+      r.id === routeId ? withStops(r, ordered) : r,
     ),
   }
 }
@@ -124,8 +126,8 @@ export function applyMove(
   return {
     available: board.available,
     routes: board.routes.map((r) => {
-      if (r.id === to.id) return withStops(r, placed)
-      if (r.id === from.id) return withStops(r, rest)
+      if (r.id === to.id) return withStops(r, renumber(placed))
+      if (r.id === from.id) return withStops(r, renumber(rest))
       return r
     }),
   }
@@ -140,10 +142,7 @@ export function applyRemove(board: Board, stopId: string): Board {
     available: [...board.available, toVisit(stop)].sort(byWindow),
     routes: board.routes.map((r) =>
       r.id === from.id
-        ? withStops(
-            r,
-            r.stops.filter((s) => s.id !== stopId),
-          )
+        ? withStops(r, renumber(r.stops.filter((s) => s.id !== stopId)))
         : r,
     ),
   }
@@ -161,7 +160,9 @@ export function applyReorder(
       if (r.id !== routeId) return r
       const byId = new Map(r.stops.map((s) => [s.id, s]))
       const ordered = stopIds.flatMap((id) => byId.get(id) ?? [])
-      return ordered.length === r.stops.length ? withStops(r, ordered) : r
+      return ordered.length === r.stops.length
+        ? withStops(r, renumber(ordered))
+        : r
     }),
   }
 }
