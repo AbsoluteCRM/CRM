@@ -7,7 +7,8 @@
 --
 -- Deleting an organization cascades to most of its rows, but several foreign
 -- keys are ON DELETE RESTRICT (payments -> invoices, invoice_visits ->
--- visits, jobs/quotes -> clients and properties, quotes -> requests,
+-- visits, jobs/quotes -> clients and properties, quote messages -> quotes,
+-- quotes -> requests,
 -- requests -> services, routes -> crews, shifts and time entries ->
 -- members, taxes -> tax_rates). A single cascade can hit those in any order,
 -- so the restricted children are deleted first, parents last.
@@ -45,6 +46,7 @@ begin
     -- properties; quotes block clients, properties and requests; requests
     -- block services.
     delete from public.jobs where organization_id = v_org;
+    delete from public.quote_messages where organization_id = v_org;
     delete from public.quotes where organization_id = v_org;
     delete from public.requests where organization_id = v_org;
     delete from public.properties where organization_id = v_org;
