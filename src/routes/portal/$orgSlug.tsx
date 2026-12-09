@@ -15,7 +15,7 @@ export const Route = createFileRoute('/portal/$orgSlug')({
         ? true
         : undefined,
   }),
-  head: () => ({ meta: [{ title: 'Request a service' }] }),
+  head: () => ({ meta: [{ title: 'Request services' }] }),
   component: PortalPage,
 })
 
@@ -32,7 +32,7 @@ function PortalPage() {
     <>
       {portal.isPending ? (
         <PageLoading plain />
-      ) : portal.isError ? (
+      ) : !portal.data ? (
         <div className="min-h-svh bg-[#f7f6f2] px-6 py-16">
           <EmptyState
             icon={SearchX}
@@ -49,7 +49,12 @@ function PortalPage() {
           />
         </div>
       ) : (
-        <PortalView orgSlug={orgSlug} portal={portal.data} embed={embed} />
+        <PortalView
+          key={orgSlug}
+          orgSlug={orgSlug}
+          portal={portal.data}
+          embed={embed}
+        />
       )}
       <Toaster />
     </>

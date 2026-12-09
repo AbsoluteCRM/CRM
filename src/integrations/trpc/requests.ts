@@ -10,6 +10,7 @@ import {
 import { dbError } from './errors'
 import { publicProcedure, requireOrgPermission } from './init'
 import { addressInput } from './properties'
+import { REQUEST_SERVICES, requestedServices } from './request-services'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -26,19 +27,37 @@ export const portalRouter = {
 
   submit: publicProcedure
     .input(
-      z.object({
-        orgSlug: slug,
-        serviceId: z.uuid(),
-        name: z.string().trim().min(1).max(200),
-        email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-        phone: z.string().trim().max(40).nullable(),
-        address: z.string().trim().min(1).max(500),
-        notes: z.string().trim().max(4000).nullable(),
-        // Honeypot: real visitors never see or fill this field.
-        website: z.string().max(200),
-        // Cloudflare Turnstile token; required when the server has a secret.
-        captchaToken: z.string().max(2048).nullable().optional(),
-      }),
+      z
+        .object({
+          orgSlug: slug,
+          serviceId: z.uuid().optional(),
+          serviceIds: z.array(z.uuid()).min(1).max(100).optional(),
+          name: z.string().trim().min(1).max(200),
+          email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+          phone: z.string().trim().max(40).nullable(),
+          address: z.string().trim().min(1).max(500),
+          notes: z.string().trim().max(4000).nullable(),
+          // Honeypot: real visitors never see or fill this field.
+          website: z.string().max(200),
+          // Cloudflare Turnstile token; required when the server has a secret.
+          captchaToken: z.string().max(2048).nullable().optional(),
+        })
+        .refine(
+          ({ serviceId, serviceIds }) =>
+            serviceId === undefined
+              ? serviceIds !== undefined &&
+                new Set(serviceIds.map((id) => id.toLowerCase())).size ===
+                  serviceIds.length
+              : serviceIds === undefined,
+          {
+            message: 'Select between 1 and 100 distinct services',
+            path: ['serviceIds'],
+          },
+        )
+        .transform(({ serviceId, serviceIds, ...input }) => ({
+          ...input,
+          serviceIds: serviceIds ?? (serviceId ? [serviceId] : []),
+        })),
     )
     .mutation(async ({ ctx, input }) => {
       if (input.website !== '') {
@@ -50,7 +69,7 @@ export const portalRouter = {
       await verifyCaptcha(input.captchaToken ?? null, ctx.headers)
       return submitRequest({
         slug: input.orgSlug,
-        serviceId: input.serviceId,
+        serviceIds: input.serviceIds,
         name: input.name,
         email: input.email,
         phone: input.phone || null,
@@ -154,11 +173,18 @@ export const requestsRouter = {
   list: manageRequests.query(async ({ ctx }) => {
     const { data, error } = await ctx.supabase
       .from('requests')
-      .select(REQUEST_COLUMNS)
+      .select(`${REQUEST_COLUMNS}, ${REQUEST_SERVICES}`)
       .eq('organization_id', ctx.organizationId)
       .order('submitted_at', { ascending: false })
     if (error) throw dbError(error)
-    return data
+    return data.map(({ request_items, lead_service, ...request }) => ({
+      ...request,
+      services: requestedServices({
+        request_items,
+        lead_service,
+        service_id: request.service_id,
+      }),
+    }))
   }),
 
   setStatus: manageRequests

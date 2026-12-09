@@ -28,7 +28,6 @@ import { cn } from '#/lib/utils'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type RequestRow = inferRouterOutputs<TRPCRouter>['requests']['list'][number]
-type ServiceRow = inferRouterOutputs<TRPCRouter>['services']['list'][number]
 type RequestStatus = RequestRow['status']
 type Filter = 'open' | 'all' | 'rejected' | RequestStatus
 
@@ -64,11 +63,9 @@ const OPEN_STATUSES: Array<RequestStatus> = [
 
 export default function RequestsPanel({
   requests,
-  services,
   renderWorkspace,
 }: {
   requests: Array<RequestRow>
-  services: Array<ServiceRow>
   /** Rendered in the request drawer under the details, e.g. the quote builder. */
   renderWorkspace?: (request: RequestRow) => ReactNode
 }) {
@@ -76,10 +73,6 @@ export default function RequestsPanel({
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = requests.find((r) => r.id === selectedId) ?? null
-  const serviceById = useMemo(
-    () => new Map(services.map((service) => [service.id, service])),
-    [services],
-  )
   const counts = useMemo(() => {
     const result: Partial<Record<RequestStatus, number>> = {}
     for (const request of requests) {
@@ -93,10 +86,9 @@ export default function RequestsPanel({
     if (filter !== 'open' && filter !== 'all' && request.status !== filter)
       return false
     const search = query.trim().toLowerCase()
-    const service = serviceById.get(request.service_id)
     return (
       !search ||
-      `${request.contact_name} ${request.address} ${service?.name ?? ''}`
+      `${request.contact_name} ${request.address} ${request.services.map(({ name }) => name).join(' ')}`
         .toLowerCase()
         .includes(search)
     )
@@ -219,7 +211,6 @@ export default function RequestsPanel({
                 {[...rows]
                   .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))
                   .map((request) => {
-                    const service = serviceById.get(request.service_id)
                     const SourceIcon = SOURCE[request.source].icon
                     return (
                       <tr
@@ -246,15 +237,7 @@ export default function RequestsPanel({
                           </button>
                         </td>
                         <td className="px-3 py-3">
-                          <span className="flex items-center gap-2">
-                            {service && (
-                              <span
-                                className="size-2.5 rounded-full"
-                                style={{ background: service.color }}
-                              />
-                            )}
-                            {service?.name ?? 'Service unavailable'}
-                          </span>
+                          <RequestedServices services={request.services} />
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-(--ink-2)">
                           {fmtDate(request.submitted_at.slice(0, 10))}
@@ -283,7 +266,6 @@ export default function RequestsPanel({
       {selected && (
         <RequestDetails
           request={selected}
-          service={serviceById.get(selected.service_id)}
           workspace={renderWorkspace?.(selected)}
           onClose={() => setSelectedId(null)}
         />
@@ -294,12 +276,10 @@ export default function RequestsPanel({
 
 function RequestDetails({
   request,
-  service,
   workspace,
   onClose,
 }: {
   request: RequestRow
-  service: ServiceRow | undefined
   workspace?: ReactNode
   onClose: () => void
 }) {
@@ -311,10 +291,7 @@ function RequestDetails({
       subtitle={
         <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={request.status} />
-          <span>
-            {service?.name ?? 'Service unavailable'} · submitted{' '}
-            {relativeTime(request.submitted_at)}
-          </span>
+          <span>Submitted {relativeTime(request.submitted_at)}</span>
         </span>
       }
       width={workspace ? 1040 : 640}
@@ -322,8 +299,8 @@ function RequestDetails({
       <dl className="grid gap-5 sm:grid-cols-2">
         <KeyValue label="Email">{request.contact_email}</KeyValue>
         <KeyValue label="Phone">{request.contact_phone}</KeyValue>
-        <KeyValue label="Service">
-          {service?.name ?? 'Service unavailable'}
+        <KeyValue label="Services">
+          <RequestedServices services={request.services} />
         </KeyValue>
         <KeyValue label="Source">{SOURCE[request.source].label}</KeyValue>
         <KeyValue label="Address">{request.address}</KeyValue>
@@ -345,5 +322,24 @@ function RequestDetails({
       </dl>
       {workspace && <div className="mt-6">{workspace}</div>}
     </Drawer>
+  )
+}
+
+function RequestedServices({ services }: { services: RequestRow['services'] }) {
+  return (
+    <ul className="space-y-1">
+      {services.map(({ id, name, color }) => (
+        <li key={id} className="flex items-center gap-2">
+          {color && (
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ background: color }}
+              aria-hidden
+            />
+          )}
+          <span>{name}</span>
+        </li>
+      ))}
+    </ul>
   )
 }

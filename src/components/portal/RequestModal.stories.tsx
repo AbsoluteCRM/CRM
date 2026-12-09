@@ -23,6 +23,12 @@ const service: PortalService = {
   season_end_month: 10,
 }
 
+const cleanup = {
+  ...service,
+  id: '0198f0a0-0000-7000-8000-000000000003',
+  name: 'Spring Cleanup',
+}
+
 // A tRPC client whose link answers from memory, so stories never hit the network.
 function Providers({
   children,
@@ -68,8 +74,12 @@ const meta = {
   args: {
     orgSlug: 'test-organization',
     orgName: 'Test Organization',
-    service,
+    open: true,
+    services: [service, cleanup],
+    availableServices: [service, cleanup],
+    onRemove: fn(),
     onClose: fn(),
+    onDone: fn(),
   },
   decorators: [
     (Story) => (
@@ -86,10 +96,10 @@ type Story = StoryObj<typeof meta>
 const body = () => within(document.body)
 const reset = () => submit.mockClear()
 
-export const AsksForContactDetailsOnly: Story = {
+export const ShowsCartAndContactDetails: Story = {
   play: async () => {
     reset()
-    await expect(body().getByText('From $199.98 per month')).toBeVisible()
+    await expect(body().getByText(service.name)).toBeVisible()
     await expect(body().getByLabelText('Your name')).toBeVisible()
     await expect(
       body().getByRole('group', { name: 'Service address' }),
@@ -116,10 +126,15 @@ export const SubmitsAndConfirms: Story = {
     await userEvent.type(body().getByLabelText('City'), 'Calgary')
     await userEvent.click(body().getByRole('button', { name: 'Send request' }))
     await expect(await body().findByText('Request sent')).toBeVisible()
+    const list = within(
+      body().getByRole('list', { name: 'Requested services' }),
+    )
+    await expect(list.getByText(service.name)).toBeVisible()
+    await expect(list.getByText(cleanup.name)).toBeVisible()
     await expect(submit).toHaveBeenCalledTimes(1)
     await expect(submit.mock.calls[0][0]).toMatchObject({
       orgSlug: 'test-organization',
-      serviceId: service.id,
+      serviceIds: [service.id, cleanup.id],
       name: 'Jane Doe',
       address: '1 Main St, Calgary, Canada',
       website: '',
@@ -141,5 +156,20 @@ export const ShowsRateLimitError: Story = {
     await expect(
       await body().findByText('Too many requests. Please try again later.'),
     ).toBeVisible()
+    await expect(body().getByLabelText('Your name')).toHaveValue('Jane Doe')
+    await expect(body().getByLabelText('Street address')).toHaveValue(
+      '1 Main St',
+    )
+    await expect(body().getByText(cleanup.name)).toBeVisible()
+  },
+}
+
+export const MarksUnavailableServices: Story = {
+  args: { availableServices: [service] },
+  play: async () => {
+    await expect(body().getByText('No longer available')).toBeVisible()
+    await expect(
+      body().getByRole('button', { name: 'Send request' }),
+    ).toBeDisabled()
   },
 }

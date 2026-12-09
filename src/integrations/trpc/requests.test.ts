@@ -61,23 +61,26 @@ vi.mock('#/server/trusted/supabase-admin', () => ({
 vi.mock('#/lib/supabase/server', () => {
   const chain = (table: string) => {
     const q: Record<string, unknown> = {}
+    let organizationId: unknown
     const done = () => Promise.resolve(state.result)
     for (const m of ['select', 'eq', 'update', 'order']) {
-      q[m] = (...a: Array<unknown>) => (
-        state.calls.push([`${table}.${m}`, ...a]),
-        q
-      )
+      q[m] = (...a: Array<unknown>) => {
+        state.calls.push([`${table}.${m}`, ...a])
+        if (m === 'eq' && a[0] === 'organization_id') organizationId = a[1]
+        return q
+      }
     }
     q.maybeSingle = () =>
       Promise.resolve({
-        data: state.role
-          ? {
-              id: 'm1',
-              organization_id: ORG,
-              role: state.role,
-              status: 'active',
-            }
-          : null,
+        data:
+          state.role && (organizationId === ORG || organizationId === OTHER_ORG)
+            ? {
+                id: 'm1',
+                organization_id: organizationId,
+                role: state.role,
+                status: 'active',
+              }
+            : null,
         error: null,
       })
     q.then = (r: (v: unknown) => unknown) => done().then(r)
@@ -104,6 +107,9 @@ const { trpcRouter } = await import('./router')
 const ORG = '0198f0a0-0000-7000-8000-000000000001'
 const SVC = '0198f0a0-0000-7000-8000-000000000002'
 const REQ = '0198f0a0-0000-7000-8000-000000000003'
+const OTHER_ORG = '0198f0a0-0000-7000-8000-000000000004'
+const OTHER_SERVICE = '0198f0a0-0000-7000-8000-000000000005'
+const OUTSIDE_ORG = '0198f0a0-0000-7000-8000-000000000006'
 
 const publicCaller = (ip: string | null = '203.0.113.7') =>
   trpcRouter.createCaller(
@@ -158,7 +164,17 @@ beforeEach(() => {
   state.adminCalls = []
   state.user = { id: 'u1' }
   state.role = 'admin'
-  state.result = { data: [{ id: REQ }], error: null }
+  state.result = {
+    data: [
+      {
+        id: REQ,
+        service_id: SVC,
+        request_items: [],
+        lead_service: PRICED_SERVICE,
+      },
+    ],
+    error: null,
+  }
   state.rpc = { data: REQ, error: null }
   state.rpcCalls = []
   state.calls = []
@@ -267,15 +283,43 @@ describe('portal.submit', () => {
       id: REQ,
     })
     const [name, args] = state.rpcCalls[0]
-    expect(name).toBe('submit_request')
+    expect(name).toBe('submit_request_cart')
     expect(args).toMatchObject({
       p_slug: 'acme-lawn',
-      p_service_id: SVC,
+      p_service_ids: [SVC],
       p_name: 'Jane',
       p_email: 'jane@example.com',
     })
     expect(args.p_ip_hash).toMatch(/^[0-9a-f]{64}$/)
     expect(JSON.stringify(args)).not.toContain('203.0.113.7')
+  })
+
+  it('submits ordered services in one database call', async () => {
+    await expect(
+      publicCaller().portal.submit({
+        ...submitInput,
+        serviceId: undefined,
+        serviceIds: [OTHER_SERVICE, SVC],
+      }),
+    ).resolves.toEqual({ id: REQ })
+    expect(state.rpcCalls).toHaveLength(1)
+    expect(state.rpcCalls[0][1].p_service_ids).toEqual([OTHER_SERVICE, SVC])
+  })
+
+  it.each([
+    {},
+    { serviceIds: [] },
+    { serviceIds: [SVC, SVC.toUpperCase()] },
+    { serviceId: SVC, serviceIds: [OTHER_SERVICE] },
+  ])('rejects an invalid selection without writing (%o)', async (selection) => {
+    await expect(
+      publicCaller().portal.submit({
+        ...submitInput,
+        serviceId: undefined,
+        ...selection,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(state.rpcCalls).toHaveLength(0)
   })
 
   it('hashes different IPs differently', async () => {
@@ -388,6 +432,59 @@ describe('requests (staff)', () => {
     await expect(
       staffCaller().requests.list({ organizationId: ORG }),
     ).rejects.toThrow('You do not have access to this organization')
+  })
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'lists requests for %s',
+    async (role) => {
+      state.role = role
+      await expect(
+        staffCaller().requests.list({ organizationId: ORG }),
+      ).resolves.toMatchObject([
+        { id: REQ, services: [{ id: SVC, name: 'Mowing' }] },
+      ])
+    },
+  )
+
+  it('rejects portal roles and organizations outside the caller’s memberships', async () => {
+    await expect(
+      staffCaller().requests.list({ organizationId: OUTSIDE_ORG }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    state.role = 'portal'
+    await expect(
+      staffCaller().requests.list({ organizationId: ORG }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(state.calls.some(([key]) => key.startsWith('requests.'))).toBe(false)
+  })
+
+  it('reads only the selected organization for a user with two memberships and sorts its cart', async () => {
+    const cleanup = { id: OTHER_SERVICE, name: 'Cleanup', color: '#abc' }
+    state.result = {
+      data: [
+        {
+          id: REQ,
+          service_id: SVC,
+          lead_service: PRICED_SERVICE,
+          request_items: [
+            { service_id: OTHER_SERVICE, service: cleanup, position: 2 },
+            { service_id: SVC, service: PRICED_SERVICE, position: 1 },
+          ],
+        },
+      ],
+      error: null,
+    }
+    const staff = staffCaller()
+    for (const organizationId of [ORG, OTHER_ORG]) {
+      state.calls = []
+      await expect(
+        staff.requests.list({ organizationId }),
+      ).resolves.toMatchObject([
+        { id: REQ, services: [{ id: SVC, name: 'Mowing' }, cleanup] },
+      ])
+      expect(state.calls.filter(([key]) => key === 'requests.eq')).toEqual([
+        ['requests.eq', 'organization_id', organizationId],
+      ])
+    }
   })
 
   it('scopes list and setStatus to the verified org', async () => {

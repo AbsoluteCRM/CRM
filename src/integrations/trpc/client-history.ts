@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { REQUEST_SERVICES, requestedServices } from './request-services'
 import { dbError } from './errors'
 import { requireOrgPermission } from './init'
 import type { createSupabaseServerClient } from '#/lib/supabase/server'
@@ -144,7 +145,9 @@ export const clientHistoryRouter = {
               .order('received_at', { ascending: false }),
             ctx.supabase
               .from('requests')
-              .select('id, submitted_at, notes, service_id')
+              .select(
+                `id, submitted_at, notes, service_id, ${REQUEST_SERVICES}`,
+              )
               .eq('organization_id', org)
               .eq('client_id', input.clientId),
             orgTimezone(ctx.supabase, org),
@@ -161,11 +164,7 @@ export const clientHistoryRouter = {
               .filter((id): id is string => !!id),
           ),
         ]
-        const serviceIds = [
-          ...new Set((requests.data ?? []).map((r) => r.service_id)),
-        ]
-
-        const [visits, crews, services] = await Promise.all([
+        const [visits, crews] = await Promise.all([
           jobIds.length
             ? ctx.supabase
                 .from('visits')
@@ -182,15 +181,8 @@ export const clientHistoryRouter = {
                 .eq('organization_id', org)
                 .in('id', crewIds)
             : Promise.resolve({ data: [], error: null }),
-          serviceIds.length
-            ? ctx.supabase
-                .from('services')
-                .select('id, name')
-                .eq('organization_id', org)
-                .in('id', serviceIds)
-            : Promise.resolve({ data: [], error: null }),
         ])
-        for (const r of [visits, crews, services]) {
+        for (const r of [visits, crews]) {
           if (r.error) throw dbError(r.error)
         }
 
@@ -198,9 +190,6 @@ export const clientHistoryRouter = {
         const jobById = new Map(jobRows.map((j) => [j.id, j]))
         const crewName = new Map(
           (crews.data ?? []).map((c) => [c.id, c.name] as const),
-        )
-        const serviceName = new Map(
-          (services.data ?? []).map((s) => [s.id, s.name] as const),
         )
         const invoiceNumber = new Map(
           (invoices.data ?? []).map((i) => [i.id, i.number] as const),
@@ -269,12 +258,16 @@ export const clientHistoryRouter = {
             ),
           invoices: invoiceRows,
           payments: paymentRows,
-          requests: (requests.data ?? []).map((r) => ({
-            id: r.id,
-            submittedAt: r.submitted_at,
-            service: serviceName.get(r.service_id) ?? 'Service',
-            notes: r.notes,
-          })),
+          requests: (requests.data ?? []).map((r) => {
+            const services = requestedServices(r).map((service) => service.name)
+            return {
+              id: r.id,
+              submittedAt: r.submitted_at,
+              service: services.at(0) ?? 'Service',
+              services,
+              notes: r.notes,
+            }
+          }),
           lifetimeCents: paymentRows.reduce((s, p) => s + p.amountCents, 0),
           balanceCents: invoiceRows
             .filter((i) =>

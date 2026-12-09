@@ -375,6 +375,10 @@ describe('quotes access', () => {
     for (const p of calls()) {
       await expect(p).rejects.toMatchObject({ code: 'FORBIDDEN' })
     }
+    state.role = 'portal'
+    for (const p of calls()) {
+      await expect(p).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    }
     state.role = null
     for (const p of calls()) {
       await expect(p).rejects.toThrow('You do not have access')
@@ -463,7 +467,33 @@ describe('quotes reads', () => {
 })
 
 describe('quotes writes', () => {
-  it('createDraft calls create_quote_draft and returns the id', async () => {
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'creates a fresh draft transactionally for %s',
+    async (role) => {
+      state.role = role
+      await expect(
+        caller().quotes.createDraft({
+          organizationId: ORG,
+          requestId: REQ,
+        }),
+      ).resolves.toEqual({ id: QUOTE })
+      expect(state.rpcCalls).toEqual([
+        [
+          'create_request_quote_draft',
+          {
+            p_organization_id: ORG,
+            p_request_id: REQ,
+            p_copy_from_quote_id: undefined,
+          },
+        ],
+      ])
+      expect(
+        state.calls.some(([key]) => key.startsWith('quote_line_items.')),
+      ).toBe(false)
+    },
+  )
+
+  it('passes the source revision to the same RPC when copying a quote', async () => {
     await expect(
       caller().quotes.createDraft({
         organizationId: ORG,
@@ -471,78 +501,34 @@ describe('quotes writes', () => {
         copyFromQuoteId: QUOTE,
       }),
     ).resolves.toEqual({ id: QUOTE })
-    expect(state.rpcCalls[0]).toEqual([
-      'create_quote_draft',
-      { p_request_id: REQ, p_copy_from_quote_id: QUOTE },
+    expect(state.rpcCalls).toEqual([
+      [
+        'create_request_quote_draft',
+        {
+          p_organization_id: ORG,
+          p_request_id: REQ,
+          p_copy_from_quote_id: QUOTE,
+        },
+      ],
     ])
+    expect(
+      state.calls.some(([key]) => key.startsWith('quote_line_items.')),
+    ).toBe(false)
   })
 
-  it('createDraft seeds one line from the requested service on a first revision', async () => {
-    state.results.requests = [{ data: [{ service_id: 'svc-1' }], error: null }]
-    state.results.services = [
-      {
-        data: [
-          {
-            id: 'svc-1',
-            name: 'Lawn maintenance',
-            default_price_cents: 12000,
-            archived_at: null,
-            frequencies: ['weekly', 'monthly'],
-            season_start_month: 5,
-            season_end_month: 9,
-          },
-        ],
-        error: null,
-      },
-    ]
-    await caller().quotes.createDraft({ organizationId: ORG, requestId: REQ })
-    expect(state.calls).toContainEqual([
-      'quote_line_items.insert',
-      {
-        organization_id: ORG,
-        quote_id: QUOTE,
-        service_id: 'svc-1',
-        position: 1,
-        description: 'Lawn maintenance',
-        quantity: 1,
-        unit_price_cents: 12000,
-        is_optional: false,
-        frequency: 'weekly',
-        season_start_month: 5,
-        season_end_month: 9,
-      },
-    ])
-  })
-
-  it('createDraft does not seed when copying, or when the service is archived', async () => {
-    await caller().quotes.createDraft({
-      organizationId: ORG,
-      requestId: REQ,
-      copyFromQuoteId: QUOTE,
-    })
-    expect(state.calls.some(([k]) => k === 'requests.select')).toBe(false)
-
-    state.results.requests = [{ data: [{ service_id: 'svc-1' }], error: null }]
-    state.results.services = [
-      {
-        data: [
-          {
-            id: 'svc-1',
-            name: 'X',
-            default_price_cents: 1,
-            archived_at: 'x',
-            frequencies: [],
-            season_start_month: null,
-            season_end_month: null,
-          },
-        ],
-        error: null,
-      },
-    ]
-    await caller().quotes.createDraft({ organizationId: ORG, requestId: REQ })
-    expect(state.calls.some(([k]) => k === 'quote_line_items.insert')).toBe(
-      false,
-    )
+  it('returns not found for a draft request outside the selected organization', async () => {
+    state.rpc = {
+      data: null,
+      error: { code: 'P0002', message: 'request not found' },
+    }
+    await expect(
+      caller().quotes.createDraft({
+        organizationId: ORG,
+        requestId: REQ,
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(state.rpcCalls).toHaveLength(1)
+    expect(state.rpcCalls[0][1].p_organization_id).toBe(ORG)
   })
 
   it.each([

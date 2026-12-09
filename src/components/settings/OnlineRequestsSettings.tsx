@@ -99,7 +99,7 @@ export function embedSnippet({
   if (embed.style === 'button') {
     return `<a href="${esc(pageUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${brandColor};color:#fff;font:600 15px/1.2 system-ui,sans-serif;text-decoration:none">${esc(embed.button_label)}</a>`
   }
-  return `<iframe src="${esc(embedUrl)}" title="${esc(`Request a service from ${orgName}`)}" width="100%" height="${embed.height}" style="border:0;border-radius:16px;max-width:100%" loading="lazy"></iframe>`
+  return `<iframe src="${esc(embedUrl)}" title="${esc(`Request services from ${orgName}`)}" width="100%" height="${embed.height}" style="border:0;border-radius:16px;max-width:100%" loading="lazy"></iframe>`
 }
 
 /** Origins allowed to frame the inline form; empty means any site. */
@@ -262,7 +262,7 @@ export default function OnlineRequestsSettings({
                 )}
               </p>
               <p className="mt-1 max-w-xl text-[13px] text-(--ink-2)">
-                Customers pick a service and send you a request without an
+                Customers add services to a cart and send one request without an
                 account. New requests appear on the Requests page for your team
                 to estimate.
               </p>

@@ -1287,7 +1287,7 @@ function TimelineTab({
     ...history.requests.map((r) => ({
       at: r.submittedAt,
       icon: MessageSquareDiff,
-      title: `Requested ${r.service}`,
+      title: `Requested ${r.services.join(', ')}`,
       sub: r.notes,
       tone: 'var(--violet-100)',
     })),

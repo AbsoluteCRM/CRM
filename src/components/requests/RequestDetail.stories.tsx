@@ -17,6 +17,13 @@ const request = {
   organization_id: ORG,
   client_id: null,
   service_id: '0198f0a0-0000-7000-8000-000000000002',
+  services: [
+    {
+      id: '0198f0a0-0000-7000-8000-000000000002',
+      name: 'Lawn maintenance',
+      color: '#7fb547',
+    },
+  ],
   contact_name: 'Ava Green',
   contact_email: 'ava@example.com',
   contact_phone: '403-555-0100',
