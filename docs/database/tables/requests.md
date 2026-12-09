@@ -52,3 +52,23 @@ code (`src/server/trusted/portal.ts`).
   organization and is not archived, applies the rate limits, then inserts.
   Raises `portal_not_found`, `portal_invalid_service` or
   `portal_rate_limited`.
+
+## `request_items`
+
+Each portal cart stores its distinct services in submission order. The primary
+key is `(organization_id, request_id, service_id)` and each position is unique
+within a request. Composite foreign keys enforce that the request and service
+belong to the same organization. Deleting a request cascades to its items.
+Referenced services can be archived, and hard deletion is restricted.
+
+Owners, admins and dispatchers can read the items for their organizations. The
+trusted portal writes them through `submit_request_cart`. That function checks
+all services, then writes the request, its items, and one rate-limit event in a
+single transaction. The existing `requests.service_id` identifies the first
+service and supplies the fallback for requests without item rows.
+
+Staff draft creation uses `create_request_quote_draft`. The function checks the
+request against the supplied organization and creates fresh quote lines in
+request order with quantity one and current service defaults. Draft creation
+and line inserts commit together. When staff copy an existing revision, the
+source quote supplies its lines.
