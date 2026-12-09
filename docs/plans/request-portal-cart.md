@@ -118,6 +118,18 @@ Round 1 identified the legacy tRPC payload and shared embed as rollout requireme
 
 Round 2 passed. The auditor verified the legacy API contract, quote permissions and revision behavior, tenant scope, rollback, and embed coverage. Adopt the non-blocking lock clarification during implementation: use `FOR SHARE` in service ID order so archive updates wait while legacy request foreign-key checks remain compatible.
 
+### Implementation verification
+
+- Supabase migration `20261209013546_request_portal_cart.sql` was applied after all 47 existing migration names and versions matched `origin/main`. Types were regenerated after confirming the remote added only that migration.
+- The security and performance advisors reported no findings for the new cart objects.
+- Chromium verified checkout on desktop and in the compact mobile view, then draft creation with both editable line items in the dedicated QA organization.
+- The full application verify command passed with 1,172 Vitest tests across 90 files. The cart pgTAP suite passed 15 assertions on the hosted project.
+- The broader pgTAP suite is blocked by an existing unscoped fixture lookup in `optimizer_apply_results_test.sql`. It selects routes by date across organizations and fails with duplicate key `r11`. The checkout branch leaves that test unchanged.
+
+### Review
+
+- Round 1 reviewer requested a test that forces quote line seeding to fail. The expanded cart pgTAP suite forces an overflow during quote total calculation, asserts that the quote, line items, status update and number allocation roll back, and then verifies a subsequent draft succeeds.
+
 ## Scope-change log
 
 None.

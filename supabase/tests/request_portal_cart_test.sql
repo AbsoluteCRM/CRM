@@ -64,6 +64,34 @@ insert into _tap (line) select throws_ok(
   $$select public.create_request_quote_draft(
     (select id from _ids where key = 'pgtap-cart-b'), (select id from _ids where key = 'cart'))$$,
   'P0002', 'request not found', 'draft respects the active organization for staff in both');
+-- Overflow the total while seeding two valid line amounts, after the draft
+-- and its document number have been allocated. Only the isolated fixture is edited.
+select set_config('role', 'postgres', true);
+update public.services set default_price_cents = 9223372036854775807
+where id = (select id from _ids where key = 'Cart Mowing');
+select set_config('role', 'authenticated', true);
+insert into _tap (line) select throws_ok(
+  $$select public.create_request_quote_draft(
+    (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'))$$,
+  '22003', null, 'failure during line seeding aborts draft creation');
+select set_config('role', 'postgres', true);
+insert into _tap (line) select is(
+  (select count(*) from public.quotes where request_id = (select id from _ids where key = 'cart')),
+  0::bigint, 'a failed seed leaves no quote');
+insert into _tap (line) select is(
+  (select count(*) from public.quote_line_items where organization_id = (select id from _ids where key = 'pgtap-cart-a')),
+  0::bigint, 'a failed seed leaves no quote lines');
+insert into _tap (line) select is(
+  (select status::text from public.requests where id = (select id from _ids where key = 'cart')),
+  'submitted', 'a failed seed restores request status');
+insert into _tap (line) select is(
+  (select count(*) from public.document_sequences
+    where organization_id = (select id from _ids where key = 'pgtap-cart-a') and kind = 'quote'),
+  0::bigint, 'a failed seed rolls back number allocation');
+update public.services set default_price_cents = 3000
+where id = (select id from _ids where key = 'Cart Mowing');
+select set_config('role', 'authenticated', true);
+
 insert into _ids select 'quote', public.create_request_quote_draft(
   (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'));
 insert into _tap (line) select is(
