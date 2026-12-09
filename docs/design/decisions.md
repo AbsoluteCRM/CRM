@@ -146,3 +146,10 @@ Screenshots are pending.
 ## 2026-11-30 — Schedule and publish approved request work
 
 The user approved using Requests → Approved as the dispatch queue. Staff confirm the property and schedule a one-time visit from the accepted quote. The visit opens on its scheduled date in Route Builder, where staff can place it manually or build by service area. Publishing shares the finished route with the crew. The original quote link and conversation stay available until the link expires or is revoked. See [Requests](../requests/ui.md#schedule-an-approved-visit), [Quotes](../quotes/ui.md#approved-quote-after-dispatch), and [Route Builder](../route-builder/ui.md#schedule-links-and-publication).
+
+## 2026-12-08 — Request portal cart
+
+Customers can select one of each service and review their selections in a
+single checkout with one service address. Staff review the request and create
+an editable draft quote prefilled with every requested service.
+[Request portal](../requests/ui.md#request-portal)

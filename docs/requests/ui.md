@@ -52,6 +52,8 @@ quote.” **New revision** copies the source quote’s lines and taxes.
 [`src/components/requests/RequestsPanel.tsx`](../../src/components/requests/RequestsPanel.tsx),
 [`src/integrations/requests/requests.ts`](../../src/integrations/requests/requests.ts).
 
+<img src="shots/portal-cart-draft-quote.png" alt="Staff quote editor with both services from the cart" width="620">
+
 ## Schedule an approved visit
 
 - **Route** `/requests`, in the selected request drawer.
@@ -67,6 +69,9 @@ quote.” **New revision** copies the source quote’s lines and taxes.
 <img src="shots/schedule-approved-visit-phone.png" alt="The schedule visit date, duration and arrival window fields stacked on a phone" width="300">
 
 ## Request portal
+
+<img src="shots/portal-cart-checkout.png" alt="Checkout with two selected services and a single contact and service address form" width="620">
+<img src="shots/portal-cart-embed-phone.png" alt="Checkout in the compact portal view on a phone" width="300">
 
 <img src="shots/portal-desktop-not-found.png" alt="Not-found state for an unknown organization link" width="620">
 

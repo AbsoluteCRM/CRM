@@ -1,0 +1,102 @@
+-- Isolated request checkout and quote fixtures. The transaction rolls back.
+begin;
+set local search_path = extensions, public;
+select no_plan();
+
+create temp table _tap (n serial primary key, line text);
+create temp table _ids (key text primary key, id uuid);
+grant all on _tap, _tap_n_seq, _ids to authenticated, service_role;
+
+insert into auth.users (id, email, aud, role) values
+  ('00000000-0000-0000-0000-00000000ca01', 'pgtap-cart-owner@test.local', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000ca02', 'pgtap-cart-worker@test.local', 'authenticated', 'authenticated');
+insert into public.organizations (name, slug)
+values ('PgTap Cart A', 'pgtap-cart-a'), ('PgTap Cart B', 'pgtap-cart-b');
+insert into _ids select slug, id from public.organizations where slug in ('pgtap-cart-a', 'pgtap-cart-b');
+
+insert into public.organization_members (organization_id, user_id, role, display_name)
+values
+  ((select id from _ids where key = 'pgtap-cart-a'), '00000000-0000-0000-0000-00000000ca01', 'owner', 'Owner'),
+  ((select id from _ids where key = 'pgtap-cart-b'), '00000000-0000-0000-0000-00000000ca01', 'dispatcher', 'Dispatcher'),
+  ((select id from _ids where key = 'pgtap-cart-a'), '00000000-0000-0000-0000-00000000ca02', 'worker', 'Worker');
+
+with services as (
+  insert into public.services (organization_id, name, default_price_cents)
+  values
+    ((select id from _ids where key = 'pgtap-cart-a'), 'Cart Mowing', 3000),
+    ((select id from _ids where key = 'pgtap-cart-a'), 'Cart Cleanup', 8000),
+    ((select id from _ids where key = 'pgtap-cart-b'), 'Cart Other', 4000)
+  returning id, name
+)
+insert into _ids select name, id from services;
+
+select set_config('role', 'service_role', true);
+insert into _tap (line) select throws_ok(
+  $$select public.submit_request_cart('pgtap-cart-a',
+    array(select id from _ids where key in ('Cart Mowing', 'Cart Other')),
+    'Cart Person', 'cart@example.com', null, '1 Pine St', null, repeat('c', 64))$$,
+  'P0001', 'portal_invalid_service', 'checkout rejects a cross-organization service');
+insert into _tap (line) select throws_ok(
+  $$select public.submit_request_cart('pgtap-cart-a',
+    array(select id from _ids where key = 'Cart Mowing') || array(select id from _ids where key = 'Cart Mowing'),
+    'Cart Person', 'cart@example.com', null, '1 Pine St', null, repeat('c', 64))$$,
+  'P0001', 'portal_invalid_service', 'checkout rejects duplicates');
+
+insert into _ids select 'cart', public.submit_request_cart('pgtap-cart-a',
+  array(select id from _ids where key in ('Cart Mowing', 'Cart Cleanup') order by key),
+  'Cart Person', 'cart@example.com', null, '1 Pine St', null, repeat('c', 64));
+insert into _ids select 'legacy', public.submit_request('pgtap-cart-a',
+  (select id from _ids where key = 'Cart Mowing'),
+  'Legacy Person', 'legacy@example.com', null, '1 Pine St', null, repeat('d', 64));
+
+select set_config('role', 'postgres', true);
+insert into _tap (line) select is(
+  (select count(*) from public.request_submission_log where ip_hash = repeat('c', 64)),
+  1::bigint, 'one successful cart uses one rate-limit event');
+update public.services set archived_at = now() where id = (select id from _ids where key = 'Cart Cleanup');
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true),
+       set_config('role', 'authenticated', true);
+insert into _tap (line) select is(
+  (select count(*) from public.request_items where request_id = (select id from _ids where key = 'cart')),
+  2::bigint, 'office staff can see both cart items');
+insert into _tap (line) select throws_ok(
+  $$select public.create_request_quote_draft(
+    (select id from _ids where key = 'pgtap-cart-b'), (select id from _ids where key = 'cart'))$$,
+  'P0002', 'request not found', 'draft respects the active organization for staff in both');
+insert into _ids select 'quote', public.create_request_quote_draft(
+  (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'));
+insert into _tap (line) select is(
+  (select string_agg(description, ', ' order by position) from public.quote_line_items
+    where quote_id = (select id from _ids where key = 'quote') and quantity = 1),
+  'Cart Cleanup, Cart Mowing', 'draft includes archived requested services in order with quantity one');
+
+update public.quote_line_items set quantity = 2
+where quote_id = (select id from _ids where key = 'quote') and position = 1;
+insert into _ids select 'copy', public.create_request_quote_draft(
+  (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'),
+  (select id from _ids where key = 'quote'));
+insert into _tap (line) select is(
+  (select quantity::integer from public.quote_line_items
+    where quote_id = (select id from _ids where key = 'copy') and position = 1),
+  2, 'copy keeps edited quantity');
+
+insert into _ids select 'legacy_quote', public.create_request_quote_draft(
+  (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'legacy'));
+insert into _tap (line) select is(
+  (select description from public.quote_line_items where quote_id = (select id from _ids where key = 'legacy_quote')),
+  'Cart Mowing', 'a legacy request seeds its original service');
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca02","role":"authenticated"}', true);
+insert into _tap (line) select is(
+  (select count(*) from public.request_items where request_id = (select id from _ids where key = 'cart')),
+  0::bigint, 'workers cannot read cart items');
+insert into _tap (line) select throws_ok(
+  $$select public.create_request_quote_draft(
+    (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'))$$,
+  'P0002', 'request not found', 'workers cannot create a request quote');
+
+select set_config('role', 'postgres', true);
+insert into _tap (line) select * from finish();
+select string_agg(line, E'\n' order by n) as tap from _tap;
+rollback;
