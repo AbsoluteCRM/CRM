@@ -47,7 +47,7 @@ code (`src/server/trusted/portal.ts`).
 
 - `get_portal(p_slug)`: organization name and non-archived services
   (whitelisted columns: name, description, unit, price, duration, color,
-  frequencies, season months).
+  frequency, season months).
 - `submit_request(...)`: checks the slug, that the service belongs to the
   organization and is not archived, applies the rate limits, then inserts.
   Raises `portal_not_found`, `portal_invalid_service` or

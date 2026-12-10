@@ -14,7 +14,7 @@ Standard columns are described in the [README](../README.md#conventions).
 `monthly` is displayed as “per month”. It replaces the former `each` pricing
 unit (displayed as “per job”), including existing and archived services and
 the database default. This is a pricing unit only: it does not create a
-subscription or change the service's visit frequencies. The Services form
+subscription or change the service's visit frequency. The Services form
 continues to initially select `visit` for new services.
 
 ## `services`
@@ -23,21 +23,21 @@ The org's price list. Quote, job, and invoice lines copy `description` and
 price from a service when the line is created, so later price changes never
 rewrite history.
 
-| Column                     | Type                           | Null | Default        | Notes                                                                                      |
-| -------------------------- | ------------------------------ | ---- | -------------- | ------------------------------------------------------------------------------------------ |
-| `name`                     | `text`                         | no   |                | Unique per org among non-archived rows                                                     |
-| `description`              | `text`                         | yes  |                | Default line description                                                                   |
-| `unit`                     | `service_unit`                 | no   | `'monthly'`    |                                                                                            |
-| `default_price_cents`      | `bigint`                       | no   | `0`            | Check `>= 0`                                                                               |
-| `default_duration_minutes` | `integer`                      | yes  |                | Check `> 0`. Seeds the visit duration                                                      |
-| `archived_at`              | `timestamptz`                  | yes  |                | Archived services are hidden from pickers (not enforced by the database on new lines)      |
-| `season_start_month`       | `smallint`                     | yes  |                | 1-12. First month offered. Null (with the end month) = year-round                          |
-| `season_end_month`         | `smallint`                     | yes  |                | 1-12. A start after the end wraps over new year (11 to 3 = Nov-Mar). Both set or both null |
-| `color`                    | `text`                         | no   | `'#7fb547'`    | Hex `#rrggbb`. Shown on the services page                                                  |
-| `equipment`                | `text[]`                       | no   | `'{}'`         | Equipment the service needs                                                                |
-| `frequencies`              | `service_frequency[]`          | no   | `'{one_time}'` | Visit frequencies offered. At least one                                                    |
-| `precipitation_type`       | `service_precipitation_type`   | no   | `'none'`       | Precipitation relevant to this service; `any` means rain or snow                           |
-| `precipitation_action`     | `service_precipitation_action` | no   | `'none'`       | Suggested admin action for a future weather recommendation                                 |
+| Column                     | Type                           | Null | Default      | Notes                                                                                      |
+| -------------------------- | ------------------------------ | ---- | ------------ | ------------------------------------------------------------------------------------------ |
+| `name`                     | `text`                         | no   |              | Unique per org among non-archived rows                                                     |
+| `description`              | `text`                         | yes  |              | Default line description                                                                   |
+| `unit`                     | `service_unit`                 | no   | `'monthly'`  |                                                                                            |
+| `default_price_cents`      | `bigint`                       | no   | `0`          | Check `>= 0`                                                                               |
+| `default_duration_minutes` | `integer`                      | yes  |              | Check `> 0`. Seeds the visit duration                                                      |
+| `archived_at`              | `timestamptz`                  | yes  |              | Archived services are hidden from pickers (not enforced by the database on new lines)      |
+| `season_start_month`       | `smallint`                     | yes  |              | 1-12. First month offered. Null (with the end month) = year-round                          |
+| `season_end_month`         | `smallint`                     | yes  |              | 1-12. A start after the end wraps over new year (11 to 3 = Nov-Mar). Both set or both null |
+| `color`                    | `text`                         | no   | `'#7fb547'`  | Hex `#rrggbb`. Shown on the services page                                                  |
+| `equipment`                | `text[]`                       | no   | `'{}'`       | Equipment the service needs                                                                |
+| `frequency`                | `service_frequency`            | no   | `'one_time'` | Cadence offered with the catalog price and billing unit                                    |
+| `precipitation_type`       | `service_precipitation_type`   | no   | `'none'`     | Precipitation relevant to this service; `any` means rain or snow                           |
+| `precipitation_action`     | `service_precipitation_action` | no   | `'none'`     | Suggested admin action for a future weather recommendation                                 |
 
 Precipitation settings are one optional rule per service. Both fields must be
 `none`, or the type must be `rain`, `snow`, or `any` and the action must be
