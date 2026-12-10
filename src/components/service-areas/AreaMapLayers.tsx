@@ -24,6 +24,8 @@ import { DEFAULT_AREA_COLOR, round6 } from './model'
 import type { Bbox } from './model'
 
 const ROUTE_LAYERS = new Set(['other-routes', 'route', 'depot', 'stops'])
+/** Only the other routes are clickable on this map; the selected one isn't. */
+const OTHER_ROUTE_LAYER = new Set(['other-routes'])
 
 export interface MapArea {
   id: string
@@ -163,9 +165,9 @@ export default function AreaMapLayers({
 
     // The map's own route layers (see `layers.ts`): a click or hover on one
     // belongs to the route, not the area under it.
-    const onRoute = (pixel: Array<number>) =>
+    const onRoute = (pixel: Array<number>, layers = ROUTE_LAYERS) =>
       map.hasFeatureAtPixel(pixel, {
-        layerFilter: (l) => ROUTE_LAYERS.has(l.get('name') as string),
+        layerFilter: (l) => layers.has(l.get('name') as string),
         hitTolerance: 4,
       })
 
@@ -197,12 +199,15 @@ export default function AreaMapLayers({
       target.style.cursor =
         current === 'pick' || current === 'draw'
           ? 'crosshair'
-          : onRoute(e.pixel) ||
-              map.hasFeatureAtPixel(e.pixel, {
-                layerFilter: (l) => l === areasLayer,
-              })
+          : onRoute(e.pixel, OTHER_ROUTE_LAYER)
             ? 'pointer'
-            : ''
+            : onRoute(e.pixel)
+              ? ''
+              : map.hasFeatureAtPixel(e.pixel, {
+                    layerFilter: (l) => l === areasLayer,
+                  })
+                ? 'pointer'
+                : ''
     }
     map.on('pointermove', onMove)
 

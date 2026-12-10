@@ -48,6 +48,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - Clicking another route's faded line or dot on the map selects that route, exactly as its chip does: the chip, the route card and the numbered route on the map all switch. The pointer is a hand over a route. The map frames every route of the day together, so selecting one never moves the view; with no placed stops it frames the city. A click on the selected route, or on one of its pins, does nothing; a click on a route never selects the area under it, and a click on empty area space still selects the area. While an area or city is being drawn, edited or picked, route clicks do nothing. Keyboard and screen-reader users keep the route chips.
 
 <img src="shots/route-builder-desktop-route-selected-from-map.png" alt="Route Builder after clicking Truck 4's faded route on the map: Truck 4's chip, card and numbered route are selected, and the view hasn't moved" width="620">
+
 - Moves, adds, removes and reorders update the board first. If the server refuses, the board is restored to the snapshot and a toast reports the error; after every mutation the board refetches. Mutations run one at a time, in the order made. Create, crew change and delete wait for the server.
 
 - Build routes from service areas calls `routes.generateDrafts` for the date. While it runs the button reads "Building routes…" and is disabled. On success a result panel (`role=status`) states how many visits were placed on how many new routes, says when visits went onto routes that already existed, and says how many eligible visits remain when the per-call cap (500) was hit. Each visit it could not place is listed with its customer and address, the reason, and a way to fix it:
@@ -104,6 +105,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 <img src="shots/scheduled-visit-desktop-available.png" alt="Route Builder on the scheduled date with the new visit highlighted in Available jobs" width="620">
 
 <img src="shots/published-crew-route-desktop.png" alt="Published crew route with the scheduled visit and locked stop controls" width="620">
+
 <img src="shots/published-crew-route-phone.png" alt="Published crew route and its scheduled visit on a phone" width="300">
 
 <img src="shots/published-route-add-job-desktop.png" alt="Available job with its Add button enabled after selecting a published crew route" width="620">

@@ -38,6 +38,7 @@ the selected crew. Attribution is always shown.
   empty state, no map.
 
 <img src="shots/routes-dispatch-desktop-empty-crew.png" alt="Routes and dispatch with Enhancements selected on a day it has no stops: a note over the map and the other crews' routes still drawn" width="620">
+
 - Stops without a location (for example a client added in the demo store,
   until phase 2 geocodes addresses): numbered as usual and listed under the
   map in a "Not on the map" box.
