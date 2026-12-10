@@ -64,7 +64,7 @@ simply the socket peer.
   rate-limit bucket.
 - **First certificate issuance through the proxy.** Either use HTTP-01 with
   "Always Use HTTPS" turned off for `/.well-known/acme-challenge/` (a
-  Configuration Rule), or use DNS-01 issuance. Alternatively, issue the
+  Configuration Rule), or use DNS-01 issuance (the stock `caddy:2` image has no Cloudflare DNS module, so that needs a custom Caddy build). Alternatively, issue the
   certificate before turning the proxy on.
 
 ## GitHub setup
