@@ -92,7 +92,8 @@ export function useCrewMutations() {
         old ? patch(old, vars) : old,
       )
     },
-    onError: (e: { message: string }) => toast(`Couldn't save: ${e.message}`),
+    onError: (e: { message: string }) =>
+      toast(`Couldn't save: ${e.message}`, 'warning'),
   })
 
   const create = useMutation(
@@ -102,7 +103,8 @@ export function useCrewMutations() {
         queryClient.setQueryData<CrewList>(listKey, (old) =>
           old ? [...old, crew] : [crew],
         ),
-      onError: (e) => toast(`Couldn't create the crew: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't create the crew: ${e.message}`, 'warning'),
     }),
   )
 
@@ -166,14 +168,16 @@ export function useCrewMutations() {
           old?.filter((c) => c.id !== v.crewId),
         )
       },
-      onError: (e) => toast(`Couldn't archive the crew: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't archive the crew: ${e.message}`, 'warning'),
     }),
   )
 
   const restore = useMutation(
     trpc.crews.restore.mutationOptions({
       ...settleBoth,
-      onError: (e) => toast(`Couldn't restore the crew: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't restore the crew: ${e.message}`, 'warning'),
     }),
   )
 
@@ -184,7 +188,8 @@ export function useCrewMutations() {
         queryClient.setQueryData<CrewList>(listKey, (old) =>
           old?.filter((c) => c.id !== v.crewId),
         ),
-      onError: (e) => toast(`Couldn't delete the crew: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't delete the crew: ${e.message}`, 'warning'),
     }),
   )
 
