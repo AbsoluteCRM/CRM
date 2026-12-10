@@ -141,7 +141,10 @@ export const LeaveWhileCameraPermissionPending: Story = {
   render: (args) => <CameraPermissionPreview args={args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const stop = fn()
+    const stream = document.createElement('canvas').captureStream()
+    const [track] = stream.getVideoTracks()
+    const stop = fn(track.stop.bind(track))
+    track.stop = stop
     let resolvePermission!: (stream: MediaStream) => void
     const pending = new Promise<MediaStream>((resolve) => {
       resolvePermission = resolve
@@ -160,12 +163,11 @@ export const LeaveWhileCameraPermissionPending: Story = {
       await userEvent.click(
         canvas.getByRole('button', { name: 'Close photos' }),
       )
-      const stream = new MediaStream()
-      stream.getTracks = () => [{ stop } as MediaStreamTrack]
       resolvePermission(stream)
       await waitFor(() => expect(stop).toHaveBeenCalledOnce())
     } finally {
       mediaDevices.getUserMedia = original
+      if (track.readyState !== 'ended') track.stop()
     }
   },
 }
