@@ -129,6 +129,13 @@ and staff draft creation. The service types were generated from the migrated
 local schema, retaining unrelated hosted generator metadata. The shared
 database cutover and hosted type check remain pending.
 
+The independent reviewer and security reviewer passed the corrected
+implementation at `9f3662f`. The reviewer noted that the desktop captures
+use a taller viewport and omit the desktop suffix. All three captures are
+linked from their UI records. Security found no new issues. Existing direct
+Data API access for authorized draft-line editors retains the prior column
+grants.
+
 ## Scope-change log
 
 The user narrowed the initial dispatch discussion to replacing the catalog frequency array with a single value.
