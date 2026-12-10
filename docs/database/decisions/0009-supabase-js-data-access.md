@@ -56,8 +56,9 @@ wrapping every user request in `withRls()`. Neither part earned its place:
 - **Service role.** Clients built with `SUPABASE_SERVICE_ROLE_KEY` live only
   in `src/server/trusted/`: webhooks, cron, the optimizer write-back, and
   public token pages. [ADR 0015](0015-r2-image-uploads.md) extends this boundary
-  to the standalone `upload-image` Edge Function, whose service-role client
-  only reads fixed Vault configuration after user-scoped authorization.
+  to the standalone `upload-image` Edge Function. Its service-role client
+  only finalizes visit-photo metadata after caller authentication, visit
+  authorization and a successful R2 PUT.
 - **No direct Postgres connection** until a feature needs one. That feature
   adds it with its own ADR.
 

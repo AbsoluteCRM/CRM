@@ -303,7 +303,10 @@ public, anon`, and grant to `authenticated`. Supabase also grants
 - **Trusted code only**: Supabase clients built with
   `SUPABASE_SERVICE_ROLE_KEY` bypass RLS, so they live only in
   `src/server/trusted/` (webhooks, cron, optimizer write-back, public token
-  pages).
+  pages). The standalone `upload-image` Edge Function may use a service-role
+  client exclusively for visit-photo finalization after caller authentication,
+  visit authorization and a successful R2 PUT. Include the Edge entrypoint
+  and handler in security review for changes to this flow.
 
 ### Observability
 

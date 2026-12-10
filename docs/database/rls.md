@@ -249,3 +249,20 @@ The Supabase advisors report these by design. Don't "fix" them:
 | `payments` composite FK `(organization_id, client_id, invoice_id)` has no covering index                                                                                                                                                                                                                                                                     | Payments are always read by invoice (`payments_invoice_idx`) or by client; the FK is a write-time check  |
 | Unused indexes                                                                                                                                                                                                                                                                                                                                               | The database is nearly empty. Re-evaluate with real traffic                                              |
 | Leaked password protection disabled                                                                                                                                                                                                                                                                                                                          | An Auth dashboard setting. Enable it before launch                                                       |
+
+
+## Appointment completion photos
+
+Office roles can select photo metadata for visits in their active memberships.
+The CRM also scopes requests to the selected organization and visit. Workers
+read safe metadata through `worker_visit_completion_photos`, which checks
+their published, in-progress or completed route roster. Worker uploads require
+a published or in-progress route and an unbilled visit. Browser roles have no
+write grants on the table.
+
+`visit_completion_photo_can_upload` and the visit target in
+`authorize_image_upload` are authenticated-only. The trusted Edge Function
+calls `finalize_visit_completion_photo` after the R2 PUT. Only the service role
+can execute it. It rechecks the caller and visit assignment under locks before
+inserting. The definer RPCs set an empty search path. R2 serves the image itself
+through a public URL.
