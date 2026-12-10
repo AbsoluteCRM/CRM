@@ -696,6 +696,12 @@ describe('quotes writes', () => {
       caller().quotes.upsertLine({ ...lineInput, unitPriceCents: -1 }),
     ).rejects.toThrow()
     await expect(
+      caller().quotes.upsertLine({ ...lineInput, quantity: 1.005 }),
+    ).rejects.toThrow()
+    await expect(
+      caller().quotes.upsertLine({ ...lineInput, unitPriceCents: 2 ** 31 }),
+    ).rejects.toThrow()
+    await expect(
       caller().quotes.upsertLine({ ...lineInput, seasonStartMonth: 5 }),
     ).rejects.toThrow()
     await expect(

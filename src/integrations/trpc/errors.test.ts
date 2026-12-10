@@ -13,6 +13,8 @@ describe('dbError', () => {
     ['23502', 'BAD_REQUEST'],
     ['22023', 'BAD_REQUEST'],
     ['22P02', 'BAD_REQUEST'],
+    ['22003', 'BAD_REQUEST'],
+    ['22001', 'BAD_REQUEST'],
     ['PGRST116', 'INTERNAL_SERVER_ERROR'],
     [undefined, 'INTERNAL_SERVER_ERROR'],
   ])('maps %s to %s and keeps the cause', (code, trpcCode) => {
@@ -46,6 +48,9 @@ describe('dbError', () => {
     ['42501', 'new row violates row-level security policy for table "crews"'],
     ['42501', 'permission denied for table clients'],
     ['22P02', 'invalid input syntax for type uuid: "x"'],
+    ['22003', 'integer out of range'],
+    ['22003', 'numeric field overflow'],
+    ['22001', 'value too long for type character varying(100)'],
   ])('replaces Postgres-generated %s messages', (code, message) => {
     const error = dbError({ message, code })
     expect(error.message).not.toBe(message)

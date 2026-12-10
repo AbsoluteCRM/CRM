@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { REQUEST_SERVICES, requestedServices } from './request-services'
 import { dbError } from './errors'
+import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
 import type { createSupabaseServerClient } from '#/lib/supabase/server'
 
@@ -45,11 +46,12 @@ export async function orgTimezone(
   supabase: ReturnType<typeof createSupabaseServerClient>,
   organizationId: string,
 ) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('organizations')
     .select('timezone')
     .eq('id', organizationId)
     .maybeSingle()
+  if (error) throw dbError(error)
   return data?.timezone ?? 'America/Edmonton'
 }
 
@@ -283,7 +285,7 @@ export const clientHistoryRouter = {
     .input(
       z.object({
         invoiceId: z.uuid(),
-        amountCents: z.number().int().positive(),
+        amountCents: z.number().int().positive().max(MAX_CENTS),
         method: z.enum(['card', 'etransfer', 'cheque', 'cash']),
       }),
     )
