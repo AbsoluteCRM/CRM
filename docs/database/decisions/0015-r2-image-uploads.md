@@ -54,7 +54,6 @@ R2 PUT, to call the dedicated metadata finalizer. R2 signing stays server-side.
 - There is no image transformation, format normalization, EXIF stripping,
   deletion or orphan cleanup. File signatures validate type, not full decode.
 
-
 ## Appointment completion photos
 
 - Use `visit_completion_photos/{organization_id}/{visit_id}/{uuid}.{extension}`

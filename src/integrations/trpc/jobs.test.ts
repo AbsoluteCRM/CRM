@@ -715,7 +715,7 @@ describe('jobs.updateNotes / reorderRoute', () => {
 
 describe('jobs: completion photos', () => {
   const photo = {
-    id: VISIT_2,
+    id: '00000000-0000-0000-0000-00000000c610',
     kind: 'after',
     url: 'https://images.example.com/photo.png',
   }

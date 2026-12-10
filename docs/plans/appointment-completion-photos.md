@@ -16,12 +16,12 @@ Let staff add before and after photos to a specific appointment from the job dra
 
 ## Decisions
 
-| Question | User decision |
-| --- | --- |
-| Storage visibility | Use public R2 URLs for this release. Defer private R2 delivery. |
-| Completion requirement | Photos are optional. |
-| Entry point | Job drawer only. |
-| Upload infrastructure | Reuse the company-logo upload handler and its configured R2 bucket. |
+| Question               | User decision                                                       |
+| ---------------------- | ------------------------------------------------------------------- |
+| Storage visibility     | Use public R2 URLs for this release. Defer private R2 delivery.     |
+| Completion requirement | Photos are optional.                                                |
+| Entry point            | Job drawer only.                                                    |
+| Upload infrastructure  | Reuse the company-logo upload handler and its configured R2 bucket. |
 
 ## Open questions
 
@@ -29,11 +29,11 @@ None that change the release scope.
 
 ## Assumptions
 
-| Assumption | User-confirmed? |
-| --- | --- |
-| Preserve the drawer's existing Before photos and After photos categories and attach them to individual visits. | No. Based on the current completion tab and the request for appointment photos. |
-| Save each chosen photo through an explicit Add action independent of Mark job complete. Allow additions to completed appointments using the same staff access rules. | No. Proposed to support photos taken before work starts and photos added after completion. |
-| Use the handler's existing JPEG, PNG and WebP allowlist and 10 MiB per-file limit. Convert camera captures from an in-browser preview to JPEG and give clear format guidance for unsupported files such as HEIC. | No. Based on the existing upload contract. |
+| Assumption                                                                                                                                                                                                       | User-confirmed?                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Preserve the drawer's existing Before photos and After photos categories and attach them to individual visits.                                                                                                   | No. Based on the current completion tab and the request for appointment photos.            |
+| Save each chosen photo through an explicit Add action independent of Mark job complete. Allow additions to completed appointments using the same staff access rules.                                             | No. Proposed to support photos taken before work starts and photos added after completion. |
+| Use the handler's existing JPEG, PNG and WebP allowlist and 10 MiB per-file limit. Convert camera captures from an in-browser preview to JPEG and give clear format guidance for unsupported files such as HEIC. | No. Based on the existing upload contract.                                                 |
 
 ## Design references
 
@@ -57,10 +57,10 @@ Keep R2 visit photos in a dedicated table. The existing `attachments` table enfo
 
 ### Upload and read
 
-| Entry point | Input | Result |
-| --- | --- | --- |
-| Existing `upload-image` Edge Function, visit photo target | Multipart org ID, target folder, file, before/after kind and request UUID | Saved photo metadata, after the R2 PUT and database finalization succeed. |
-| `jobs.completionPhotos` in `src/integrations/trpc/jobs.ts` | Organization ID and visit ID | Ordered photo metadata and upload capability for an appointment the caller can read. Reject requests outside office visit visibility or the caller's rostered worker route stops, even when a visit has no photos. |
+| Entry point                                                | Input                                                                     | Result                                                                                                                                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Existing `upload-image` Edge Function, visit photo target  | Multipart org ID, target folder, file, before/after kind and request UUID | Saved photo metadata, after the R2 PUT and database finalization succeed.                                                                                                                                          |
+| `jobs.completionPhotos` in `src/integrations/trpc/jobs.ts` | Organization ID and visit ID                                              | Ordered photo metadata and upload capability for an appointment the caller can read. Reject requests outside office visit visibility or the caller's rostered worker route stops, even when a visit has no photos. |
 
 - Extend `supabase/functions/upload-image/{handler,validation,index}.ts` to validate visit-photo multipart fields, reuse byte validation and the R2 PUT, and generate unique object keys per attempt. Preserve the existing logo and legacy job image contracts. The server generates the public URL and object key. The browser submits neither as a database reference.
 - Retain the client request UUID across retries. The RPC returns the existing authorized row on a duplicate request. Delete the unused attempt's object on a confirmed duplicate or a definitive database rejection. If commit outcome is uncertain, preserve the object and log the attempt for reconciliation, so a successful write never points at an object that was removed. Log failed cleanup with the object key and request UUID.
@@ -118,12 +118,12 @@ Run the workflow Definition of done, Supabase advisors, pgTAP and the existing `
 
 Independent audit requested changes. All four blocking findings were addressed before the second audit.
 
-| Finding | Resolution |
-| --- | --- |
-| Worker gallery read path conflicted with ADR 0011. | Added a scoped worker read RPC and kept worker access to the table closed. |
-| Edge finalization expanded the service role boundary. | Specified narrowly scoped ADR 0009 and 0015 amendments and an RPC restricted to the service role. |
-| A concurrent access change could race finalization. | Added locks and revalidation for the visit, membership, route, stop and roster and required race tests. |
-| The release omitted Edge Function deployment. | Added deployment ownership and sequencing before app release. |
+| Finding                                               | Resolution                                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Worker gallery read path conflicted with ADR 0011.    | Added a scoped worker read RPC and kept worker access to the table closed.                              |
+| Edge finalization expanded the service role boundary. | Specified narrowly scoped ADR 0009 and 0015 amendments and an RPC restricted to the service role.       |
+| A concurrent access change could race finalization.   | Added locks and revalidation for the visit, membership, route, stop and roster and required race tests. |
+| The release omitted Edge Function deployment.         | Added deployment ownership and sequencing before app release.                                           |
 
 Adopted server-driven upload eligibility and the exact Deno verification commands. Live verification covers native mobile camera output and browser-preview capture.
 

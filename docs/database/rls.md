@@ -207,8 +207,9 @@ User requests reach the database through the per-request Supabase server
 client, which carries the user's session, so every policy here applies as
 written. The service role bypasses RLS, so service-role clients are for
 trusted code only (webhooks, cron, the optimizer write-back, public token
-pages), in `src/server/trusted/`. RLS admits every org a user belongs to, so
-queries and inserts must also scope to the active org. See
+pages), in `src/server/trusted/`. The standalone `upload-image` Edge Function
+uses a service-role client only for visit-photo finalization. RLS admits every org
+a user belongs to, so queries and inserts must also scope to the active org. See
 [ADR 0009](decisions/0009-supabase-js-data-access.md).
 
 `generate_visits`, `reset_job_schedule`, and `create_invoice_for_visits` are
@@ -218,7 +219,7 @@ trusted code. They are not callable by `anon`.
 
 ## Accepted advisor findings
 
-R2 uploads use two narrowly granted definer RPCs ([ADR 0016](decisions/0015-r2-image-uploads.md)):
+The original R2 upload flow introduced two narrowly granted definer RPCs ([ADR 0015](decisions/0015-r2-image-uploads.md)):
 `authorize_image_upload(uuid, text)` is executable only by `authenticated`;
 it checks the JWT user, rejects anonymous Auth users, resolves active employee
 membership and scopes the logo/job target to the explicitly selected org.
@@ -228,9 +229,9 @@ caller-selected names, and returns five fixed Vault configuration entries.
 It intentionally has no user-membership check because it is a trusted-code
 configuration operation, never a user API. It is retained as a legacy helper;
 current uploads read the five fixed lowercase Edge Function secrets after
-caller authentication and target authorization instead. The upload entrypoint
-no longer creates a service-role client or depends on its key. Credentials
-remain server-side and never enter responses or logs.
+caller authentication and target authorization instead. Logo and legacy job
+image uploads use the caller-scoped client. Credentials remain server-side and
+never enter responses or logs.
 Production security advisors ran after the authorized 2026-11-06 deployment:
 39 authenticated-definer findings, the existing Supabase-managed
 `rls_auto_enable` anonymous-definer finding, and disabled leaked-password
@@ -250,7 +251,6 @@ The Supabase advisors report these by design. Don't "fix" them:
 | Unused indexes                                                                                                                                                                                                                                                                                                                                               | The database is nearly empty. Re-evaluate with real traffic                                              |
 | Leaked password protection disabled                                                                                                                                                                                                                                                                                                                          | An Auth dashboard setting. Enable it before launch                                                       |
 
-
 ## Appointment completion photos
 
 Office roles can select photo metadata for visits in their active memberships.
@@ -266,3 +266,11 @@ calls `finalize_visit_completion_photo` after the R2 PUT. Only the service role
 can execute it. It rechecks the caller and visit assignment under locks before
 inserting. The definer RPCs set an empty search path. R2 serves the image itself
 through a public URL.
+
+The Supabase authenticated-definer advisor findings for
+`visit_completion_photo_can_upload` and `worker_visit_completion_photos`
+are intentional. The capability function returns a boolean for the caller's
+exact visit. The worker read RPC returns only attachment IDs, categories,
+public URLs and upload eligibility after validating the caller's organization
+role and route roster. Neither RPC grants worker table access or accepts an
+actor ID from the client.

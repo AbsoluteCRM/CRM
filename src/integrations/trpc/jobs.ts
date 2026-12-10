@@ -414,7 +414,7 @@ const completionPhotosOutput = z.object({
   canUpload: z.boolean(),
   photos: z.array(
     z.object({
-      id: z.uuid(),
+      id: z.guid(),
       kind: z.enum(['before', 'after']),
       url: z.url({ protocol: /^https$/ }),
     }),
