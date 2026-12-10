@@ -29,7 +29,13 @@ function RouteBuilderPage() {
         date={date}
         visitId={date ? visit : undefined}
         onDateChange={(next) => void navigate({ search: { date: next } })}
-        areas={(route) => <ServiceAreasSection route={route} />}
+        areas={({ route, others, onSelectRoute }) => (
+          <ServiceAreasSection
+            route={route}
+            otherRoutes={others}
+            onSelectRoute={onSelectRoute}
+          />
+        )}
       />
     </PageShell>
   )

@@ -135,12 +135,12 @@ export default function OlMap({
       ) {
         return 'selected'
       }
-      const route = map.forEachFeatureAtPixel(
+      const other = map.forEachFeatureAtPixel(
         pixel,
         (f) => (f.get(ROUTE_ID) as string | undefined) ?? undefined,
         { layerFilter: (l) => l === otherRoutesLayer, hitTolerance: 4 },
       )
-      return route ? { route } : undefined
+      return other ? { route: other } : undefined
     }
     map.on('singleclick', (e) => {
       const h = hit(e.pixel)

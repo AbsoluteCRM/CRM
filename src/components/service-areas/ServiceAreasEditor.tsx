@@ -11,7 +11,7 @@ import {
   SelectInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
-import type { BasemapChoice } from '#/components/map/MapView'
+import type { BasemapChoice, MapRouteSummary } from '#/components/map/MapView'
 import type {
   ServiceAreaCoverage,
   ServiceAreaFeature,
@@ -72,6 +72,10 @@ export interface ServiceAreasEditorProps {
   onMapReady?: (map: OlMapInstance) => void
   /** A crew route to draw over the areas (Route Builder). */
   route?: AreaMapOverlay | null
+  /** The day's other crew routes, drawn faded (Route Builder). */
+  otherRoutes?: Array<MapRouteSummary>
+  /** Called when one of `otherRoutes` is clicked; ignored while editing. */
+  onSelectRoute?: (id: string) => void
 }
 
 type Editor =
@@ -138,6 +142,8 @@ function ReadyEditor({
   basemap,
   onMapReady,
   route = null,
+  otherRoutes,
+  onSelectRoute,
 }: ServiceAreasEditorProps) {
   const phone = usePhoneWidth()
   const readOnlyWidth = compact ?? phone
@@ -373,6 +379,9 @@ function ReadyEditor({
           basemap={basemap}
           onMapReady={onMapReady}
           overlay={route}
+          otherRoutes={otherRoutes}
+          // Route clicks only while no area or city is being edited.
+          onSelectRoute={editor.kind === 'none' ? onSelectRoute : undefined}
           onSelect={(id) => {
             if (editor.kind === 'none') setSelectedId(id)
           }}
