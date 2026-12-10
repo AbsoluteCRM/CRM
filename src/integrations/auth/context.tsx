@@ -5,7 +5,8 @@
  * Provides authentication-related utilities and state.
  * Wraps the application with the authentication context.
  */
-import { createContext, use, useEffect, useMemo, useState } from 'react'
+import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
@@ -34,24 +35,36 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const queryClient = useQueryClient()
+  // undefined until the first user lookup settles.
+  const lastUserId = useRef<string | null | undefined>(undefined)
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient()
 
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user ?? null)
+    // Cached query results belong to one user; drop them when it changes.
+    function applyUser(next: User | null) {
+      const nextId = next?.id ?? null
+      if (lastUserId.current !== undefined && lastUserId.current !== nextId) {
+        queryClient.clear()
+      }
+      lastUserId.current = nextId
+      setUser(next)
       setIsLoading(false)
+    }
+
+    supabase.auth.getUser().then(({ data }) => {
+      applyUser(data.user ?? null)
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-      setIsLoading(false)
+      applyUser(session?.user ?? null)
     })
 
     return () => subscription.unsubscribe()
-  }, [])
+  }, [queryClient])
 
   const value = useMemo<AuthContextValue>(
     () => ({

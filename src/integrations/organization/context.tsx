@@ -6,6 +6,7 @@
  * Wraps the application with the organization context.
  */
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/integrations/auth/context'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
@@ -67,6 +68,20 @@ function saveOrganization(userId: string, id: string) {
   }
 }
 
+const REFRESH_INTERVAL_MS = 30_000
+
+function isForbidden(error: unknown) {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'data' in error &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    'code' in error.data &&
+    error.data.code === 'FORBIDDEN'
+  )
+}
+
 // Create a context for managing the current organization and its related state.
 const OrganizationContext = createContext<OrganizationContextValue | null>(null)
 
@@ -78,6 +93,77 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   const currentUserId = useRef(userId)
   currentUserId.current = userId
   const loadVersion = useRef(0)
+  const queryClient = useQueryClient()
+
+  // A FORBIDDEN from any request may mean this user's role changed. Reload
+  // the memberships in the background (no loading flip, so open drafts stay),
+  // at most once every 30 seconds.
+  useEffect(() => {
+    if (!userId) return
+    const activeUserId = userId
+    let lastRefresh = 0
+    let inFlight = false
+
+    async function refresh() {
+      const version = loadVersion.current
+      const supabase = createSupabaseBrowserClient()
+      const { data, error } = await supabase
+        .from('organization_members')
+        .select(
+          'role, organizations!organization_members_organization_id_fkey(id, name)',
+        )
+        .eq('user_id', activeUserId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+      if (error || version !== loadVersion.current) return
+      if (currentUserId.current !== activeUserId) return
+      const organizations = membershipOrganizations(data)
+      setState((current) => {
+        if (current.userId !== activeUserId) return current
+        if (
+          JSON.stringify(current.organizations) ===
+          JSON.stringify(organizations)
+        )
+          return current
+        const keep = organizations.some((org) => org.id === current.activeId)
+        return {
+          ...current,
+          organizations,
+          activeId: keep
+            ? current.activeId
+            : pickActiveOrganizationId(
+                organizations,
+                savedOrganization(activeUserId),
+              ),
+        }
+      })
+    }
+
+    function onEvent(event: {
+      type: string
+      action?: { type?: string; error?: unknown }
+    }) {
+      if (event.type !== 'updated' || event.action?.type !== 'error') return
+      if (!isForbidden(event.action.error)) return
+      const now = Date.now()
+      if (inFlight || now - lastRefresh < REFRESH_INTERVAL_MS) return
+      lastRefresh = now
+      inFlight = true
+      refresh()
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false
+        })
+    }
+
+    const stopQueries = queryClient.getQueryCache().subscribe(onEvent)
+    const stopMutations = queryClient.getMutationCache().subscribe(onEvent)
+    return () => {
+      stopQueries()
+      stopMutations()
+    }
+  }, [userId, queryClient])
 
   // Fetch context on user authentication change
   useEffect(() => {
