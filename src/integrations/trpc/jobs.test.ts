@@ -712,3 +712,144 @@ describe('jobs.updateNotes / reorderRoute', () => {
     ])
   })
 })
+
+describe('jobs: completion photos', () => {
+  const photo = {
+    id: '00000000-0000-0000-0000-00000000c610',
+    kind: 'after',
+    url: 'https://images.example.com/photo.png',
+  }
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'scopes %s gallery and capability to the selected visit and organization',
+    async (role) => {
+      fake.memberships = { [ORG]: 'worker', [OTHER]: role }
+      fake.results.visits = [{ data: [{ id: VISIT }], error: null }]
+      fake.results.visit_completion_photos = [
+        {
+          data: [
+            { request_id: photo.id, kind: photo.kind, public_url: photo.url },
+          ],
+          error: null,
+        },
+      ]
+      fake.rpc = { data: true, error: null }
+      await expect(
+        caller().jobs.completionPhotos({
+          organizationId: OTHER,
+          visitId: VISIT,
+        }),
+      ).resolves.toEqual({ canUpload: true, photos: [photo] })
+      expect(fake.callsTo('visits.eq')).toEqual([
+        ['visits.eq', 'organization_id', OTHER],
+        ['visits.eq', 'id', VISIT],
+      ])
+      expect(fake.callsTo('visit_completion_photos.eq')).toEqual([
+        ['visit_completion_photos.eq', 'organization_id', OTHER],
+        ['visit_completion_photos.eq', 'visit_id', VISIT],
+      ])
+      expect(fake.callsTo('rpc')).toContainEqual([
+        'rpc',
+        'visit_completion_photo_can_upload',
+        { p_organization_id: OTHER, p_visit_id: VISIT },
+      ])
+    },
+  )
+
+  it('loads beyond the Data API cap with a stable cursor for equal timestamps', async () => {
+    const created = '2026-12-10T16:00:00+00:00'
+    const rows = Array.from({ length: 1001 }, (_, index) => ({
+      request_id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+      kind: 'after',
+      public_url: `https://images.example.com/${index}.png`,
+      created_at: created,
+    }))
+    fake.results.visits = [{ data: [{ id: VISIT }], error: null }]
+    fake.results.visit_completion_photos = [
+      { data: rows.slice(0, 1000), error: null },
+      { data: rows.slice(1000), error: null },
+    ]
+    fake.rpc = { data: true, error: null }
+    const result = await caller().jobs.completionPhotos({
+      organizationId: ORG,
+      visitId: VISIT,
+    })
+    expect(result.photos.map(({ id }) => id)).toEqual(
+      rows.map(({ request_id }) => request_id),
+    )
+    expect(fake.callsTo('visit_completion_photos.limit')).toEqual([
+      ['visit_completion_photos.limit', 1000],
+      ['visit_completion_photos.limit', 1000],
+    ])
+    expect(fake.callsTo('visit_completion_photos.or')).toEqual([
+      [
+        'visit_completion_photos.or',
+        `created_at.gt.${created},and(created_at.eq.${created},request_id.gt.${rows[999].request_id})`,
+      ],
+    ])
+    expect(fake.callsTo('visit_completion_photos.eq')).toEqual([
+      ['visit_completion_photos.eq', 'organization_id', ORG],
+      ['visit_completion_photos.eq', 'visit_id', VISIT],
+      ['visit_completion_photos.eq', 'organization_id', ORG],
+      ['visit_completion_photos.eq', 'visit_id', VISIT],
+    ])
+  })
+
+  it('rejects a queued query bound to a previous viewer before reading the visit', async () => {
+    fake.user = { id: VISIT }
+    await expect(
+      caller().jobs.completionPhotos({
+        organizationId: ORG,
+        visitId: VISIT,
+        viewerId: OTHER,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(fake.called('visits.select')).toBe(false)
+    expect(fake.called('visit_completion_photos.select')).toBe(false)
+    expect(fake.called('rpc')).toBe(false)
+  })
+
+  it('does not read photos for an invisible visit or another company', async () => {
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: OTHER, visitId: VISIT }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(fake.called('visit_completion_photos.select')).toBe(false)
+  })
+
+  it('uses only the rostered worker RPC and preserves its read-only gallery', async () => {
+    fake.setRole('worker')
+    fake.rpc = { data: { canUpload: false, photos: [photo] }, error: null }
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),
+    ).resolves.toEqual({ canUpload: false, photos: [photo] })
+    expect(fake.callsTo('rpc')).toContainEqual([
+      'rpc',
+      'worker_visit_completion_photos',
+      { p_organization_id: ORG, p_visit_id: VISIT },
+    ])
+    expect(fake.called('visits.select')).toBe(false)
+    expect(fake.called('visit_completion_photos.select')).toBe(false)
+    fake.rpc = {
+      data: null,
+      error: { code: 'P0002', message: 'Visit not found' },
+    }
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT_2 }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('rejects unauthenticated callers and portal users', async () => {
+    fake.user = null
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    fake.user = { id: 'portal' }
+    fake.setRole(null)
+    await expect(
+      caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})

@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
-  Camera,
   CheckCircle2,
   Clock,
   MapPin,
@@ -14,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
-import { useRole } from '#/integrations/organization/use-role'
+import { useActiveOrgId, useRole } from '#/integrations/organization/use-role'
 import { useTRPC } from '#/integrations/trpc/react'
 import {
   detectConflicts,
@@ -37,7 +36,6 @@ import {
   EmptyState,
   Field,
   KeyValue,
-  PhotoTile,
   SelectInput,
   StatusBadge,
   Tabs,
@@ -45,26 +43,31 @@ import {
   TextInput,
 } from './ui'
 import { toast } from '#/lib/toast'
+import { useAuth } from '#/integrations/auth/context'
+import { VisitCompletionPhotos } from './CompletionPhotos'
 import RouteMap from './RouteMap'
 import { buildRoute, optimizeOrder, totalDrive } from './route'
-import { fmtDate, fmtDuration, fmtTime, initials, money, uid } from './format'
+import { fmtDate, fmtDuration, fmtTime, initials, money } from './format'
 
 const DURATIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480]
 
 /** A row from any board already loaded (workers have no single-visit query). */
-function useCachedRow(jobId: string | null) {
+function useCachedRow(
+  jobId: string | null,
+  organizationId: string | undefined,
+) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   return useMemo(() => {
-    if (!jobId) return undefined
+    if (!jobId || !organizationId) return undefined
     for (const [, data] of queryClient.getQueriesData<JobBoard>(
-      trpc.jobs.board.pathFilter(),
+      trpc.jobs.board.queryFilter({ organizationId }),
     )) {
       const row = data?.rows.find((r) => r.id === jobId)
       if (row) return row
     }
     return undefined
-  }, [jobId, queryClient, trpc])
+  }, [jobId, organizationId, queryClient, trpc])
 }
 
 export default function JobDrawer({
@@ -74,9 +77,11 @@ export default function JobDrawer({
   jobId: string | null
   onClose: () => void
 }) {
+  const organizationId = useActiveOrgId()
+  const viewerId = useAuth().user?.id
   const access = useRole()
   const office = access.can('manageJobs')
-  const cached = useCachedRow(jobId)
+  const cached = useCachedRow(jobId, organizationId)
   const visit = useJobVisit(jobId, office)
   const date = visit.data?.date ?? cached?.date
   // The visit's day: its crew's route, members, and the other stops.
@@ -213,9 +218,11 @@ export default function JobDrawer({
         />
       )}
       {tab === 'route' && <RouteTab job={job} board={board} />}
-      {tab === 'completion' && (
+      {tab === 'completion' && organizationId && viewerId && (
         <CompletionTab
-          key={job.id}
+          key={`${viewerId}:${organizationId}:${job.id}`}
+          viewerId={viewerId}
+          organizationId={organizationId}
           job={job}
           canWork={canWork}
           onDone={() => setTab('overview')}
@@ -626,65 +633,52 @@ function RouteTab({
   )
 }
 
-interface LocalPhoto {
-  id: string
-  label: string
-  url: string | null
-  hue: number
-  kind: 'before' | 'after'
-}
-
 function CompletionTab({
+  organizationId,
+  viewerId,
   job,
   canWork,
   onDone,
 }: {
+  organizationId: string
+  viewerId: string
   job: JobRow
   canWork: boolean
   onDone: () => void
 }) {
   const jobs = useJobMutations()
   const [notes, setNotes] = useState(job.completionNotes)
-  // Photos aren't saved yet: they stay in this drawer until it closes.
-  const [photos, setPhotos] = useState<Array<LocalPhoto>>([])
-  const before = photos.filter((p) => p.kind === 'before')
-  const after = photos.filter((p) => p.kind === 'after')
+  const [pendingPhoto, setPendingPhoto] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
-  const addPhotos = (kind: 'before' | 'after', files: FileList | null) => {
-    if (!files?.length) return
-    const added: Array<LocalPhoto> = [...files].map((f, i) => ({
-      id: uid('ph'),
-      label: `${kind === 'before' ? 'Before' : 'After'} ${photos.filter((p) => p.kind === kind).length + i + 1}`,
-      url: URL.createObjectURL(f),
-      hue: kind === 'before' ? 60 : 120,
-      kind,
-    }))
-    setPhotos((p) => [...p, ...added])
+  const onPendingChange = useCallback((pending: boolean) => {
+    setPendingPhoto(pending)
+    if (!pending) setConfirmDiscard(false)
+  }, [])
+
+  async function complete() {
+    if ((await jobs.complete(job.id, notes)) && mounted.current) {
+      toast(`${job.number} completed`)
+      onDone()
+    }
   }
-  const remove = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id))
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="mb-2 flex items-center gap-2 text-xs text-(--ink-3)">
-          <SampleDataBadge /> Photos aren’t saved yet; they’re cleared when you
-          close this job.
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <PhotoColumn
-            title="Before photos"
-            photos={before}
-            onAdd={canWork ? (f) => addPhotos('before', f) : undefined}
-            onRemove={canWork ? remove : undefined}
-          />
-          <PhotoColumn
-            title="After photos"
-            photos={after}
-            onAdd={canWork ? (f) => addPhotos('after', f) : undefined}
-            onRemove={canWork ? remove : undefined}
-          />
-        </div>
-      </div>
+      <VisitCompletionPhotos
+        organizationId={organizationId}
+        visitId={job.id}
+        viewerId={viewerId}
+        disabled={jobs.pending}
+        onPendingChange={onPendingChange}
+      />
       <Field
         label="Completion notes"
         hint="Visible to the office and on the client’s service history."
@@ -696,6 +690,22 @@ function CompletionTab({
           placeholder="What was done, anything to follow up on…"
         />
       </Field>
+      {confirmDiscard && (
+        <Alert tone="info" title="You have an unsaved photo">
+          <p>
+            Choose Discard photo to remove the preview, or return to Add photo
+            to save it before completing the job.
+          </p>
+          <Btn
+            size="sm"
+            variant="outline"
+            className="mt-2"
+            onClick={() => setConfirmDiscard(false)}
+          >
+            Return to photos
+          </Btn>
+        </Alert>
+      )}
       {canWork ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-(--leaf-900) p-4 text-(--cream)">
           <p className="text-sm">
@@ -706,11 +716,9 @@ function CompletionTab({
             variant="accent"
             icon={CheckCircle2}
             disabled={jobs.pending}
-            onClick={async () => {
-              if (await jobs.complete(job.id, notes)) {
-                toast(`${job.number} completed`)
-                onDone()
-              }
+            onClick={() => {
+              if (pendingPhoto) setConfirmDiscard(true)
+              else void complete()
             }}
           >
             Mark job complete
@@ -734,59 +742,6 @@ function CompletionTab({
           </Alert>
         )
       )}
-    </div>
-  )
-}
-
-function PhotoColumn({
-  title,
-  photos,
-  onAdd,
-  onRemove,
-}: {
-  title: string
-  photos: Array<LocalPhoto>
-  onAdd?: (files: FileList | null) => void
-  onRemove?: (id: string) => void
-}) {
-  const input = useRef<HTMLInputElement>(null)
-  return (
-    <div>
-      <p className="mb-2 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
-        {title}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        {photos.map((p) => (
-          <PhotoTile
-            key={p.id}
-            url={p.url}
-            label={p.label}
-            hue={p.hue}
-            onRemove={onRemove ? () => onRemove(p.id) : undefined}
-          />
-        ))}
-        {onAdd && (
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-(--line-2) text-xs font-semibold text-(--ink-3) hover:border-(--leaf-500) hover:text-(--leaf-700)"
-          >
-            <Camera className="size-5" />
-            Add photo
-          </button>
-        )}
-      </div>
-      {photos.length === 0 && !onAdd && (
-        <p className="text-sm text-(--ink-3)">No photos.</p>
-      )}
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => onAdd?.(e.target.files)}
-      />
     </div>
   )
 }
