@@ -217,7 +217,7 @@ export const teamsRouter = {
       const config = invitationConfig()
       const { data: organization, error: orgError } = await ctx.supabase
         .from('organizations')
-        .select('name')
+        .select('name, timezone')
         .eq('id', ctx.organizationId)
         .single()
       if (orgError)
@@ -276,6 +276,7 @@ export const teamsRouter = {
         role: input.role,
         inviteLink,
         expiresAt,
+        timezone: organization.timezone,
         email: input.email,
         tokenHash,
       })
