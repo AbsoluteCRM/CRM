@@ -7,7 +7,7 @@ Standard columns are described in the [README](../README.md#conventions).
 | Enum                           | Values                                                         |
 | ------------------------------ | -------------------------------------------------------------- |
 | `service_unit`                 | `monthly`, `hour`, `visit`, `sqft`, `linear_ft`, `yard`, `bag` |
-| `service_frequency`            | `one_time`, `weekly`, `biweekly`, `monthly`                    |
+| `service_frequency`            | `one_time`, `weekly`, `biweekly`, `monthly`, `as_needed`       |
 | `service_precipitation_type`   | `none`, `rain`, `snow`, `any`                                  |
 | `service_precipitation_action` | `none`, `schedule`, `reschedule`                               |
 
@@ -16,6 +16,9 @@ unit (displayed as “per job”), including existing and archived services and
 the database default. This is a pricing unit only: it does not create a
 subscription or change the service's visit frequency. The Services form
 continues to initially select `visit` for new services.
+
+`as_needed` describes condition-dependent services such as snow removal. The
+shared enum also applies to `quote_line_items.frequency`.
 
 ## `services`
 
