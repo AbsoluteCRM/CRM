@@ -97,6 +97,9 @@ already on the job).
 
 ## Job drawer, Photos & completion tab
 
+<img src="shots/job-completion-photos-desktop.png" alt="Desktop job drawer showing side-by-side before and after galleries, upload and camera buttons, and completion notes" width="720">
+<img src="shots/job-completion-photos-phone.png" alt="Phone job drawer showing stacked before and after galleries and their upload and camera controls" width="390">
+
 Open an appointment in `/jobs` and select **Photos & completion**. Office staff
 can view photos for appointments visible to them. Workers can view photos for
 rostered visits. Upload controls follow the eligibility returned for that visit
