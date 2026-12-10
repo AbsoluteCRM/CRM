@@ -122,6 +122,44 @@ describe('clients.summaries', () => {
 })
 
 describe('clients.history', () => {
+  it('returns ordered cart services and falls back to the lead service for older requests', async () => {
+    const mow = { id: 's1', name: 'Mowing', color: '#abc' }
+    const cleanup = { id: 's2', name: 'Cleanup', color: '#def' }
+    fake.results.requests = [
+      {
+        data: [
+          {
+            id: 'cart',
+            service_id: mow.id,
+            lead_service: mow,
+            request_items: [
+              { service_id: cleanup.id, position: 2, service: cleanup },
+              { service_id: mow.id, position: 1, service: mow },
+            ],
+          },
+          {
+            id: 'legacy',
+            service_id: cleanup.id,
+            lead_service: cleanup,
+            request_items: [],
+          },
+        ],
+        error: null,
+      },
+    ]
+
+    const history = await caller().clients.history({
+      ...base,
+      clientId: CLIENT,
+    })
+    expect(history.requests).toMatchObject([
+      { id: 'cart', services: ['Mowing', 'Cleanup'] },
+      { id: 'legacy', services: ['Cleanup'] },
+    ])
+    expect(fake.calls).toContainEqual(['requests.eq', 'organization_id', ORG])
+    expect(fake.calls).toContainEqual(['requests.eq', 'client_id', CLIENT])
+  })
+
   it('splits visits into completed and upcoming, with crew, price and overdue invoices', async () => {
     fake.results.jobs = [
       {

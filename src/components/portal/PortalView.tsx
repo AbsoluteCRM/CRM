@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { ArrowRight, ExternalLink, Mail, MapPin, Phone } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  ShoppingCart,
+} from 'lucide-react'
 
 import { fmtDuration, fmtPhone, fmtTime, money } from '#/components/crm/format'
 import { inSeason } from '#/integrations/services/types'
@@ -97,12 +106,16 @@ function ServiceRow({
   service: s,
   month,
   brand,
-  onRequest,
+  selected,
+  disabled,
+  onToggle,
 }: {
   service: PortalService
   month: number
   brand: string
-  onRequest: () => void
+  selected: boolean
+  disabled: boolean
+  onToggle: () => void
 }) {
   const seasonal = toSeasonal(s)
   const available = inSeason(seasonal, month)
@@ -154,12 +167,27 @@ function ServiceRow({
         </div>
         <button
           type="button"
-          onClick={onRequest}
-          aria-label={`Request ${s.name}`}
-          className={cn(btn.base, btn.solid, 'cursor-pointer')}
-          style={{ background: brand, color: textOn(brand) }}
+          onClick={onToggle}
+          aria-label={`${selected ? 'Remove' : 'Add'} ${s.name} ${selected ? 'from' : 'to'} cart`}
+          disabled={disabled}
+          className={cn(
+            btn.base,
+            selected ? btn.outline : btn.solid,
+            'cursor-pointer',
+          )}
+          style={
+            selected ? undefined : { background: brand, color: textOn(brand) }
+          }
         >
-          Request <ArrowRight className="size-4" />
+          {selected ? (
+            <>
+              <Check className="size-4" /> Added
+            </>
+          ) : (
+            <>
+              <Plus className="size-4" /> Add to cart
+            </>
+          )}
         </button>
       </div>
     </li>
@@ -255,7 +283,7 @@ function Footer({ portal }: { portal: Portal }) {
           </p>
           {portal.accepting && (
             <p className="mt-1 text-sm">
-              Request a service any time. We reply by email, usually within one
+              Request services any time. We reply by email, usually within one
               business day.
             </p>
           )}
@@ -328,7 +356,18 @@ export default function PortalView({
   embed?: boolean
   month?: number
 }) {
-  const [selected, setSelected] = useState<PortalService | null>(null)
+  const [cart, setCart] = useState<Array<PortalService>>([])
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const remove = (id: string) =>
+    setCart((items) => items.filter((item) => item.id !== id))
+  const toggle = (service: PortalService) =>
+    setCart((items) =>
+      items.some((item) => item.id === service.id)
+        ? items.filter((item) => item.id !== service.id)
+        : items.length < 100
+          ? [...items, service]
+          : items,
+    )
   const { primary, secondary, accent } = portal.palette
   const brand = primary
   const fullPage = `/portal/${orgSlug}`
@@ -338,7 +377,7 @@ export default function PortalView({
     return (
       <div className="flex flex-col items-start gap-3 border border-(--ink)/10 bg-white p-6">
         <p className="font-semibold text-(--ink)">
-          Request a service from {portal.organization_name}
+          Request services from {portal.organization_name}
         </p>
         <p className="text-sm text-(--ink-2)">
           Open the request page to see services and send a request.
@@ -375,24 +414,69 @@ export default function PortalView({
     </div>
   ) : (
     <ul>
-      {portal.services.map((s) => (
-        <ServiceRow
-          key={s.id}
-          service={s}
-          month={month}
-          brand={brand}
-          onRequest={() => setSelected(s)}
-        />
-      ))}
+      {portal.services.map((s) => {
+        const selected = cart.some((item) => item.id === s.id)
+        return (
+          <ServiceRow
+            key={s.id}
+            service={s}
+            month={month}
+            brand={brand}
+            selected={selected}
+            disabled={checkoutOpen || (cart.length >= 100 && !selected)}
+            onToggle={() => toggle(s)}
+          />
+        )
+      })}
     </ul>
   )
 
-  const modal = portal.accepting && (
+  const cartBar = portal.accepting && (canRequest || cart.length > 0) && (
+    <div
+      className={cn(
+        'sticky z-10 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--ink)/10 bg-white px-4 py-3',
+        embed ? 'top-0' : 'top-16',
+      )}
+    >
+      <span
+        className="flex items-center gap-2 text-sm font-semibold"
+        role="status"
+      >
+        <ShoppingCart className="size-4" aria-hidden />
+        {cart.length === 0
+          ? 'Cart is empty'
+          : `${cart.length} ${cart.length === 1 ? 'service' : 'services'} in cart`}
+      </span>
+      <button
+        type="button"
+        disabled={checkoutOpen || cart.length === 0}
+        onClick={() => setCheckoutOpen(true)}
+        className={cn(btn.base, btn.solid)}
+        style={{ background: brand, color: textOn(brand) }}
+      >
+        Checkout <ArrowRight className="size-4" />
+      </button>
+      {cart.length >= 100 && (
+        <p className="basis-full text-xs text-(--ink-3)">
+          Your cart can hold up to 100 services.
+        </p>
+      )}
+    </div>
+  )
+
+  const modal = (
     <RequestModal
       orgSlug={orgSlug}
       orgName={portal.organization_name}
-      service={selected}
-      onClose={() => setSelected(null)}
+      open={checkoutOpen}
+      services={cart}
+      availableServices={portal.services}
+      onRemove={remove}
+      onClose={() => setCheckoutOpen(false)}
+      onDone={() => {
+        setCart([])
+        setCheckoutOpen(false)
+      }}
     />
   )
 
@@ -408,6 +492,7 @@ export default function PortalView({
           </div>
         )}
         <section id="services" aria-label="Services">
+          {cartBar}
           {services}
         </section>
         {modal}
@@ -489,11 +574,11 @@ export default function PortalView({
             style={{ color: onSecondary === '#ffffff' ? onSecondary : primary }}
           >
             {portal.tagline ??
-              (portal.accepting ? 'Request a service online' : 'Get in touch')}
+              (portal.accepting ? 'Request services online' : 'Get in touch')}
           </h1>
           <p className="mt-3 max-w-2xl opacity-80">
             {canRequest
-              ? 'Pick a service below and send a request. No account needed. We reply with an estimate, usually within one business day.'
+              ? 'Add services to your cart and send one request. No account needed. We reply with an estimate, usually within one business day.'
               : 'Call or email us about your project.'}
           </p>
           {areas.length > 0 && (
@@ -540,6 +625,7 @@ export default function PortalView({
             className="scroll-mt-24"
           >
             <SectionTitle id="services-heading">Services</SectionTitle>
+            {cartBar}
             {services}
           </section>
         </main>

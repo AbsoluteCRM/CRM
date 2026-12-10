@@ -1845,6 +1845,43 @@ export type Database = {
           },
         ]
       }
+      request_items: {
+        Row: {
+          organization_id: string
+          position: number
+          request_id: string
+          service_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          organization_id: string
+          position: number
+          request_id: string
+          service_id: string
+        }
+        Update: {
+          organization_id?: string
+          position?: number
+          request_id?: string
+          service_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'request_items_organization_id_request_id_fkey'
+            columns: ['organization_id', 'request_id']
+            isOneToOne: false
+            referencedRelation: 'requests'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'request_items_organization_id_service_id_fkey'
+            columns: ['organization_id', 'service_id']
+            isOneToOne: false
+            referencedRelation: 'services'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       request_submission_log: {
         Row: {
           created_at: string
@@ -2958,6 +2995,14 @@ export type Database = {
         Args: { p_copy_from_quote_id?: string; p_request_id: string }
         Returns: string
       }
+      create_request_quote_draft: {
+        Args: {
+          p_copy_from_quote_id?: string
+          p_organization_id: string
+          p_request_id: string
+        }
+        Returns: string
+      }
       create_route: {
         Args: {
           p_crew_id: string
@@ -3342,6 +3387,19 @@ export type Database = {
           p_notes: string
           p_phone: string
           p_service_id: string
+          p_slug: string
+        }
+        Returns: string
+      }
+      submit_request_cart: {
+        Args: {
+          p_address: string
+          p_email: string
+          p_ip_hash: string
+          p_name: string
+          p_notes: string
+          p_phone: string
+          p_service_ids: string[]
           p_slug: string
         }
         Returns: string

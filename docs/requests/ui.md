@@ -1,10 +1,10 @@
 See the [design record README](../design/README.md) for the visual system and
 screen-spec conventions.
 
-| Screen         | Route               | What it shows                                                    |
-| -------------- | ------------------- | ---------------------------------------------------------------- |
-| Request portal | `/portal/$orgSlug`  | A business's services; a modal to send a request for one of them |
-| Requests       | `/_authed/requests` | Organization requests, quotes, and approved visit scheduling     |
+| Screen         | Route               | What it shows                                                |
+| -------------- | ------------------- | ------------------------------------------------------------ |
+| Request portal | `/portal/$orgSlug`  | A business's service catalog, cart, and checkout             |
+| Requests       | `/_authed/requests` | Organization requests, quotes, and approved visit scheduling |
 
 ## Internal Requests
 
@@ -12,9 +12,9 @@ screen-spec conventions.
 `manageRequests` permission in the active organization.
 
 **Layout**: The existing request pipeline counts, search field, and status
-filters are retained. The table shows the customer's name and address, service,
+filters are retained. The table shows the customer's name and address, requested services in cart order,
 submission date and relative time, source, and status. Selecting a row opens a
-drawer with contact information, address, service, notes, source, submission
+drawer with contact information, address, all requested services, notes, source, submission
 time, and status. The workspace shows quote revisions, an internal note, and
 scheduling controls when a request and quote are approved.
 
@@ -23,31 +23,36 @@ scheduling controls when a request and quote are approved.
 - Organization context loading: "Loading organization…".
 - Organization context error: an error message and a page-reload action.
 - No active organization: "No active organization".
-- Requests or services loading: "Loading requests…".
+- Requests loading: "Loading requests…".
 - Query error: an error message and a retry action.
 - No requests: "No requests yet".
 - Search or status filter has no matches: "No matching requests".
 - Populated: organization-scoped requests ordered by submission time.
-- Users without `manageRequests`: the standard no-access state; neither query
-  is enabled.
+- Users without `manageRequests`: the standard no-access state.
 
-**Data**: `requests.list` and `services.list`, both queried with the active
-organization ID. The server continues to verify membership, permission, RLS,
-and organization scoping. Service names are joined for display; a missing
-service is shown as "Service unavailable".
+**Data** uses `requests.list` with the active organization ID. The server
+checks membership and permission and reads the requested services under RLS.
+Older requests display their original service. The client history also lists
+all requested services for linked requests.
 
-**Interactions**: Search matches customer name, address, and service name.
+**Interactions**: Search matches customer name, address, and any requested service name.
 Pipeline stages and Open / Rejected / All filters retain their counts.
 Selecting a row opens its details; closing the drawer returns to the list.
 Changing organizations remounts the panel, clears its local filters and
 selection, and loads the new organization's results.
 
-**Origin**: Replaces the previous demo-request list and workflow drawer with
-read-only live data. Request creation and status changes remain deferred.
+**Quote drafts** open from **Build quote** with one editable line per requested
+service in cart order. Each line starts at quantity one with the service’s
+current catalog defaults. Multi-service drafts start with the title “Service
+quote.” **New revision** copies the source quote’s lines and taxes.
+
+**Origin** comes from the [approved request portal cart plan](../plans/request-portal-cart.md).
 
 **Code**: [`src/routes/_authed/requests.tsx`](../../src/routes/_authed/requests.tsx),
 [`src/components/requests/RequestsPanel.tsx`](../../src/components/requests/RequestsPanel.tsx),
 [`src/integrations/requests/requests.ts`](../../src/integrations/requests/requests.ts).
+
+<img src="shots/portal-cart-draft-quote.png" alt="Staff quote editor with both services from the cart" width="620">
 
 ## Schedule an approved visit
 
@@ -65,9 +70,9 @@ read-only live data. Request creation and status changes remain deferred.
 
 ## Request portal
 
-<img src="shots/portal-desktop.png" alt="Portal page for Test Organization with two service cards showing price, duration, frequency and season bar" width="620">
-<img src="shots/portal-desktop-modal-errors.png" alt="Request modal with name, email, phone, address and notes fields and an email validation hint" width="620">
-<img src="shots/portal-phone.png" alt="Portal on a phone with the service cards stacked" width="300">
+<img src="shots/portal-cart-checkout.png" alt="Checkout with two selected services and a single contact and service address form" width="620">
+<img src="shots/portal-cart-embed-phone.png" alt="Checkout in the compact portal view on a phone" width="300">
+
 <img src="shots/portal-desktop-not-found.png" alt="Not-found state for an unknown organization link" width="620">
 
 **Route**: `/portal/$orgSlug`. Public, outside `_authed`, with no app chrome.
@@ -75,37 +80,40 @@ read-only live data. Request creation and status changes remain deferred.
 **Roles**: Anyone with the link. No sign-in. Staff see the submitted request on
 the internal Requests page (owner, admin and dispatcher; not workers).
 
-**Layout**: A header with the logo, the organization name and a prompt, then a
-responsive grid (1, 2, 3 columns) of cards that match the internal Services
-page: a colored icon tile, an "Available now" or "Off-season" badge, price and
-unit, duration, frequency badges, the season label with the 12-month season
-bar, and a full-width "Request this service" button. Internal fields such as
-equipment are never shown.
+**Layout** uses the company’s palette and service list. Each service shows its
+description, frequency, duration, season, and price where available. A sticky
+cart bar shows the count and Checkout action. The compact embed shares the
+catalog and checkout with a smaller page header.
 
-**States**:
+**States**
 
-- Loading: "Loading…".
-- Unknown organization: "We couldn't find that page".
-- Other error: "Something went wrong", reload hint.
-- No services: "No services available yet".
-- Populated: cards as above. Off-season services can still be requested.
+- Loading, unknown organization, and portal loading errors use the existing
+  page states.
+- A paused portal shows contact options. An empty catalog explains that the
+  business has no published services.
+- An empty cart disables checkout. Customers can select up to 100 distinct
+  services, including off-season services.
+- Checkout marks services that are no longer in the catalog and disables
+  submission while they remain in the cart.
+- Server errors appear inside checkout and preserve selected services and
+  contact details.
 
-**Interactions**:
+**Interactions**
 
-- "Request this service" opens a modal titled with the service name and price.
-- The modal asks for name, email, phone (optional), service address and notes
-  (optional). The service defines its own frequencies, so visitors are not
-  asked for one.
-- Send validates name, email and address, then submits. Errors from the server
-  (rate limit, service no longer available) show inside the modal.
-- Success replaces the form with a confirmation naming the service and email.
-- A hidden "Website" field is a honeypot; filled values are rejected.
+- Add services from the catalog and open Checkout. Remove services from the
+  catalog or the checkout summary.
+- Enter one name, email, phone (optional), service address, and notes
+  (optional) for the entire request.
+- Send request validates the form and prevents repeated submission while
+  pending. The existing honeypot, Turnstile, and rate limits remain in use.
+- Confirmation lists all submitted services and the contact email. Done
+  clears the cart. Changing organizations or reloading resets the cart.
 
 **Data**: `portal.get` (public) and `portal.submit` (public, rate limited to 5
 per IP and 50 per organization per hour). Both run through the trusted
 service-role helpers; see [requests tables](../database/tables/requests.md).
 
-**Origin**: Built without a mock, reusing the Services page card styling.
+**Origin** comes from the [approved request portal cart plan](../plans/request-portal-cart.md). It reuses the existing portal styling and address form.
 
 **Code**: [`src/routes/portal/$orgSlug.tsx`](../../src/routes/portal/$orgSlug.tsx),
 [`src/components/portal/RequestModal.tsx`](../../src/components/portal/RequestModal.tsx),
@@ -113,7 +121,7 @@ service-role helpers; see [requests tables](../database/tables/requests.md).
 
 ## Monthly service pricing
 
-Portal service cards and request-modal price subtitles display “per month”
+Portal service cards display “per month”
 for the `monthly` unit, replacing the former “per job” option. Monthly
 services remain available to internal Requests and its quote workflow; the
 internal request list does not add a pricing-unit column. Pricing units are

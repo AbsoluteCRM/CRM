@@ -19,13 +19,7 @@ export function useRequests(
     enabled,
     retry: false,
   })
-  const services = useQuery({
-    ...trpc.services.list.queryOptions(input),
-    enabled,
-    retry: false,
-  })
-
-  return { requests, services }
+  return { requests }
 }
 
 /**

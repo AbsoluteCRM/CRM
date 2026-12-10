@@ -6,38 +6,21 @@ import RequestsPanel from './RequestsPanel'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type RequestRow = inferRouterOutputs<TRPCRouter>['requests']['list'][number]
-type ServiceRow = inferRouterOutputs<TRPCRouter>['services']['list'][number]
-
 const service = {
   id: '0198f0a0-0000-7000-8000-000000000002',
-  organization_id: '0198f0a0-0000-7000-8000-000000000001',
   name: 'Lawn maintenance',
-  description: null,
-  unit: 'monthly',
-  default_price_cents: 20000,
-  default_duration_minutes: 60,
   color: '#7fb547',
-  equipment: [],
-  frequencies: ['one_time'],
-  precipitation_type: 'none',
-  precipitation_action: 'none',
-  season_start_month: null,
-  season_end_month: null,
-  archived_at: null,
-  created_at: '2026-10-01T12:00:00.000Z',
-  updated_at: '2026-10-01T12:00:00.000Z',
-} satisfies ServiceRow
+}
 
 const snowService = {
-  ...service,
   id: '0198f0a0-0000-7000-8000-000000000003',
   name: 'Snow removal',
   color: '#6aa6c9',
-} satisfies ServiceRow
+}
 
 const request = (
   overrides: Partial<RequestRow> &
-    Pick<RequestRow, 'id' | 'status' | 'service_id'>,
+    Pick<RequestRow, 'id' | 'status' | 'service_id' | 'services'>,
 ): RequestRow => {
   const { id, service_id, status, ...values } = overrides
   return {
@@ -65,11 +48,13 @@ const requests = [
     id: '0198f0a0-0000-7000-8000-000000000011',
     status: 'submitted',
     service_id: service.id,
+    services: [service, snowService],
   }),
   request({
     id: '0198f0a0-0000-7000-8000-000000000012',
     status: 'rejected',
     service_id: snowService.id,
+    services: [snowService],
     contact_name: 'Ben Stone',
     contact_email: 'ben@example.com',
     address: '456 Pine Avenue, Calgary',
@@ -82,7 +67,7 @@ const requests = [
 const meta = {
   title: 'Requests/RequestsPanel',
   component: RequestsPanel,
-  args: { requests, services: [service, snowService] },
+  args: { requests },
 } satisfies Meta<typeof RequestsPanel>
 
 export default meta
@@ -105,6 +90,9 @@ export const FiltersAndReadOnlyDetails: Story = {
     await expect(canvas.queryByText('Ben Stone')).toBeNull()
 
     await userEvent.clear(search)
+    await userEvent.click(canvas.getByRole('tab', { name: /Open/ }))
+    await userEvent.type(search, 'Snow removal')
+    await expect(canvas.getByText('Ava Green')).toBeVisible()
     await userEvent.click(
       canvas.getByRole('button', { name: 'Open request from Ava Green' }),
     )
@@ -112,7 +100,8 @@ export const FiltersAndReadOnlyDetails: Story = {
     await expect(
       dialog.getByRole('heading', { name: 'Ava Green' }),
     ).toBeVisible()
-    await expect(dialog.getAllByText('Lawn maintenance')).toHaveLength(1)
+    await expect(dialog.getByText('Lawn maintenance')).toBeVisible()
+    await expect(dialog.getByText('Snow removal')).toBeVisible()
     await expect(dialog.getByText('Please call before arriving.')).toBeVisible()
     await expect(dialog.getByText('Web form')).toBeVisible()
     await expect(
@@ -122,6 +111,7 @@ export const FiltersAndReadOnlyDetails: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Close' }))
     await expect(canvas.queryByRole('dialog')).toBeNull()
 
+    await userEvent.clear(search)
     await userEvent.click(canvas.getByRole('tab', { name: /Rejected/ }))
     await expect(canvas.getAllByRole('row')).toHaveLength(2)
     await expect(canvas.getByText('Ben Stone')).toBeInTheDocument()

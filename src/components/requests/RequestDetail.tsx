@@ -70,7 +70,7 @@ export default function RequestDetail({
           <EmptyState
             icon={Files}
             title="No quote yet"
-            body="Build a quote from this request. Client details are copied from the request."
+            body="Build a draft with an editable line for each requested service."
           />
         ) : (
           <ul className="divide-y divide-(--line)">

@@ -1,8 +1,7 @@
-import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2 } from 'lucide-react'
 
-import { money } from '#/components/crm/format'
 import {
   Alert,
   Btn,
@@ -37,40 +36,68 @@ const EMPTY = { name: '', email: '', phone: '', notes: '' }
 export default function RequestModal({
   orgSlug,
   orgName,
-  service,
+  open,
+  services,
+  availableServices,
+  onRemove,
   onClose,
+  onDone,
 }: {
   orgSlug: string
   orgName: string
-  service: PortalService | null
+  open: boolean
+  services: Array<PortalService>
+  availableServices: Array<PortalService>
+  onRemove: (id: string) => void
   onClose: () => void
+  onDone: () => void
 }) {
   const trpc = useTRPC()
+  const queryClient = useQueryClient()
   const [form, setForm] = useState(EMPTY)
   const [address, setAddress] = useState<AddressParts>(EMPTY_ADDRESS)
   const [website, setWebsite] = useState('')
   const [touched, setTouched] = useState(false)
   const [captcha, setCaptcha] = useState<string | null>(null)
   const [captchaReset, setCaptchaReset] = useState(0)
+  const submitting = useRef(false)
   const submit = useMutation(
     trpc.portal.submit.mutationOptions({
       // A Turnstile token works once; get a fresh one before retrying.
-      onError: () => setCaptchaReset((n) => n + 1),
+      onError: (error) => {
+        setCaptcha(null)
+        setCaptchaReset((n) => n + 1)
+        if (error.data?.code === 'BAD_REQUEST') {
+          void queryClient.invalidateQueries(
+            trpc.portal.get.queryFilter({ orgSlug }),
+          )
+        }
+      },
+      onSettled: () => {
+        submitting.current = false
+      },
     }),
   )
   const needsCaptcha = Boolean(TURNSTILE_SITE_KEY) && captcha === null
+  const availableIds = new Set(availableServices.map(({ id }) => id))
+  const hasUnavailable = services.some(({ id }) => !availableIds.has(id))
 
   const close = () => {
-    setForm(EMPTY)
-    setAddress(EMPTY_ADDRESS)
-    setWebsite('')
-    setTouched(false)
+    if (submitting.current) return
     setCaptcha(null)
-    submit.reset()
-    onClose()
+    if (submit.isSuccess) {
+      setForm(EMPTY)
+      setAddress(EMPTY_ADDRESS)
+      setWebsite('')
+      setTouched(false)
+      submit.reset()
+      onDone()
+    } else {
+      onClose()
+    }
   }
 
-  if (!service) return null
+  if (!open) return null
 
   const emailOk = /^\S+@\S+\.\S+$/.test(form.email.trim())
   const valid = form.name.trim() !== '' && emailOk && isComplete(address)
@@ -81,10 +108,19 @@ export default function RequestModal({
   const onSubmit = (e: { preventDefault: () => void }) => {
     e.preventDefault()
     setTouched(true)
-    if (!valid || needsCaptcha || submit.isPending) return
+    if (
+      !valid ||
+      needsCaptcha ||
+      submitting.current ||
+      submit.isSuccess ||
+      services.length === 0 ||
+      hasUnavailable
+    )
+      return
+    submitting.current = true
     submit.mutate({
       orgSlug,
-      serviceId: service.id,
+      serviceIds: services.map(({ id }) => id),
       name: form.name,
       email: form.email,
       phone: form.phone.trim() || null,
@@ -106,10 +142,17 @@ export default function RequestModal({
         <div className="flex flex-col items-center gap-3 py-6 text-center">
           <CheckCircle2 className="size-10 text-(--leaf-700)" />
           <p className="text-sm text-(--ink-2)">
-            Thanks, {form.name.trim()}. {orgName} received your request for{' '}
-            <strong>{service.name}</strong> and will be in touch at{' '}
-            {form.email.trim()}.
+            Thanks, {submit.variables.name.trim()}. {orgName} received your
+            request and will be in touch at {submit.variables.email.trim()}.
           </p>
+          <ul
+            aria-label="Requested services"
+            className="space-y-1 text-sm font-semibold"
+          >
+            {services.map(({ id, name }) => (
+              <li key={id}>{name}</li>
+            ))}
+          </ul>
           <p className="max-w-sm text-xs text-(--ink-3)">
             Next, the team reviews your request and emails you an estimate. When
             you approve it, they add you as a client and schedule the work.
@@ -126,27 +169,66 @@ export default function RequestModal({
     <Modal
       open
       onClose={close}
-      title={`Request ${service.name}`}
-      subtitle={
-        service.default_price_cents === null
-          ? 'Tell us about the job and we’ll send you an estimate.'
-          : `From ${money(service.default_price_cents)} ${UNIT_LABEL[service.unit] ?? ''}`
-      }
+      title="Checkout"
+      subtitle="Send one request for the services in your cart."
       footer={
         <>
-          <Btn variant="ghost" onClick={close}>
+          <Btn variant="ghost" onClick={close} disabled={submit.isPending}>
             Cancel
           </Btn>
           <Btn
             type="submit"
             form="portal-request-form"
-            disabled={submit.isPending || needsCaptcha}
+            disabled={
+              submit.isPending ||
+              needsCaptcha ||
+              services.length === 0 ||
+              hasUnavailable
+            }
           >
             {submit.isPending ? 'Sending…' : 'Send request'}
           </Btn>
         </>
       }
     >
+      <section aria-labelledby="checkout-services" className="mb-5">
+        <h3 id="checkout-services" className="mb-2 text-sm font-bold">
+          Cart services
+        </h3>
+        {services.length === 0 ? (
+          <p className="text-sm text-(--ink-2)">
+            Your cart is empty. Add services from the catalog to continue.
+          </p>
+        ) : (
+          <ul className="divide-y divide-(--line) rounded-md border border-(--line)">
+            {services.map(({ id, name }) => (
+              <li
+                key={id}
+                className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+              >
+                <div>
+                  <p className="font-semibold">{name}</p>
+                  {!availableIds.has(id) && (
+                    <p className="text-(--ink-3)">No longer available</p>
+                  )}
+                </div>
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove ${name} from cart`}
+                  disabled={submit.isPending}
+                  onClick={() => {
+                    onRemove(id)
+                    submit.reset()
+                  }}
+                >
+                  Remove
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <form
         id="portal-request-form"
         onSubmit={onSubmit}

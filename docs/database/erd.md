@@ -17,6 +17,8 @@ erDiagram
     organizations ||--o{ requests : receives
     clients |o--o{ requests : "matched later"
     services ||--o{ requests : "requested"
+    requests ||--o{ request_items : includes
+    services ||--o{ request_items : selected
     requests |o--o{ quotes : "revisions"
 
     clients ||--o{ properties : owns

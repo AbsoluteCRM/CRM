@@ -182,25 +182,44 @@ export const CustomPalette: Story = {
   },
 }
 
-export const OpensTheRequestForm: Story = {
+export const ChecksOutTwoServices: Story = {
   play: async () => {
     submit.mockClear()
+    const checkout = page().getByRole('button', { name: 'Checkout' })
+    await expect(checkout).toBeDisabled()
     await userEvent.click(
-      page().getByRole('button', { name: 'Request Spring Cleanup' }),
+      page().getByRole('button', { name: 'Add Spring Cleanup to cart' }),
     )
-    await expect(
-      await page().findByText('Request Spring Cleanup'),
-    ).toBeVisible()
+    await userEvent.click(
+      page().getByRole('button', {
+        name: 'Add Bi-Weekly Lawn Maintenance to cart',
+      }),
+    )
+    await userEvent.click(
+      page().getByRole('button', { name: 'Add Snow Removal to cart' }),
+    )
+    await expect(page().getByRole('status')).toHaveTextContent(
+      '3 services in cart',
+    )
+    await userEvent.click(checkout)
+    const dialog = within(page().getByRole('dialog', { name: 'Checkout' }))
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Remove Snow Removal from cart' }),
+    )
+    await expect(dialog.queryByText('Snow Removal')).toBeNull()
     await userEvent.type(page().getByLabelText('Your name'), 'Jane Doe')
     await userEvent.type(page().getByLabelText('Email'), 'jane@example.com')
     await userEvent.type(page().getByLabelText('Street address'), '1 Main St')
     await userEvent.type(page().getByLabelText('City'), 'Calgary')
     await userEvent.click(page().getByRole('button', { name: 'Send request' }))
     await expect(await page().findByText('Request sent')).toBeVisible()
+    await expect(submit).toHaveBeenCalledTimes(1)
     await expect(submit.mock.calls[0][0]).toMatchObject({
       orgSlug: 'greenline',
-      serviceId: '0198f0a0-0000-7000-8000-000000000003',
+      serviceIds: [portal.services[1].id, portal.services[0].id],
     })
+    await userEvent.click(page().getByRole('button', { name: 'Done' }))
+    await expect(checkout).toBeDisabled()
   },
 }
 
@@ -231,7 +250,9 @@ export const RequestsPaused: Story = {
   args: { portal: { ...portal, accepting: false, services: [] } },
   play: async () => {
     await expect(page().getByText('Online requests are paused')).toBeVisible()
-    await expect(page().queryByRole('button', { name: /^Request / })).toBeNull()
+    await expect(
+      page().queryByRole('button', { name: /^Add .* to cart$/ }),
+    ).toBeNull()
     await expect(
       page().getAllByText('hello@greenline.test').length,
     ).toBeGreaterThan(0)
@@ -247,8 +268,15 @@ export const EmbeddedCompact: Story = {
     await expect(page().queryByRole('heading', { level: 1 })).toBeNull()
     await expect(page().queryByText(/Healthy, low-water yards/)).toBeNull()
     await expect(
-      page().getAllByRole('button', { name: /^Request / }),
+      page().getAllByRole('button', { name: /^Add .* to cart$/ }),
     ).toHaveLength(3)
+    await userEvent.click(
+      page().getByRole('button', { name: 'Add Snow Removal to cart' }),
+    )
+    await userEvent.click(page().getByRole('button', { name: 'Checkout' }))
+    await expect(
+      within(page().getByRole('dialog')).getByText('Snow Removal'),
+    ).toBeVisible()
   },
 }
 
@@ -260,6 +288,8 @@ export const EmbeddingTurnedOff: Story = {
   play: async () => {
     const link = page().getByRole('link', { name: 'Open request page' })
     await expect(link).toHaveAttribute('href', '/portal/greenline')
-    await expect(page().queryByRole('button', { name: /^Request / })).toBeNull()
+    await expect(
+      page().queryByRole('button', { name: /^Add .* to cart$/ }),
+    ).toBeNull()
   },
 }

@@ -200,7 +200,8 @@ const SUBMIT_ERRORS: Partial<
   portal_not_found: { code: 'NOT_FOUND', message: 'Portal not found' },
   portal_invalid_service: {
     code: 'BAD_REQUEST',
-    message: 'That service is no longer available. Please reload the page.',
+    message:
+      'One or more services are no longer available. Remove unavailable services from your cart or reload the catalog.',
   },
   portal_closed: {
     code: 'FORBIDDEN',
@@ -214,7 +215,7 @@ const SUBMIT_ERRORS: Partial<
 
 export async function submitRequest(args: {
   slug: string
-  serviceId: string
+  serviceIds: Array<string>
   name: string
   email: string
   phone: string | null
@@ -228,10 +229,10 @@ export async function submitRequest(args: {
     throw new TRPCError({ ...SUBMIT_ERRORS.portal_closed! })
   }
   const { data, error } = await createSupabaseAdminClient().rpc(
-    'submit_request',
+    'submit_request_cart',
     {
       p_slug: args.slug,
-      p_service_id: args.serviceId,
+      p_service_ids: args.serviceIds,
       p_name: args.name,
       p_email: args.email,
       // The generated Args omit nullability; the SQL function accepts null phone and notes.
