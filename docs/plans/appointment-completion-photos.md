@@ -137,7 +137,51 @@ Independent audit passed. The auditor verified the workflow and ADR amendments, 
 
 ### Implementation review
 
-Pending implementation.
+Review round 1 requested changes. An office gallery with more photos than the
+Supabase page limit silently truncated the saved list. A rejected background
+refetch also left cached photo links visible after access was removed. The
+reviewer identified viewer-scoped browser caching as part of the correction.
+Commit `9d04c63` fixed both issues with cursor pagination, viewer-scoped
+query keys and removal of the gallery when a refresh fails. The live office
+query returned all 1,001 unique fixture photos.
+
+Review round 2 found that a transient refresh discarded an unsaved photo.
+Commit `7087e0d` preserves the draft and its retry ID during transient errors,
+while suppressing saved links. Explicit authorization failures clear the
+draft. Added regression coverage for both cases.
+
+Review round 3 and the security review passed with high confidence on
+`7087e0d`. Security reviewed the Edge upload and finalization flow, database
+access grants and locks, exact appointment scope, and cached gallery access.
+Physical-device camera and picker verification remains a release check.
+
+### Verification and release
+
+- Applied the hosted migration `20261210165505_visit_completion_photos`,
+  regenerated types and deployed `upload-image` with JWT verification.
+  Confirmed authenticated upload, anonymous and invalid-target denial, retry
+  without a duplicate attachment, direct public byte retrieval and the
+  existing logo upload contract against a dedicated test organization.
+- Passed 26 photo pgTAP assertions and seven concurrency scenarios covering
+  membership disable, roster removal, visit cancellation and invoice creation.
+  The broader hosted database checks passed with the optimizer's fixture
+  lookups restricted to test organizations and member-metadata TAP captured
+  in a temporary table for the query API.
+- Verified the authenticated drawer with desktop file selection and a simulated
+  webcam, phone viewport file selection, and simulated mobile capture input.
+  Verified reopening saved photos, completing an appointment with an empty
+  gallery and adding a photo after completion. Physical iOS Safari and Android
+  Chrome camera checks remain pending.
+- Integrating main at `35a93b4` introduced the separately deployed
+  `as_needed` service frequency migration. Regenerating the required Supabase
+  types after that merge exposed five TypeScript errors in service and quote
+  consumers that still support the four previous frequency values. The
+  upstream schema-only plan defers application support. The integrated
+  branch, with current types, cannot pass the merge gate until that support
+  lands.
+- The full Vitest suite on main independently reproduced the route builder's
+  **Live Failed Published Add Rolls Back** story failure. The photo-specific
+  jobs and browser tests passed.
 
 ## Scope-change log
 
