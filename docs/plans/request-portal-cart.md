@@ -2,9 +2,9 @@
 
 - **Slug / branch** `request-portal-cart` / `feat/request-portal-cart`
 - **Tier** Full. This changes the public portal, request storage, and quote creation.
-- **Status** Approved
+- **Status** Implemented
 - **Confidence** 95% based on the confirmed checkout and quote workflow and the existing request, portal, and quote implementations.
-- **Approval** Review and explicit reply in chat. This file is the uncommitted plan.
+- **Approval** Review and explicit reply in chat on December 8, 2026.
 
 ## Original request
 
@@ -130,6 +130,9 @@ Round 2 passed. The auditor verified the legacy API contract, quote permissions 
 
 - Round 1 reviewer requested a test that forces quote line seeding to fail. The expanded cart pgTAP suite forces an overflow during quote total calculation, asserts that the quote, line items, status update and number allocation roll back, and then verifies a subsequent draft succeeds.
 - Round 2 reviewer confirmed the rollback coverage and found missing assertions for the catalog defaults previously checked by the application test. Cart and legacy draft tests now assert service identity, order, quantity, price, required status, the first configured frequency, and season months. All 15 cart pgTAP assertions passed on the linked project using rolled-back fixtures.
+- Round 3 reviewer passed with high confidence at `4b07146`. The full branch review verified checkout and draft transaction behavior, legacy compatibility, active organization scoping, UI and design records, and the restored regression coverage.
+- Security passed with high confidence at `4b07146`. The review verified tenant-scoped foreign keys, RLS and RPC grants, staff authorization and quote revision scope, portal abuse controls, and secret handling.
+- A fresh run of the unchanged optimizer pgTAP test on the linked project reproduced the duplicate fixture key `r11`. The full database verification gate remains open.
 
 ## Scope-change log
 
