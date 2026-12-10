@@ -1,6 +1,6 @@
 # As-needed service frequency
 
-Status: approved
+Status: implemented
 
 ## Original request
 
@@ -36,7 +36,7 @@ The migration is security-gated. Review follows the repository workflow.
 
 ### Schema
 
-Add `supabase/migrations/20261210170000_as_needed_service_frequency.sql` after
+Add `supabase/migrations/20261210192112_as_needed_service_frequency.sql` after
 the single-service-frequency migration with
 `ALTER TYPE public.service_frequency ADD VALUE IF NOT EXISTS 'as_needed';`.
 This extends the existing type of `services.frequency`. It also extends the
@@ -103,7 +103,7 @@ import { PGlite } from './node_modules/.pnpm/@electric-sql+pglite@0.4.3/node_mod
 
 const db = new PGlite()
 const migration = readFileSync(
-  'supabase/migrations/20261210170000_as_needed_service_frequency.sql',
+  'supabase/migrations/20261210192112_as_needed_service_frequency.sql',
   'utf8',
 )
 try {
@@ -152,8 +152,24 @@ asked to leave the PR in draft.
 The isolated PGlite check passed for the checked-in SQL, including migration
 retry, existing data, the default, new-value writes, and invalid-value rejection.
 Prettier and the committed diff check passed. The Supabase CLI was unavailable
-and the Docker socket was inaccessible, so the local Supabase replay, pgTAP
-suite, and advisors are pending. No hosted database was changed.
+and the Docker socket was inaccessible, so the local Supabase replay was
+unavailable when the draft was opened.
 
 The reviewer and security reviewer both passed the migration and catalog diff
-with high confidence and no findings. This PR remains in draft.
+with high confidence and no findings before the hosted rollout.
+
+## Hosted rollout
+
+The user authorized hosted deployment and merging PR #127. Supabase recorded
+the migration as `20261210192112`. A live catalog query confirmed that
+`services.frequency` accepts `as_needed` and defaults to `one_time`.
+Security and performance advisors reported no new findings. The only other
+hosted migration outside the PR base belongs to the open appointment
+completion photos PR #126. Generated client types and application support
+remain deferred under the schema-only scope.
+
+All 18 hosted pgTAP suites passed their assertions. The member metadata
+suite's TAP output was captured in a temporary table so the API returned
+all six assertions. The optimizer suite's route and stop fixture lookups
+were limited to the test organizations for the hosted run. The checked-in
+test files were preserved.
