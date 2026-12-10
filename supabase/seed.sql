@@ -490,42 +490,42 @@ begin
   returning id into v_gst;
 
   insert into public.services (organization_id, name, description, unit, default_price_cents,
-                               default_duration_minutes, color, equipment, frequencies,
+                               default_duration_minutes, color, equipment, frequency,
                                season_start_month, season_end_month, precipitation_type,
                                precipitation_action, archived_at)
   select v_org, s.name, s.descr, s.unit::public.service_unit, s.price, s.minutes, s.color, s.equipment,
-         s.freqs::public.service_frequency[], s.m1, s.m2,
+         s.frequency::public.service_frequency, s.m1, s.m2,
          s.ptype::public.service_precipitation_type, s.pact::public.service_precipitation_action,
          case when s.archived then now() - interval '200 days' end
   from (values
     ('Lawn mowing', 'Mow, trim edges and blow off hard surfaces. Clippings mulched.',
-     'visit', 5500, 45, '#16a34a', '{Mower,String trimmer,Blower}'::text[], '{weekly,biweekly}'::text[],
+     'visit', 5500, 45, '#16a34a', '{Mower,String trimmer,Blower}'::text[], 'weekly',
      5::smallint, 10::smallint, 'rain', 'reschedule', false),
     ('Spring cleanup', 'Rake out winter debris, pick up gravel along the curb, first cut.',
-     'monthly', 32500, 150, '#84cc16', '{Rake,Blower,Trailer}', '{one_time}', 4, 5, 'none', 'none', false),
+     'monthly', 32500, 150, '#84cc16', '{Rake,Blower,Trailer}', 'one_time', 4, 5, 'none', 'none', false),
     ('Fall cleanup', 'Leaf removal from lawn and beds, final cut, haul away.',
-     'monthly', 29500, 150, '#d97706', '{Blower,Mulching mower,Trailer}', '{one_time}', 9, 11, 'none', 'none', false),
+     'monthly', 29500, 150, '#d97706', '{Blower,Mulching mower,Trailer}', 'one_time', 9, 11, 'none', 'none', false),
     ('Core aeration', 'Core aeration of the whole lawn. Mark sprinkler heads beforehand.',
-     'visit', 8900, 45, '#22c55e', '{Aerator}', '{one_time}', 4, 10, 'rain', 'reschedule', false),
+     'visit', 8900, 45, '#22c55e', '{Aerator}', 'one_time', 4, 10, 'rain', 'reschedule', false),
     ('Hedge trimming', 'Shape and trim hedges and shrubs, clippings hauled away.',
-     'hour', 6500, 60, '#15803d', '{Hedge trimmer,Ladder,Tarps}', '{one_time,monthly}', 5, 9, 'rain', 'reschedule', false),
+     'hour', 6500, 60, '#15803d', '{Hedge trimmer,Ladder,Tarps}', 'one_time', 5, 9, 'rain', 'reschedule', false),
     ('Fertilizer program', 'Five granular applications with weed control.',
-     'visit', 6900, 30, '#a3e635', '{Broadcast spreader}', '{monthly}', 5, 9, 'rain', 'reschedule', false),
+     'visit', 6900, 30, '#a3e635', '{Broadcast spreader}', 'monthly', 5, 9, 'rain', 'reschedule', false),
     ('Snow clearing', 'Driveway and walks cleared after 5 cm of snowfall.',
-     'visit', 6500, 30, '#0ea5e9', '{Plow truck,Snow blower,Shovels}', '{weekly,one_time}', 11, 3, 'snow', 'schedule', false),
+     'visit', 6500, 30, '#0ea5e9', '{Plow truck,Snow blower,Shovels}', 'weekly', 11, 3, 'snow', 'schedule', false),
     ('Sidewalk sanding', 'Sand and ice melt on walks and steps.',
-     'bag', 2500, 15, '#38bdf8', '{Spreader,Ice melt}', '{one_time,weekly}', 11, 3, 'snow', 'schedule', false),
+     'bag', 2500, 15, '#38bdf8', '{Spreader,Ice melt}', 'one_time', 11, 3, 'snow', 'schedule', false),
     ('Mulch installation', 'Shredded cedar mulch, 3 inch depth, beds edged.',
-     'yard', 9500, 60, '#92400e', '{Wheelbarrow,Trailer}', '{one_time}', 5, 9, 'rain', 'reschedule', false),
+     'yard', 9500, 60, '#92400e', '{Wheelbarrow,Trailer}', 'one_time', 5, 9, 'rain', 'reschedule', false),
     ('Sod installation', 'Grade, prep and lay Kentucky bluegrass sod.',
-     'sqft', 250, 240, '#4d7c0f', '{Sod cutter,Roller,Trailer}', '{one_time}', 5, 9, 'rain', 'reschedule', false),
+     'sqft', 250, 240, '#4d7c0f', '{Sod cutter,Roller,Trailer}', 'one_time', 5, 9, 'rain', 'reschedule', false),
     ('Gutter cleaning', 'Hand-clean gutters and flush downspouts.',
-     'linear_ft', 150, 90, '#64748b', '{Ladder,Gutter scoop}', '{one_time}', null, null, 'any', 'reschedule', false),
+     'linear_ft', 150, 90, '#64748b', '{Ladder,Gutter scoop}', 'one_time', null, null, 'any', 'reschedule', false),
     ('Holiday lighting', 'Install, maintain and take down roofline lights.',
-     'monthly', 45000, 180, '#e11d48', '{Ladder,Light clips}', '{one_time}', 11, 1, 'none', 'none', false),
+     'monthly', 45000, 180, '#e11d48', '{Ladder,Light clips}', 'one_time', 11, 1, 'none', 'none', false),
     ('Tree planting', 'Discontinued: now referred to a partner arborist.',
-     'hour', 8500, 120, '#166534', '{Auger}', '{one_time}', 5, 9, 'none', 'none', true)
-  ) as s(name, descr, unit, price, minutes, color, equipment, freqs, m1, m2, ptype, pact, archived);
+     'hour', 8500, 120, '#166534', '{Auger}', 'one_time', 5, 9, 'none', 'none', true)
+  ) as s(name, descr, unit, price, minutes, color, equipment, frequency, m1, m2, ptype, pact, archived);
 
   insert into public.service_default_taxes (organization_id, service_id, tax_rate_id)
   select v_org, id, v_gst from public.services where organization_id = v_org;
@@ -883,7 +883,7 @@ begin
     v_prop := (select id from public.properties
                where organization_id = v_org and client_id = v_client order by created_at, id limit 1);
 
-    v_freq := coalesce(r.freq, sv.frequencies[1]::text);
+    v_freq := coalesce(r.freq, sv.frequency::text);
     update public.quotes
     set property_id = v_prop,
         message = 'Thanks for reaching out! Pricing is below; let us know if you have any questions.',
@@ -1761,15 +1761,15 @@ begin
   returning id into v_gst;
 
   insert into public.services (organization_id, name, description, unit, default_price_cents, default_duration_minutes,
-                               color, equipment, frequencies, season_start_month, season_end_month,
+                               color, equipment, frequency, season_start_month, season_end_month,
                                precipitation_type, precipitation_action)
   values
     (v_org, 'Snow clearing', 'Residential driveway and walk, cleared after 5 cm.', 'visit', 5900, 25, '#0284c7',
-     '{Plow truck,Shovels}', '{weekly,one_time}', 11, 3, 'snow', 'schedule'),
+     '{Plow truck,Shovels}', 'weekly', 11, 3, 'snow', 'schedule'),
     (v_org, 'Lawn mowing', 'Mow and trim, clippings mulched.', 'visit', 4900, 40, '#65a30d',
-     '{Mower,String trimmer}', '{weekly,biweekly}', 5, 10, 'rain', 'reschedule'),
+     '{Mower,String trimmer}', 'weekly', 5, 10, 'rain', 'reschedule'),
     (v_org, 'Fall cleanup', 'Leaves out of lawn and beds, hauled away.', 'monthly', 27500, 150, '#c2410c',
-     '{Blower,Trailer}', '{one_time}', 9, 11, 'none', 'none');
+     '{Blower,Trailer}', 'one_time', 9, 11, 'none', 'none');
   insert into public.service_default_taxes (organization_id, service_id, tax_rate_id)
   select v_org, id, v_gst from public.services where organization_id = v_org;
   select jsonb_object_agg(name, id) into v_s from public.services where organization_id = v_org;

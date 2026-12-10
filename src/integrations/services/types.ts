@@ -19,7 +19,7 @@ export interface Service {
   is_active: boolean
   color: string
   equipment: Array<string>
-  frequencies: Array<Frequency>
+  frequency: Frequency
   precipitation_type: 'none' | 'rain' | 'snow' | 'any'
   precipitation_action: 'none' | 'schedule' | 'reschedule'
   /** Seasonal availability, months 1-12 inclusive (wraps over new year). Null = year-round. */

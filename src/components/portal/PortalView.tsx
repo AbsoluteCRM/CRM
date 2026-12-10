@@ -120,7 +120,7 @@ function ServiceRow({
   const seasonal = toSeasonal(s)
   const available = inSeason(seasonal, month)
   const meta = [
-    s.frequencies.map((f) => FREQ_LABEL[f]).join(' or '),
+    FREQ_LABEL[s.frequency],
     s.default_duration_minutes ? fmtDuration(s.default_duration_minutes) : null,
     seasonal.season ? seasonText(seasonal) : 'Year-round',
   ].filter(Boolean)

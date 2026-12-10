@@ -126,7 +126,7 @@ begin
         select s.id from public.services s
         where s.organization_id = o.id and s.archived_at is null and s.default_price_cents > 0
           and s.unit in ('visit', 'hour')
-          and s.frequencies && array['weekly', 'biweekly', 'monthly']::public.service_frequency[]
+          and s.frequency in ('weekly', 'biweekly', 'monthly')
         order by s.name);
 
       n_crews := coalesce(cardinality(crew_ids), 0);
@@ -180,11 +180,7 @@ begin
             select (kind = 'company') into is_company from public.clients
             where organization_id = o.id and id = prop_client;
 
-            freq := case
-              when 'weekly' = any (svc.frequencies) and (i % 4 <> 0 or not 'biweekly' = any (svc.frequencies)) then 'weekly'
-              when 'biweekly' = any (svc.frequencies) then 'biweekly'
-              when 'monthly' = any (svc.frequencies) then 'monthly'
-              else 'weekly' end;
+            freq := svc.frequency;
             every := case freq when 'biweekly' then 2 else 1 end;
             dow := 1 + (i * 5 + g) % 6;          -- Monday to Saturday
             dom := 3 + (i * 7) % 22;

@@ -24,7 +24,7 @@ export type PortalService = {
   default_price_cents: number | null
   default_duration_minutes: number | null
   color: string
-  frequencies: Array<Frequency>
+  frequency: Frequency
   season_start_month: number | null
   season_end_month: number | null
 }

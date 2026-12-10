@@ -101,3 +101,11 @@ status/message refresh; the remote database suites cover tenant and role gates.
 
 <img src="shots/converted-quote-job-desktop.png" alt="Converted quote with its job number and the Open job action" width="620">
 <img src="shots/converted-quote-job-phone.png" alt="Converted quote and its linked job in the phone request drawer" width="300">
+
+## Service frequency in the quote editor
+
+New catalog-backed lines show the selected service cadence. Editing a line with
+the same catalog service displays its saved cadence. Custom lines have a
+frequency selector.
+
+<img src="shots/catalog-line-frequency.png" alt="Catalog-backed quote line showing its saved weekly frequency" width="620">

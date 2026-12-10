@@ -27,7 +27,7 @@ export function toService(row: ServiceRow): Service {
     is_active: row.archived_at === null,
     color: row.color,
     equipment: row.equipment,
-    frequencies: row.frequencies,
+    frequency: row.frequency,
     precipitation_type: row.precipitation_type,
     precipitation_action: row.precipitation_action,
     season: start !== null && end !== null ? { start, end } : null,

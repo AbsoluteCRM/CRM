@@ -85,6 +85,8 @@ description, frequency, duration, season, and price where available. A sticky
 cart bar shows the count and Checkout action. The compact embed shares the
 catalog and checkout with a smaller page header.
 
+<img src="shots/portal-service-frequency.png" alt="Portal catalog showing weekly service and a monthly price" width="620">
+
 **States**
 
 - Loading, unknown organization, and portal loading errors use the existing
@@ -125,4 +127,4 @@ Portal service cards display “per month”
 for the `monthly` unit, replacing the former “per job” option. Monthly
 services remain available to internal Requests and its quote workflow; the
 internal request list does not add a pricing-unit column. Pricing units are
-independent of the service's offered visit frequencies.
+independent of the service's visit frequency.

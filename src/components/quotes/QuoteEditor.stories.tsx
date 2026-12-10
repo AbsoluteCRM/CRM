@@ -23,7 +23,7 @@ const services = [
     default_duration_minutes: 60,
     color: '#7fb547',
     equipment: [],
-    frequencies: ['one_time'],
+    frequency: 'biweekly',
     precipitation_type: 'none',
     precipitation_action: 'none',
     season_start_month: null,
@@ -137,6 +137,10 @@ export const DraftEditing: Story = {
       SERVICE,
     )
     await expect(canvas.getByLabelText('Unit price ($)')).toHaveValue('120.00')
+    await expect(canvas.getByLabelText('Service frequency')).toHaveValue(
+      'biweekly',
+    )
+    await expect(canvas.getByLabelText('Service frequency')).toBeDisabled()
     await userEvent.clear(canvas.getByLabelText('Quantity'))
     await userEvent.type(canvas.getByLabelText('Quantity'), '1.5')
     await userEvent.click(canvas.getByRole('button', { name: /GST/ }))
@@ -149,7 +153,7 @@ export const DraftEditing: Story = {
       quantity: 1.5,
       unitPriceCents: 12000,
       isOptional: true,
-      frequency: 'one_time',
+      frequency: 'biweekly',
       seasonStartMonth: null,
       seasonEndMonth: null,
       taxRateIds: [GST],
