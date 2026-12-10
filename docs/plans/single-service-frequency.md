@@ -126,8 +126,8 @@ Local advisors reported no issues. A populated seed loaded successfully. The
 upgrade and rollback were rehearsed with legacy arrays in a rolled-back
 transaction. Browser verification covered the Services editor, portal checkout
 and staff draft creation. The service types were generated from the migrated
-local schema, retaining unrelated hosted generator metadata. The shared
-database cutover and hosted type check remain pending.
+local schema, retaining unrelated hosted generator metadata. Production type
+generation later matched the committed file byte for byte after formatting.
 
 The independent reviewer and security reviewer passed the corrected
 implementation at `9f3662f`. The reviewer noted that the desktop captures
@@ -135,6 +135,23 @@ use a taller viewport and omit the desktop suffix. All three captures are
 linked from their UI records. Security found no new issues. Existing direct
 Data API access for authorized draft-line editors retains the prior column
 grants.
+
+### Production cutover
+
+On December 10, 2026, the user confirmed there were no app deployments using
+the database. The migration was applied with the Supabase CLI to the
+production project using its committed version, `20261210000000`. The
+production history matched all 49 branch migrations after the push. The
+legacy arrays were captured before the push. All 23 service cadences matched
+the backfill, all 52 saved quote-line frequencies were unchanged, and the
+production portal RPC returned the scalar contract. The advisors reported no
+new findings. All 625 production pgTAP assertions passed across three runs.
+The hosted test launcher needed a transaction-local switch to the existing
+`postgres` role. The optimizer test copy scoped its fixture lookups to its
+test organization to avoid matching pre-existing routes. Neither adjustment
+changed the repository tests or persisted database state. Application
+deployment and production browser testing did not apply. The running-app
+checks used the isolated local database.
 
 ## Scope-change log
 
