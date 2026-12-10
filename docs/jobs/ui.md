@@ -2,10 +2,10 @@ See the [design record README](../design/README.md) for the visual system and
 screen-spec conventions. This file covers only the Jobs screens' route maps so
 far; the rest of `/jobs` predates the design record.
 
-| Screen                | Route              | What it shows                               |
-| --------------------- | ------------------ | ------------------------------------------- |
-| Routes & dispatch     | `/jobs`            | One crew's day on a map, with its stop list |
-| Job drawer, Route tab | overlay on `/jobs` | The job's crew route, with this job ringed  |
+| Screen                | Route              | What it shows                                                |
+| --------------------- | ------------------ | ------------------------------------------------------------ |
+| Routes & dispatch     | `/jobs`            | Every crew's day on a map, one in detail, with its stop list |
+| Job drawer, Route tab | overlay on `/jobs` | The job's crew route, with this job ringed                   |
 
 ## Routes & dispatch
 
@@ -21,25 +21,45 @@ The stop list sits in the right column. The map is the shared OpenLayers
 pins in the crew colour at each property's location, completed stops faded,
 the yard as a dark tile with a lime warehouse glyph, and straight legs from the
 yard through each stop and back, labelled with estimated drive minutes (the
-leg back to the yard is unlabelled). Attribution is always shown.
+leg back to the yard is unlabelled). The other visible crews' days are drawn
+on the same map in their crew colour as thin, faded lines from their yard
+through their placed stops and back, with small dots and no numbers, beneath
+the selected crew. Attribution is always shown.
+
+<img src="shots/routes-dispatch-desktop-all-crews.png" alt="Routes and dispatch: Truck 3's numbered route with the day's other crews drawn faded in their colours" width="620">
 
 **States**:
 
 - Loading: a sage skeleton fills the map box until the map chunk loads.
-- No stops on the day: the existing "No stops on this day" empty state, no map.
+- The selected crew has no stops but another crew does: the map stays, with
+  the other crews' routes and a "No stops for <crew> on this day" note over
+  it; the tiles show 0 and —.
+- No visible crew has stops on the day: the existing "No stops on this day"
+  empty state, no map.
+
+<img src="shots/routes-dispatch-desktop-empty-crew.png" alt="Routes and dispatch with Enhancements selected on a day it has no stops: a note over the map and the other crews' routes still drawn" width="620">
 - Stops without a location (for example a client added in the demo store,
   until phase 2 geocodes addresses): numbered as usual and listed under the
   map in a "Not on the map" box.
 - No basemap configured: pins and legs on a plain background, with a small
   "Basemap not configured" note.
 
-**Interactions**: Clicking a pin opens that job's drawer. The pointer turns
-into a hand over pins. Pan and zoom with the buttons, drag, or wheel; the view
-re-frames the yard and stops when the crew or date changes.
+**Interactions**: Clicking a pin of the selected crew opens that job's
+drawer. Clicking another crew's faded line or dot switches the crew switcher,
+tiles and stop list to that crew (it doesn't open a job); a click on the
+selected crew's own line does nothing. The pointer turns into a hand over pins
+and other routes. Pan and zoom with the buttons, drag, or wheel. The view
+frames every visible crew's yard and placed stops, so it re-frames when the
+date changes but not when the crew does. Workers see only their own crew, so
+no other routes are drawn for them. The crew switcher stays the keyboard path.
 
-**Data**: The demo tenant store (`useTenant()`); `Property.location` is lon/lat
-(mirroring `properties.location`), and the yard is `depotLonLat(org.city)`.
-Drive estimates still use the demo grid until the optimizer lands (ADR 0006).
+**Decisions**: All crews on one map, others faded (2026-12-10); see
+[decisions](../design/decisions.md) and the
+[plan](../plans/route-map-all-routes.md).
+
+**Data**: Live, through `useJobBoard` for the date (the jobs board rows and
+crews, with each crew's yard). Stop positions are the properties' lon/lat.
+Drive minutes are straight-line estimates (`src/components/crm/route.ts`).
 
 **Origin**: Built without a mock; the pins and yard copy the earlier schematic
 map.
@@ -57,17 +77,18 @@ map.
 date, above the crew summary and stop list. The current job's pin is larger
 with a lime ring.
 
-**States**: As Routes & dispatch; "No crew assigned" shows the existing empty
-state instead of a map.
+**States**: Loading, stops without a location and no basemap are as Routes &
+dispatch. Only the job's own crew is drawn (no other routes), and "No crew
+assigned" shows the existing empty state instead of a map.
 
 **Interactions**: Pan and zoom; pins are not clickable here (the drawer is
 already on the job).
 
-**Data**: As Routes & dispatch.
+**Data**: The job's crew and date from the same jobs board.
 
 **Origin**: Built without a mock.
 
 **Code**: `src/components/crm/JobDrawer.tsx` (`RouteTab`),
 `src/components/crm/RouteMap.tsx`.
 
-**Shots**: pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/jobs-desktop-routes.png` and `shots/jobs-desktop-drawer-route.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
+**Shots** (drawer and the original single-route map): pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/jobs-desktop-routes.png` and `shots/jobs-desktop-drawer-route.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.

@@ -1,8 +1,8 @@
 See the [design record README](../design/README.md) for the visual system and screen-spec conventions.
 
-| Screen        | Route            | What it shows                                                                      |
-| ------------- | ---------------- | ---------------------------------------------------------------------------------- |
-| Route Builder | `/route-builder` | The day's real routes, the scheduled visits not yet routed, and a map of one route |
+| Screen        | Route            | What it shows                                                                        |
+| ------------- | ---------------- | ------------------------------------------------------------------------------------ |
+| Route Builder | `/route-builder` | The day's real routes, the scheduled visits not yet routed, and a map of every route |
 
 ## Route Builder
 
@@ -15,7 +15,10 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Create route** pairs the page-level date filter with a crew dropdown and a Create route button. The dropdown lists only crews with no route on that date and preselects the first.
 - **Build routes from service areas** is a card with one button for the selected date and, after a run, the result (see Interactions). It is hidden when the viewer cannot manage jobs.
 - **Existing routes** is a responsive board of rounded paper cards, beside **Available jobs** on desktop and above it on phone. Each route card has its own selection button, a status badge, a crew dropdown, the date, stop count, on-site duration, and ordered visit cards with drag handles on draft and optimized routes. A draft route with no stops also shows a delete button.
-- Beneath the board, the selected route is drawn on the OpenLayers map ([ADR 0014](../database/decisions/0014-map-provider.md)): numbered pins in the crew colour joined by straight lines. Stops with no coordinates are listed under the map ([Calendar UI](../calendar/ui.md) shows the same pattern). No depot is drawn.
+- On wide screens the service area map sits beside the board (the shared editor, see [Service areas](../service-areas/ui.md)), on the OpenLayers map ([ADR 0014](../database/decisions/0014-map-provider.md)). The selected route is drawn over the areas: numbered pins in the crew colour joined by the road line, or straight lines before optimization, with a "<crew> route · N stops" pill. No depot is drawn.
+- The day's other routes with placed stops are drawn on the same map in their crew colour as thin (3 px), faded lines with small dots and no numbers. They draw above the area fills and below the selected route. Routes follow the crew colour, which can differ from an area's own colour (in the seed, "SE Calgary" and "Downtown core").
+
+<img src="shots/route-builder-desktop-all-routes.png" alt="Route Builder: Truck 1's numbered route over the service areas, with the day's four other routes drawn faded in their crew colours" width="620">
 
 **Data**: Live, through the `routes` tRPC router ([plan](../plans/route-builder-live-data.md)).
 
@@ -42,6 +45,9 @@ See the [design record README](../design/README.md) for the visual system and sc
 - Drag a visit card from Available jobs onto a draft, optimized, or published route to append it. Drag existing stops between draft and optimized routes, or drag them back to Available jobs. A route card or crew tab highlights when it accepts the drag. Separate drag types identify available visits and routed stops, and the drop is checked against the current board.
 - Add, remove, Move to route (dropdown plus Move), and up/down controls are the keyboard and touch equivalents; they call the same procedures. A live status announces each change and each refused action.
 - Search matches customer, address, job number and service title in the pool.
+- Clicking another route's faded line or dot on the map selects that route, exactly as its chip does: the chip, the route card and the numbered route on the map all switch. The pointer is a hand over a route. The map frames every route of the day together, so selecting one never moves the view; with no placed stops it frames the city. A click on the selected route, or on one of its pins, does nothing; a click on a route never selects the area under it, and a click on empty area space still selects the area. While an area or city is being drawn, edited or picked, route clicks do nothing. Keyboard and screen-reader users keep the route chips.
+
+<img src="shots/route-builder-desktop-route-selected-from-map.png" alt="Route Builder after clicking Truck 4's faded route on the map: Truck 4's chip, card and numbered route are selected, and the view hasn't moved" width="620">
 - Moves, adds, removes and reorders update the board first. If the server refuses, the board is restored to the snapshot and a toast reports the error; after every mutation the board refetches. Mutations run one at a time, in the order made. Create, crew change and delete wait for the server.
 
 - Build routes from service areas calls `routes.generateDrafts` for the date. While it runs the button reads "Building routes…" and is disabled. On success a result panel (`role=status`) states how many visits were placed on how many new routes, says when visits went onto routes that already existed, and says how many eligible visits remain when the per-call cap (500) was hit. Each visit it could not place is listed with its customer and address, the reason, and a way to fix it:
@@ -60,6 +66,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Crew at creation.** The earlier prototype made crew-less templates, which have no database row. A route now needs a crew when it is created, and changing the crew replaces the route inside one transaction. Making `crew_id` nullable would have changed the routes contract and is left for Eric to decide.
 - **Editable statuses.** Draft and optimized routes allow stop changes. Published routes accept additions at the end and retain the order and sequence numbers of existing stops. In-progress and completed routes are locked.
 - **Build is a button, not automatic** (roadmap Q6). Stops are ordered by straight-line distance only (nearest neighbour, then 2-opt) and carry a distance but no travel time or arrival; road-based ordering and ETAs arrive with the optimizer.
+- **Every route on the map** (2026-12-10). The user asked to see all of the day's routes in their colours and to pick one by clicking it. Others fade and the selection pops, and the map frames all routes so a selection doesn't jump. See [decisions](../design/decisions.md) and the [plan](../plans/route-map-all-routes.md).
 - **Reorder.** Up/down send the route's whole new order (`reorderStops`); drag between routes sends one move (`moveStop`).
 
 **Origin**: Built from the approved [Route Builder template plan](../plans/route-builder-template.md) (PR #63) and the [live data plan](../plans/route-builder-live-data.md), following the maps roadmap (PR #89).
@@ -75,15 +82,15 @@ See the [design record README](../design/README.md) for the visual system and sc
 - Decisions: the optimizer reorders within a route and never moves a visit between crews; the straight-line order is the fallback and default; polylines are encoded at precision 5 and stored in `routes.polyline`. Setup is in the [ops guide](../ops/optimizer.md); data in [ADR 0016](../database/decisions/0016-optimizer-integration.md).
 - Code: `OptimizePanel.tsx`, `optimize-format.ts`, `useOptimization` in `src/integrations/routes/routes.ts`; server in `src/server/optimizer/` and `src/server/trusted/optimization-runner.ts`.
 - Verification: `routes.optimize.test.ts` (role gating, cross-tenant, multi-org, provider failure, malformed solver response, locked stops, double press, stale flag), `src/server/optimizer/*.test.ts`, `optimization-runner.test.ts`, `supabase/tests/optimizer_apply_results_test.sql` (run on a local Postgres shim, not on Supabase), and stories for every panel state plus a live optimize. Not exercised against a real VROOM/OSRM.
-- **Shots**: pending (large-file uploads are refused in the build environment).
+- **Shots**: none yet for the optimize panel.
 
 **Plan**: [Auto-assign routes](../plans/auto-assign-routes.md) (stacked on the live data plan).
 
-**Code**: `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilder.tsx` (props-driven view), `DraftRoutesPanel.tsx` (build button and result), `RouteBuilderLive.tsx` (wiring), `RouteBuilder.stories.tsx`, `src/integrations/routes/routes.ts` (queries, optimistic mutations), `src/integrations/trpc/routes.ts`.
+**Code**: `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilder.tsx` (props-driven view; `areas` receives the selected route, the others and `onSelectRoute`), `src/components/service-areas/AreaMap.tsx` and `AreaMapLayers.tsx` (route clicks versus area clicks), `src/components/map/` (`otherRoutes`, `onSelectRoute`), `DraftRoutesPanel.tsx` (build button and result), `RouteBuilderLive.tsx` (wiring), `RouteBuilder.stories.tsx`, `src/integrations/routes/routes.ts` (queries, optimistic mutations), `src/integrations/trpc/routes.ts`.
 
 **Verification**: Procedure tests (`routes.test.ts`, `routes.mutations.test.ts`) cover the org filter, role gating, cross-tenant and multi-org callers, validation and error mapping. `src/integrations/routes/routes.test.ts` covers the optimistic patches. The pgTAP file `supabase/tests/route_builder_rpcs_test.sql` covers the functions. Stories cover loading, error, empty, locked and populated states and button and drag actions. Against an in-memory tRPC link with the real hooks they cover load, move, add, reorder, remove, failed-move rollback, create, delete, crew change, date change and retry. Build routes: `routes.generate.test.ts` (access, org scoping, errors, result shape), `supabase/tests/generate_draft_routes_test.sql` (assignment, rotation, preferred crew, each reason, overlap priority, idempotency, locked and published routes, the cap, cross-org, roles), and stories for the result, each reason, progress, failure, hidden button and the live refresh. Not yet exercised against a live Supabase project: the migration is unapplied there.
 
-**Shots**: pending. Git LFS uploads are refused in the environment that built this, so the old mock screenshots were removed rather than left describing a different screen.
+**Shots**: the all-routes map shots above, and the schedule and publication shots below. The build-routes and optimize panels have none yet.
 
 ## Schedule links and publication
 

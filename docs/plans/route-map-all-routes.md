@@ -3,7 +3,7 @@
 - **Slug / branch**: `route-map-all-routes` / `feat/route-map-all-routes`
 - **Tier**: full (a `feat/` change across the shared map, Route Builder and
   the Jobs route, which is a security-gated path)
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 95%, because scope, colour, selection style and both screens
   are user answers, and the data needed (every route's stops, colour and road
   path for the day) is already loaded on both screens (verified in
