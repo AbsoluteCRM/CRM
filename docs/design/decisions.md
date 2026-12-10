@@ -169,3 +169,13 @@ editing an area. When the selected dispatch crew has no stops, the map stays
 with a note instead of the empty state. The chips and crew switcher remain the
 keyboard path. See [Route Builder UI](../route-builder/ui.md),
 [Jobs UI](../jobs/ui.md) and the [plan](../plans/route-map-all-routes.md).
+
+## 2026-12-10 — One frequency per service
+
+The Services editor uses a single frequency selector. The portal shows that
+cadence with the catalog price and billing unit. Staff see the copied cadence
+on catalog-backed quote lines and can choose a cadence on custom lines.
+Existing catalog-backed lines show their saved cadence. This supersedes the
+earlier catalog design that allowed several frequency badges on one service.
+
+See the [single service frequency plan](../plans/single-service-frequency.md).

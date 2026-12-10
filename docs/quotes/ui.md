@@ -107,3 +107,5 @@ status/message refresh; the remote database suites cover tenant and role gates.
 New catalog-backed lines show the selected service cadence. Editing a line with
 the same catalog service displays its saved cadence. Custom lines have a
 frequency selector.
+
+<img src="shots/catalog-line-frequency.png" alt="Catalog-backed quote line showing its saved weekly frequency" width="620">

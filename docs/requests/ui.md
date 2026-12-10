@@ -85,6 +85,8 @@ description, frequency, duration, season, and price where available. A sticky
 cart bar shows the count and Checkout action. The compact embed shares the
 catalog and checkout with a smaller page header.
 
+<img src="shots/portal-service-frequency.png" alt="Portal catalog showing weekly service and a monthly price" width="620">
+
 **States**
 
 - Loading, unknown organization, and portal loading errors use the existing

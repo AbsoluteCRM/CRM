@@ -2,7 +2,7 @@
 
 - **Slug / branch** `single-service-frequency` / `feat/single-service-frequency`
 - **Tier** Full, because the change spans schema, API and UI.
-- **Status** Approved
+- **Status** Implemented
 - **Confidence** 95%. The user confirmed the scope and the legacy backfill. Existing catalog, quote and cart code establishes the behavior to preserve.
 - **Plan-mode file** `docs/plans/single-service-frequency.md`, uncommitted.
 
@@ -111,6 +111,21 @@ Apply the workflow Definition of done. Verify legacy arrays, scalar creation and
 Round 1 found two blockers. The portal quotes are populated at staff draft creation, and compatibility cleanup depended on a post-merge deployment while the repository requires database review before merge. The plan now targets draft creation and uses the approved maintenance cutover. It also explicitly includes the two affected pgTAP suites.
 
 Round 2 found that catalog and draft RPC roles needed separate entries, generated types had to land with the revised TypeScript callers, and rollback needed to reconcile the remote migration history. The plan also accounts for legacy array storage order and documents the affected request and quote tables. Round 3 verified the migration-history fix and found two further cases: multidimensional arrays and an app rollback after merge. The draft now uses ordered unnesting and coordinates a post-merge application revert with the database revert. Rehearse a stale browser tab across cutover and verify that reloading restores the current form. The workflow’s three audit rounds are complete. The user directed implementation after disclosure that the final amendments had not been re-audited. Record this as the approval override.
+
+### Implementation review
+
+The first review identified outstanding screenshots, the design decision record,
+and the plan status. This revision records the implementation and adds the three
+running-app screenshots and the design decision.
+
+Local verification passed TypeScript, lint, formatting, build, all 1,182 tests
+with Geoapify disabled and two browser workers, and all 625 pgTAP tests.
+Local advisors reported no issues. A populated seed loaded successfully. The
+upgrade and rollback were rehearsed with legacy arrays in a rolled-back
+transaction. Browser verification covered the Services editor, portal checkout
+and staff draft creation. The service types were generated from the migrated
+local schema, retaining unrelated hosted generator metadata. The shared
+database cutover and hosted type check remain pending.
 
 ## Scope-change log
 

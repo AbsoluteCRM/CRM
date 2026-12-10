@@ -42,3 +42,5 @@ The service card and Add/Edit pricing-unit select use “per month” for
 `monthly`. The former “per job” unit is removed. Existing services using that
 unit migrate to monthly pricing; new forms still initially select “per visit”.
 The Service frequency selector sets one cadence for the service independently of its pricing unit.
+
+<img src="shots/service-frequency.png" alt="Services editor with one frequency selector" width="620">
