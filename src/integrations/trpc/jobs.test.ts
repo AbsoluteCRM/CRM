@@ -756,6 +756,59 @@ describe('jobs: completion photos', () => {
     },
   )
 
+  it('loads beyond the Data API cap with a stable cursor for equal timestamps', async () => {
+    const created = '2026-12-10T16:00:00+00:00'
+    const rows = Array.from({ length: 1001 }, (_, index) => ({
+      request_id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+      kind: 'after',
+      public_url: `https://images.example.com/${index}.png`,
+      created_at: created,
+    }))
+    fake.results.visits = [{ data: [{ id: VISIT }], error: null }]
+    fake.results.visit_completion_photos = [
+      { data: rows.slice(0, 1000), error: null },
+      { data: rows.slice(1000), error: null },
+    ]
+    fake.rpc = { data: true, error: null }
+    const result = await caller().jobs.completionPhotos({
+      organizationId: ORG,
+      visitId: VISIT,
+    })
+    expect(result.photos.map(({ id }) => id)).toEqual(
+      rows.map(({ request_id }) => request_id),
+    )
+    expect(fake.callsTo('visit_completion_photos.limit')).toEqual([
+      ['visit_completion_photos.limit', 1000],
+      ['visit_completion_photos.limit', 1000],
+    ])
+    expect(fake.callsTo('visit_completion_photos.or')).toEqual([
+      [
+        'visit_completion_photos.or',
+        `created_at.gt.${created},and(created_at.eq.${created},request_id.gt.${rows[999].request_id})`,
+      ],
+    ])
+    expect(fake.callsTo('visit_completion_photos.eq')).toEqual([
+      ['visit_completion_photos.eq', 'organization_id', ORG],
+      ['visit_completion_photos.eq', 'visit_id', VISIT],
+      ['visit_completion_photos.eq', 'organization_id', ORG],
+      ['visit_completion_photos.eq', 'visit_id', VISIT],
+    ])
+  })
+
+  it('rejects a queued query bound to a previous viewer before reading the visit', async () => {
+    fake.user = { id: VISIT }
+    await expect(
+      caller().jobs.completionPhotos({
+        organizationId: ORG,
+        visitId: VISIT,
+        viewerId: OTHER,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(fake.called('visits.select')).toBe(false)
+    expect(fake.called('visit_completion_photos.select')).toBe(false)
+    expect(fake.called('rpc')).toBe(false)
+  })
+
   it('does not read photos for an invisible visit or another company', async () => {
     await expect(
       caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),

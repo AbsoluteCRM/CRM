@@ -20,10 +20,14 @@ export function photoFileError(file: File) {
   return null
 }
 
-export function useCompletionPhotos(organizationId: string, visitId: string) {
+export function useCompletionPhotos(
+  organizationId: string,
+  visitId: string,
+  viewerId: string,
+) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const input = { organizationId, visitId }
+  const input = { organizationId, visitId, viewerId }
   const query = useQuery({
     ...trpc.jobs.completionPhotos.queryOptions(input),
     retry: false,

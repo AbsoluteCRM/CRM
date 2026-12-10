@@ -421,6 +421,44 @@ const completionPhotosOutput = z.object({
   ),
 })
 
+// Supabase Data API caps each response at 1,000 rows.
+const COMPLETION_PHOTO_PAGE_SIZE = 1000
+
+async function officeCompletionPhotos(
+  supabase: Supabase,
+  organizationId: string,
+  visitId: string,
+) {
+  const photos = []
+  let cursor: { created_at: string; request_id: string } | undefined
+  do {
+    let pageQuery = supabase
+      .from('visit_completion_photos')
+      .select('request_id, kind, public_url, created_at')
+      .eq('organization_id', organizationId)
+      .eq('visit_id', visitId)
+    if (cursor)
+      pageQuery = pageQuery.or(
+        `created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},request_id.gt.${cursor.request_id})`,
+      )
+    const { data, error } = await pageQuery
+      .order('created_at')
+      .order('request_id')
+      .limit(COMPLETION_PHOTO_PAGE_SIZE)
+    if (error) throw dbError(error)
+    for (const photo of data) {
+      photos.push({
+        id: photo.request_id,
+        kind: photo.kind,
+        url: photo.public_url,
+      })
+    }
+    cursor =
+      data.length === COMPLETION_PHOTO_PAGE_SIZE ? data.at(-1) : undefined
+  } while (cursor)
+  return photos
+}
+
 export const jobsRouter = {
   /**
    * Visits between `from` and `to` (inclusive, company dates), with the
@@ -467,9 +505,16 @@ export const jobsRouter = {
   }),
 
   completionPhotos: organizationProcedure
-    .input(visitInput)
+    .input(visitInput.extend({ viewerId: z.uuid().optional() }))
     .output(completionPhotosOutput)
     .query(async ({ ctx, input }) => {
+      // The viewer ID partitions the browser cache. Authorize using the
+      // current request even if a queued client query used another identity.
+      if (input.viewerId !== undefined && input.viewerId !== ctx.user.id)
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Photo viewer changed',
+        })
       const organizationId = ctx.organizationId
       const { visitId } = input
       const args = { p_organization_id: organizationId, p_visit_id: visitId }
@@ -493,24 +538,13 @@ export const jobsRouter = {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Visit not found' })
       }
       const [photos, capability] = await Promise.all([
-        ctx.supabase
-          .from('visit_completion_photos')
-          .select('request_id, kind, public_url')
-          .eq('organization_id', organizationId)
-          .eq('visit_id', visitId)
-          .order('created_at')
-          .order('request_id'),
+        officeCompletionPhotos(ctx.supabase, organizationId, visitId),
         ctx.supabase.rpc('visit_completion_photo_can_upload', args),
       ])
-      if (photos.error) throw dbError(photos.error)
       if (capability.error) throw dbError(capability.error)
       return completionPhotosOutput.parse({
         canUpload: capability.data,
-        photos: photos.data.map((photo) => ({
-          id: photo.request_id,
-          kind: photo.kind,
-          url: photo.public_url,
-        })),
+        photos,
       })
     }),
 

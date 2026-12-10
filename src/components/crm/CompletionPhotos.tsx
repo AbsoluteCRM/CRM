@@ -4,13 +4,14 @@ import { Camera, Upload } from 'lucide-react'
 import {
   photoFileError,
   photoTypes,
+  useCompletionPhotos,
 } from '#/integrations/jobs/completion-photos'
 import type {
   CompletionPhoto,
   PendingPhoto,
   PhotoKind,
 } from '#/integrations/jobs/completion-photos'
-import { Btn } from './ui'
+import { Alert, Btn } from './ui'
 
 const kinds: Array<PhotoKind> = ['before', 'after']
 
@@ -48,6 +49,55 @@ function SavedPhoto({
         onError={() => setFailed(true)}
       />
     </a>
+  )
+}
+
+export function VisitCompletionPhotos({
+  organizationId,
+  visitId,
+  viewerId,
+  disabled,
+  onPendingChange,
+}: {
+  organizationId: string
+  visitId: string
+  viewerId: string
+  disabled: boolean
+  onPendingChange: (pending: boolean) => void
+}) {
+  const { query, upload } = useCompletionPhotos(
+    organizationId,
+    visitId,
+    viewerId,
+  )
+  // A failed background refetch can retain the previous successful data.
+  const { isError } = query
+  useEffect(() => {
+    if (isError) onPendingChange(false)
+  }, [isError, onPendingChange])
+
+  return (
+    <>
+      {query.isPending ? (
+        <p role="status" className="text-sm text-(--ink-3)">
+          Loading photos…
+        </p>
+      ) : query.isError ? (
+        <Alert tone="info" title="Couldn’t load photos">
+          <Btn size="sm" variant="outline" onClick={() => void query.refetch()}>
+            Retry loading photos
+          </Btn>
+        </Alert>
+      ) : null}
+      {query.isSuccess && (
+        <CompletionPhotos
+          photos={query.data.photos}
+          canUpload={query.data.canUpload && !disabled}
+          upload={upload}
+          onPendingChange={onPendingChange}
+        />
+      )}
+    </>
   )
 }
 

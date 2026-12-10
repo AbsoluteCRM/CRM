@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -43,8 +43,8 @@ import {
   TextInput,
 } from './ui'
 import { toast } from '#/lib/toast'
-import { useCompletionPhotos } from '#/integrations/jobs/completion-photos'
-import { CompletionPhotos } from './CompletionPhotos'
+import { useAuth } from '#/integrations/auth/context'
+import { VisitCompletionPhotos } from './CompletionPhotos'
 import RouteMap from './RouteMap'
 import { buildRoute, optimizeOrder, totalDrive } from './route'
 import { fmtDate, fmtDuration, fmtTime, initials, money } from './format'
@@ -78,6 +78,7 @@ export default function JobDrawer({
   onClose: () => void
 }) {
   const organizationId = useActiveOrgId()
+  const viewerId = useAuth().user?.id
   const access = useRole()
   const office = access.can('manageJobs')
   const cached = useCachedRow(jobId, organizationId)
@@ -217,9 +218,10 @@ export default function JobDrawer({
         />
       )}
       {tab === 'route' && <RouteTab job={job} board={board} />}
-      {tab === 'completion' && organizationId && (
+      {tab === 'completion' && organizationId && viewerId && (
         <CompletionTab
-          key={`${organizationId}:${job.id}`}
+          key={`${viewerId}:${organizationId}:${job.id}`}
+          viewerId={viewerId}
           organizationId={organizationId}
           job={job}
           canWork={canWork}
@@ -633,17 +635,18 @@ function RouteTab({
 
 function CompletionTab({
   organizationId,
+  viewerId,
   job,
   canWork,
   onDone,
 }: {
   organizationId: string
+  viewerId: string
   job: JobRow
   canWork: boolean
   onDone: () => void
 }) {
   const jobs = useJobMutations()
-  const { query, upload } = useCompletionPhotos(organizationId, job.id)
   const [notes, setNotes] = useState(job.completionNotes)
   const [pendingPhoto, setPendingPhoto] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -655,6 +658,11 @@ function CompletionTab({
     }
   }, [])
 
+  const onPendingChange = useCallback((pending: boolean) => {
+    setPendingPhoto(pending)
+    if (!pending) setConfirmDiscard(false)
+  }, [])
+
   async function complete() {
     if ((await jobs.complete(job.id, notes)) && mounted.current) {
       toast(`${job.number} completed`)
@@ -664,28 +672,13 @@ function CompletionTab({
 
   return (
     <div className="space-y-5">
-      {query.isPending ? (
-        <p role="status" className="text-sm text-(--ink-3)">
-          Loading photos…
-        </p>
-      ) : query.isError ? (
-        <Alert tone="info" title="Couldn’t load photos">
-          <Btn size="sm" variant="outline" onClick={() => void query.refetch()}>
-            Retry loading photos
-          </Btn>
-        </Alert>
-      ) : null}
-      {query.data && (
-        <CompletionPhotos
-          photos={query.data.photos}
-          canUpload={query.data.canUpload && !query.isError && !jobs.pending}
-          upload={upload}
-          onPendingChange={(pending) => {
-            setPendingPhoto(pending)
-            if (!pending) setConfirmDiscard(false)
-          }}
-        />
-      )}
+      <VisitCompletionPhotos
+        organizationId={organizationId}
+        visitId={job.id}
+        viewerId={viewerId}
+        disabled={jobs.pending}
+        onPendingChange={onPendingChange}
+      />
       <Field
         label="Completion notes"
         hint="Visible to the office and on the client’s service history."
