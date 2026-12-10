@@ -129,6 +129,7 @@ Round 2 passed. The auditor verified the legacy API contract, quote permissions 
 ### Review
 
 - Round 1 reviewer requested a test that forces quote line seeding to fail. The expanded cart pgTAP suite forces an overflow during quote total calculation, asserts that the quote, line items, status update and number allocation roll back, and then verifies a subsequent draft succeeds.
+- Round 2 reviewer confirmed the rollback coverage and found missing assertions for the catalog defaults previously checked by the application test. Cart and legacy draft tests now assert service identity, order, quantity, price, required status, the first configured frequency, and season months. All 15 cart pgTAP assertions passed on the linked project using rolled-back fixtures.
 
 ## Scope-change log
 

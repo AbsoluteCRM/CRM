@@ -30,6 +30,10 @@ with services as (
 )
 insert into _ids select name, id from services;
 
+update public.services
+set frequencies = '{weekly,monthly}', season_start_month = 5, season_end_month = 9
+where id = (select id from _ids where key = 'Cart Mowing');
+
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
   $$select public.submit_request_cart('pgtap-cart-a',
@@ -94,10 +98,18 @@ select set_config('role', 'authenticated', true);
 
 insert into _ids select 'quote', public.create_request_quote_draft(
   (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'cart'));
-insert into _tap (line) select is(
-  (select string_agg(description, ', ' order by position) from public.quote_line_items
-    where quote_id = (select id from _ids where key = 'quote') and quantity = 1),
-  'Cart Cleanup, Cart Mowing', 'draft includes archived requested services in order with quantity one');
+insert into _tap (line) select results_eq(
+  $$select position, service_id, description, quantity, unit_price_cents, is_optional,
+      frequency, season_start_month, season_end_month
+    from public.quote_line_items
+    where quote_id = (select id from _ids where key = 'quote')
+    order by position$$,
+  $$values
+    (1, (select id from _ids where key = 'Cart Cleanup'), 'Cart Cleanup', 1::numeric,
+      8000::bigint, false, 'one_time'::public.service_frequency, null::smallint, null::smallint),
+    (2, (select id from _ids where key = 'Cart Mowing'), 'Cart Mowing', 1::numeric,
+      3000::bigint, false, 'weekly'::public.service_frequency, 5::smallint, 9::smallint)$$,
+  'draft seeds required lines in cart order with the catalog defaults, including archived services');
 
 update public.quote_line_items set quantity = 2
 where quote_id = (select id from _ids where key = 'quote') and position = 1;
@@ -111,9 +123,14 @@ insert into _tap (line) select is(
 
 insert into _ids select 'legacy_quote', public.create_request_quote_draft(
   (select id from _ids where key = 'pgtap-cart-a'), (select id from _ids where key = 'legacy'));
-insert into _tap (line) select is(
-  (select description from public.quote_line_items where quote_id = (select id from _ids where key = 'legacy_quote')),
-  'Cart Mowing', 'a legacy request seeds its original service');
+insert into _tap (line) select results_eq(
+  $$select position, service_id, description, quantity, unit_price_cents, is_optional,
+      frequency, season_start_month, season_end_month
+    from public.quote_line_items
+    where quote_id = (select id from _ids where key = 'legacy_quote')$$,
+  $$values (1, (select id from _ids where key = 'Cart Mowing'), 'Cart Mowing', 1::numeric,
+    3000::bigint, false, 'weekly'::public.service_frequency, 5::smallint, 9::smallint)$$,
+  'a legacy request seeds one required line with its original service catalog defaults');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca02","role":"authenticated"}', true);
 insert into _tap (line) select is(
