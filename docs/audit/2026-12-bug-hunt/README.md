@@ -53,24 +53,27 @@ Several bugs were found by more than one agent; they are merged below. Severitie
 
 See the area files: workers see `default_price_cents` with `workers_see_prices` off (T-04); a few procedures not scoped to the active org (T-05); the dead public `quoteLink` endpoints (T-06, I-08); unbounded integer inputs → 500s (I-06); `setLogo` accepts any https host (I-07); invitation email shows raw role codes (I-09); JobDrawer object URLs never revoked; DST edge in `zonedInstant`; and others.
 
-## Questions that decide how bugs get fixed
+## User decisions (2026-12-10)
 
-Asked of the user; answers will be recorded here.
+| #   | Question                                        | Decision                                                                                                                                                   |
+| --- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Should dispatchers see money?                   | **No, enforced in the database too** (UI, tRPC and RLS).                                                                                                   |
+| 2   | Does production run behind `deploy/Caddyfile`?  | **Not deployed yet; will likely be behind Cloudflare.** The client-IP fix must use Cloudflare's header (`CF-Connecting-IP`), trusted only from Cloudflare. |
+| 3   | Who writes `client_portal_users`?               | **Only an invite flow** (client accepts by email). Revoke staff's direct insert.                                                                           |
+| 4   | Revision after approval?                        | **A newly sent revision supersedes** the approved one; only the newest can be approved or scheduled.                                                       |
+| 5   | Cancelled/skipped/no-show visits on routes?     | **Removed from the route automatically.**                                                                                                                  |
+| 6   | Crew moves and existing routes?                 | **Sync rosters of routes dated today or later** that aren't in progress or finished.                                                                       |
+| 7   | What does "disabled crew" mean?                 | **No new work at all**: draft generation skips them (visits left unassigned and reported), pickers hide them; existing routes stay.                        |
+| 8   | Can admins manage other admins?                 | **No, only the owner manages admins.**                                                                                                                     |
+| 9   | Quote totals with one-time and recurring lines? | **Break down by frequency** (e.g. "$500 one-time + $50/week").                                                                                             |
+| 10  | Tax on approval by a tax-exempt client?         | **Drop the tax at approval.**                                                                                                                              |
+| 11  | Calendar "notes for the crew"?                  | **Per-visit; workers can add notes too.**                                                                                                                  |
 
-1. Should dispatchers see money at all, and if not, enforced in RLS too?
-2. Does production run behind the repo's `deploy/Caddyfile`?
-3. Should staff ever write `client_portal_users` directly?
-4. After a quote is approved, block new revisions, or let a sent revision supersede it?
-5. Should cancelled/skipped/no-show visits leave their route automatically?
-6. Should crew moves update rosters of existing future routes (draft and published)?
-7. Should a disabled crew keep stops it already has, or get no new work at all?
-8. Can admins create, demote or disable other admins?
-9. Quote totals add one-time and recurring lines together ("$500 + $50/week = $550"): intended?
-10. Tax on a prospect quote approved by an existing tax-exempt client: drop it?
-11. Calendar "notes for the crew": job-level or per-visit; can workers leave notes?
-12. Is `terraformaflow.com` (hard-coded in `accept-invite.tsx`) the current production origin?
-13. Portal embedding open to any site by default (`frame-ancestors *`): intended?
-14. Weather hard-coded to Calgary in °C for every tenant: intended for now?
-15. Can staff set a request to `scheduled`/`converted` by hand?
-16. Org-wide portal cap (50/hour): hard-refuse, or queue/flag?
-17. Recurring jobs: nothing creates them or calls `generate_visits`. Deliberately out of scope?
+### Still open
+
+- Is `terraformaflow.com` (hard-coded in `accept-invite.tsx`) the current production origin?
+- Portal embedding open to any site by default (`frame-ancestors *`): intended?
+- Weather hard-coded to Calgary in °C for every tenant: intended for now?
+- Can staff set a request to `scheduled`/`converted` by hand?
+- Org-wide portal cap (50/hour): hard-refuse, or queue/flag?
+- Recurring jobs: nothing creates them or calls `generate_visits`. Deliberately out of scope?
