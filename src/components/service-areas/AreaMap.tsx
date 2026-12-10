@@ -7,7 +7,11 @@ import { Suspense, lazy, useState } from 'react'
 import type OlMapInstance from 'ol/Map'
 
 import { MapView } from '#/components/map/MapView'
-import type { BasemapChoice, MapStop } from '#/components/map/MapView'
+import type {
+  BasemapChoice,
+  MapRouteSummary,
+  MapStop,
+} from '#/components/map/MapView'
 import type { LonLat } from '#/lib/map/geo'
 import type { AreaGeometry } from '#/lib/map/geojson'
 import { cn } from '#/lib/utils'
@@ -44,6 +48,10 @@ export interface AreaMapProps {
   basemap?: BasemapChoice
   className?: string
   overlay?: AreaMapOverlay | null
+  /** Other crew routes, drawn faded beneath `overlay`. */
+  otherRoutes?: Array<MapRouteSummary>
+  /** Called when one of `otherRoutes` is clicked; only in `view` mode. */
+  onSelectRoute?: (id: string) => void
 }
 
 export function AreaMap({
@@ -63,16 +71,21 @@ export function AreaMap({
   basemap,
   className,
   overlay = null,
+  otherRoutes = [],
+  onSelectRoute,
 }: AreaMapProps) {
   const [map, setMap] = useState<OlMapInstance | null>(null)
+  const anyRoute = !!overlay?.stops.length || otherRoutes.length > 0
   return (
     <div className={cn('relative', className)} style={{ height: 480 }}>
       <MapView
         label="Service areas map"
         basemap={basemap}
-        // Zoom to the crew's route when one is shown, else frame the city.
-        frameBounds={overlay?.stops.length ? undefined : bounds}
+        // Frame the day's routes when there are any, else the city.
+        frameBounds={anyRoute ? undefined : bounds}
         stops={overlay?.stops}
+        otherRoutes={otherRoutes}
+        onSelectRoute={mode === 'view' ? onSelectRoute : undefined}
         route={
           overlay && overlay.path.length >= 2
             ? { path: overlay.path, color: overlay.color }

@@ -23,6 +23,10 @@ import type { AreaGeometry } from '#/lib/map/geojson'
 import { DEFAULT_AREA_COLOR, round6 } from './model'
 import type { Bbox } from './model'
 
+const ROUTE_LAYERS = new Set(['other-routes', 'route', 'depot', 'stops'])
+/** Only the other routes are clickable on this map; the selected one isn't. */
+const OTHER_ROUTE_LAYER = new Set(['other-routes'])
+
 export interface MapArea {
   id: string
   name: string
@@ -149,13 +153,23 @@ export default function AreaMapLayers({
     })
     const draftLayer = new VectorLayer({
       source: new VectorSource(),
-      zIndex: 2,
+      // Above the map's route, yard and stop layers (2 to 5), so a shape
+      // being drawn or edited stays on top.
+      zIndex: 6,
       properties: { name: 'service-area-draft' },
     })
     map.addLayer(areasLayer)
     map.addLayer(draftLayer)
     areasRef.current = areasLayer
     draftRef.current = draftLayer
+
+    // The map's own route layers (see `layers.ts`): a click or hover on one
+    // belongs to the route, not the area under it.
+    const onRoute = (pixel: Array<number>, layers = ROUTE_LAYERS) =>
+      map.hasFeatureAtPixel(pixel, {
+        layerFilter: (l) => layers.has(l.get('name') as string),
+        hitTolerance: 4,
+      })
 
     const onClick = (e: {
       pixel: Array<number>
@@ -168,6 +182,7 @@ export default function AreaMapLayers({
         return
       }
       if (current !== 'view') return
+      if (onRoute(e.pixel)) return
       const id = map.forEachFeatureAtPixel(
         e.pixel,
         (f) => (f.get('areaId') as string | undefined) ?? undefined,
@@ -184,11 +199,15 @@ export default function AreaMapLayers({
       target.style.cursor =
         current === 'pick' || current === 'draw'
           ? 'crosshair'
-          : map.hasFeatureAtPixel(e.pixel, {
-                layerFilter: (l) => l === areasLayer,
-              })
+          : onRoute(e.pixel, OTHER_ROUTE_LAYER)
             ? 'pointer'
-            : ''
+            : onRoute(e.pixel)
+              ? ''
+              : map.hasFeatureAtPixel(e.pixel, {
+                    layerFilter: (l) => l === areasLayer,
+                  })
+                ? 'pointer'
+                : ''
     }
     map.on('pointermove', onMove)
 

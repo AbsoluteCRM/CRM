@@ -46,7 +46,7 @@ import type {
 import { cn } from '#/lib/utils'
 import { decodePolyline } from '#/lib/map/polyline'
 import type { LonLat } from '#/lib/map/geo'
-import type { MapStop } from '#/components/map/MapView'
+import type { MapRouteSummary, MapStop } from '#/components/map/MapView'
 
 const DRAG_MIME = {
   visit: 'application/x-crm-route-visit',
@@ -64,6 +64,15 @@ export type CrewOption = {
   vehicle: string | null
   /** Set when the crew is disabled: it can't take new routes. */
   disabled_at?: string | null
+}
+
+/** What the service area map draws: the selected route and the day's others. */
+export type RouteBuilderMap = {
+  route: RouteOverlay | null
+  /** The other routes with placed stops, drawn faded. */
+  others: Array<MapRouteSummary>
+  /** Selects a route, as its chip does. */
+  onSelectRoute: (id: string) => void
 }
 
 /** The selected route, drawn on the service area map. */
@@ -110,9 +119,9 @@ export type RouteBuilderProps = {
   actions: RouteBuilderActions
   /**
    * Shown beside the routes on wide screens (the service area map), given
-   * the selected route to draw on it.
+   * the selected route and the day's other routes to draw on it.
    */
-  areas?: (route: RouteOverlay | null) => ReactNode
+  areas?: (map: RouteBuilderMap) => ReactNode
 }
 
 const STATUS_LABEL: Record<DayRoute['status'], string> = {
@@ -177,6 +186,10 @@ export function RouteBuilder({
     routes.at(0)
   const selectedAcceptsJobs = !!selected && canAddJobs(selected)
   const overlay = selected ? routeOverlay(selected) : null
+  const others = routes
+    .filter((r) => r.id !== selected?.id)
+    .map(routeSummary)
+    .filter((r) => r.points.length > 0)
   // Keep showing the same crew's route when it changes (e.g. once it's
   // published it's no longer the first editable one).
   const shownId = selected?.id ?? null
@@ -518,7 +531,15 @@ export function RouteBuilder({
           areas && 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
         )}
       >
-        {areas && <div className="min-w-0">{areas(overlay)}</div>}
+        {areas && (
+          <div className="min-w-0">
+            {areas({
+              route: overlay,
+              others,
+              onSelectRoute: setSelectedId,
+            })}
+          </div>
+        )}
         <div className="min-w-0">
           {status === 'loading' && <BoardSkeleton />}
           {status === 'error' && (
@@ -1101,6 +1122,18 @@ function routeOverlay(route: DayRoute): RouteOverlay {
     color,
     stops,
     path: road && road.length >= 2 ? road : stops.map((s) => s.position),
+  }
+}
+
+/** Another route on the map: drawn faded, selected by a click. */
+function routeSummary(route: DayRoute): MapRouteSummary {
+  const { name, color, stops, path } = routeOverlay(route)
+  return {
+    id: route.id,
+    name,
+    color,
+    path,
+    points: stops.map((s) => s.position),
   }
 }
 

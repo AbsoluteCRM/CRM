@@ -153,3 +153,19 @@ Customers can select one of each service and review their selections in a
 single checkout with one service address. Staff review the request and create
 an editable draft quote prefilled with every requested service.
 [Request portal](../requests/ui.md#request-portal)
+
+## 2026-12-10 — Every route on the map, click to select
+
+The user asked for all of the day's routes on the Route Builder and Routes &
+dispatch maps, in their colours, with a click on one opening it in the side
+panel. Their answers: routes use the crew colour (the same as the crew's
+service area outline; a few seed areas use their own shade), and the selected
+route keeps its thick line and numbered pins while the others fade to a thin
+line with small dots. The map frames every route together, so picking one
+never moves the view. A click on a pin still does what it did (opens the job
+on dispatch); a click on the selected route never switches; on Route Builder a
+route wins over the area under it, and route clicks are off while drawing or
+editing an area. When the selected dispatch crew has no stops, the map stays
+with a note instead of the empty state. The chips and crew switcher remain the
+keyboard path. See [Route Builder UI](../route-builder/ui.md),
+[Jobs UI](../jobs/ui.md) and the [plan](../plans/route-map-all-routes.md).

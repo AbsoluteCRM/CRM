@@ -1712,3 +1712,45 @@ export const LivePublishFailure = liveStory(
     ).toBeEnabled()
   },
 )
+
+/**
+ * The map beside the routes gets the selected route and the day's others
+ * (only routes with placed stops), and selecting one there opens it here.
+ */
+export const MapShowsEveryRoute: Story = {
+  args: {
+    routes: [...seedRoutes(), route('route-west', CREWS[2], [])],
+    areas: ({ route: shown, others, onSelectRoute }) => (
+      <div data-testid="map">
+        <p>{`Selected on map: ${shown?.name ?? 'none'}`}</p>
+        {others.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => onSelectRoute(o.id)}
+          >{`Map route ${o.name} (${o.points.length}) ${o.color}`}</button>
+        ))}
+      </div>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const map = within(within(canvasElement).getByTestId('map'))
+    await expect(
+      map.getByText('Selected on map: North crew'),
+    ).toBeInTheDocument()
+    // West crew has no stops, so it isn't drawn.
+    await expect(map.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Map route South crew (1) #a35b3d',
+    ])
+    await userEvent.click(map.getByRole('button'))
+    await waitFor(() =>
+      expect(map.getByText('Selected on map: South crew')).toBeInTheDocument(),
+    )
+    await expect(
+      within(canvasElement).getByRole('region', { name: 'South crew' }),
+    ).toBeInTheDocument()
+    await expect(map.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Map route North crew (2) #2f7350',
+    ])
+  },
+}

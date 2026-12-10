@@ -135,3 +135,49 @@ export const SelectFromMap: Story = {
     await waitFor(() => expect(args.onSelect).toHaveBeenCalledWith('job_2'))
   },
 }
+
+const OTHER = demoLonLat('Calgary', { x: 50, y: 50 })!
+
+/** Another crew's day drawn faded; a click on it picks that crew. */
+export const OtherCrewsWhenThisOneIsEmpty: Story = {
+  args: {
+    stops: [],
+    notice: 'No stops for Crew 1 on this day',
+    otherRoutes: [
+      {
+        id: 'crew_2',
+        name: 'Crew 2',
+        color: '#c2410c',
+        path: [OTHER],
+        points: [OTHER],
+      },
+    ],
+    onSelectRoute: fn(),
+    // Centred on the other crew's stop, so a click in the middle hits it.
+    frameBounds: [
+      OTHER.lon - 0.05,
+      OTHER.lat - 0.03,
+      OTHER.lon + 0.05,
+      OTHER.lat + 0.03,
+    ],
+  },
+  play: async ({ args, canvasElement }) => {
+    const region = await mapReady(canvasElement)
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'No stops for Crew 1 on this day',
+    )
+    const viewport = region.querySelector<HTMLElement>('.ol-viewport')!
+    const rect = viewport.getBoundingClientRect()
+    const coords = {
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    }
+    await userEvent.pointer([
+      { keys: '[MouseLeft>]', target: viewport, coords },
+      { keys: '[/MouseLeft]', target: viewport, coords },
+    ])
+    await waitFor(() =>
+      expect(args.onSelectRoute).toHaveBeenCalledWith('crew_2'),
+    )
+  },
+}

@@ -23,6 +23,7 @@ import PageShell from '#/components/crm/PageShell'
 import JobDrawer from '#/components/crm/JobDrawer'
 import JobFormModal from '#/components/crm/JobFormModal'
 import RouteMap from '#/components/crm/RouteMap'
+import type { MapRouteSummary } from '#/components/map/MapView'
 import {
   buildRoute,
   driveMinutes,
@@ -412,6 +413,48 @@ function Routes({ onOpen }: { onOpen: (id: string) => void }) {
       j.status !== 'skipped',
   )
   const stops = buildRoute(dayRows, yard)
+  // The other visible crews' days, drawn faded on the map; a click picks one.
+  const otherRoutes: Array<MapRouteSummary> = crews
+    .filter((c) => c.id !== crew?.id)
+    .flatMap((c) => {
+      const placed = buildRoute(
+        (data?.rows ?? []).filter(
+          (j) =>
+            j.date === date &&
+            j.crewId === c.id &&
+            j.status !== 'cancelled' &&
+            j.status !== 'skipped',
+        ),
+        c.yard,
+      ).flatMap((s) => (s.job.location ? [s.job.location] : []))
+      if (!placed.length) return []
+      const ends = c.yard ? [c.yard] : []
+      return [
+        {
+          id: c.id,
+          name: c.name,
+          color: c.color ?? DEFAULT_CREW_COLOR,
+          path: [...ends, ...placed, ...ends],
+          points: [...ends, ...placed],
+        },
+      ]
+    })
+  // Frame every visible crew's yard and placed stops, so picking another
+  // crew (even one with no stops) never re-frames the map.
+  const framePoints = [
+    ...crews.flatMap((c) => (c.yard ? [c.yard] : [])),
+    ...stops.flatMap((s) => (s.job.location ? [s.job.location] : [])),
+    ...otherRoutes.flatMap((r) => r.points),
+  ]
+  const frameBounds: [number, number, number, number] | undefined =
+    framePoints.length > 1
+      ? [
+          Math.min(...framePoints.map((p) => p.lon)),
+          Math.min(...framePoints.map((p) => p.lat)),
+          Math.max(...framePoints.map((p) => p.lon)),
+          Math.max(...framePoints.map((p) => p.lat)),
+        ]
+      : undefined
   const drive = totalDrive(stops, yard)
   const work = dayRows.reduce((s, j) => s + j.durationMinutes, 0)
   const lastStop = stops.at(-1)
@@ -469,12 +512,20 @@ function Routes({ onOpen }: { onOpen: (id: string) => void }) {
             />
           </Field>
         </div>
-        {stops.length ? (
+        {stops.length || otherRoutes.length ? (
           <RouteMap
             stops={stops}
             color={color}
             depot={yard}
             onSelect={onOpen}
+            otherRoutes={otherRoutes}
+            onSelectRoute={setPicked}
+            frameBounds={frameBounds}
+            notice={
+              stops.length
+                ? undefined
+                : `No stops for ${crew?.name ?? 'this crew'} on this day`
+            }
           />
         ) : (
           <EmptyState

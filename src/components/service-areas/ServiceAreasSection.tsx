@@ -10,6 +10,7 @@ import {
 } from '#/integrations/service-areas/serviceAreas'
 import { ServiceAreasEditor } from './ServiceAreasEditor'
 import type { ServiceAreaActions } from './ServiceAreasEditor'
+import type { MapRouteSummary } from '#/components/map/MapView'
 import type { AreaMapOverlay } from './AreaMap'
 
 /**
@@ -18,8 +19,14 @@ import type { AreaMapOverlay } from './AreaMap'
  */
 export function ServiceAreasSection({
   route = null,
+  otherRoutes,
+  onSelectRoute,
 }: {
   route?: AreaMapOverlay | null
+  /** The day's other crew routes, drawn faded (Route Builder). */
+  otherRoutes?: Array<MapRouteSummary>
+  /** Called when one of `otherRoutes` is clicked on the map. */
+  onSelectRoute?: (id: string) => void
 } = {}) {
   const { organization } = useOrganization()
   const areas = useServiceAreas()
@@ -94,6 +101,8 @@ export function ServiceAreasSection({
       }
       actions={actions}
       route={route}
+      otherRoutes={otherRoutes}
+      onSelectRoute={onSelectRoute}
     />
   )
 }

@@ -4,7 +4,8 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import type OlMapInstance from 'ol/Map'
 
 import { MapView } from './MapView'
-import type { MapStop } from './MapView'
+import type { MapRouteSummary, MapStop } from './MapView'
+import type { LonLat } from '#/lib/map/geo'
 import '#/styles.css'
 
 const YARD = { lon: -114.0362, lat: 51.0108 }
@@ -71,11 +72,16 @@ async function waitForMap(canvasElement: HTMLElement) {
 }
 
 /** Clicks the map canvas where `stop` is drawn. */
-async function clickStop(region: HTMLElement, stop: MapStop) {
+function clickStop(region: HTMLElement, stop: MapStop) {
+  return clickAt(region, stop.position)
+}
+
+/** Clicks the map canvas at a lon/lat. */
+async function clickAt(region: HTMLElement, position: LonLat) {
   const map = lastMap!
   const viewport = region.querySelector<HTMLElement>('.ol-viewport')!
   const [x, y] = map.getPixelFromCoordinate(
-    fromLonLat([stop.position.lon, stop.position.lat]),
+    fromLonLat([position.lon, position.lat]),
   )
   const rect = viewport.getBoundingClientRect()
   await userEvent.pointer([
@@ -133,5 +139,100 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const region = await waitForMap(canvasElement)
     await expect(within(region).queryByTestId('map-stops')).toBeNull()
+  },
+}
+
+const NORTH_YARD = { lon: -114.0719, lat: 51.1502 }
+const OTHER_ROUTES: Array<MapRouteSummary> = [
+  {
+    id: 'north',
+    name: 'North crew',
+    color: '#2563eb',
+    path: [
+      NORTH_YARD,
+      { lon: -114.0961, lat: 51.1689 },
+      { lon: -114.0305, lat: 51.1351 },
+      NORTH_YARD,
+    ],
+    points: [
+      NORTH_YARD,
+      { lon: -114.0961, lat: 51.1689 },
+      { lon: -114.0305, lat: 51.1351 },
+    ],
+  },
+  {
+    id: 'south',
+    name: 'South crew',
+    color: '#c2410c',
+    path: [
+      { lon: -114.0716, lat: 50.9384 },
+      { lon: -114.0151, lat: 50.9122 },
+    ],
+    points: [
+      { lon: -114.0716, lat: 50.9384 },
+      { lon: -114.0151, lat: 50.9122 },
+    ],
+  },
+]
+
+/** The day's other routes drawn faded; every route is framed together. */
+export const OtherRoutes: Story = {
+  args: { otherRoutes: OTHER_ROUTES, onSelectRoute: fn() },
+  play: async ({ canvasElement }) => {
+    await waitForMap(canvasElement)
+    const size = lastMap!.getSize()!
+    const all = [
+      YARD,
+      ...STOPS.map((s) => s.position),
+      ...OTHER_ROUTES.flatMap((r) => r.points),
+    ]
+    for (const p of all) {
+      const [x, y] = lastMap!.getPixelFromCoordinate(fromLonLat([p.lon, p.lat]))
+      await expect(x).toBeGreaterThan(0)
+      await expect(x).toBeLessThan(size[0])
+      await expect(y).toBeGreaterThan(0)
+      await expect(y).toBeLessThan(size[1])
+    }
+  },
+}
+
+/** A click on another route's dot selects that route; a stop click stays a stop click. */
+export const SelectOtherRoute: Story = {
+  args: { otherRoutes: OTHER_ROUTES, onSelectRoute: fn() },
+  play: async ({ args, canvasElement }) => {
+    const region = await waitForMap(canvasElement)
+    await clickAt(region, OTHER_ROUTES[1].points[1])
+    await waitFor(() =>
+      expect(args.onSelectRoute).toHaveBeenCalledWith('south'),
+    )
+    await clickStop(region, STOPS[2])
+    await waitFor(() => expect(args.onSelectStop).toHaveBeenCalledWith('c'))
+    await expect(args.onSelectRoute).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A click on the selected route's own line never switches routes. */
+export const SelectedRouteSwallowsClick: Story = {
+  args: {
+    otherRoutes: [
+      {
+        ...OTHER_ROUTES[0],
+        // Runs under the selected route's first leg.
+        path: [YARD, STOPS[0].position],
+        points: [],
+      },
+    ],
+    onSelectRoute: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    const region = await waitForMap(canvasElement)
+    const mid = {
+      lon: (YARD.lon + STOPS[0].position.lon) / 2,
+      lat: (YARD.lat + STOPS[0].position.lat) / 2,
+    }
+    await clickAt(region, mid)
+    // Give OpenLayers' singleclick delay time to fire.
+    await new Promise((r) => setTimeout(r, 400))
+    await expect(args.onSelectRoute).not.toHaveBeenCalled()
   },
 }

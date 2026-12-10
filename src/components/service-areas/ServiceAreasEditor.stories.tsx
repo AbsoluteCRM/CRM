@@ -2,7 +2,11 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import type OlMapInstance from 'ol/Map'
 
+import { fromLonLat } from 'ol/proj'
+
 import { ServiceAreasEditor } from './ServiceAreasEditor'
+import type { LonLat } from '#/lib/map/geo'
+import type { MapRouteSummary } from '#/components/map/MapView'
 import type {
   ServiceAreaCoverage,
   ServiceAreaFeature,
@@ -644,5 +648,93 @@ export const PreviewFailure: Story = {
       await canvas.findByText('too many vertices'),
     ).toBeInTheDocument()
     await expect(canvas.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** Clicks the map canvas at a lon/lat. */
+async function clickAt(region: HTMLElement, position: LonLat) {
+  const map = maps.get(region.querySelector<HTMLElement>('.crm-map')!)!
+  const viewport = region.querySelector<HTMLElement>('.ol-viewport')!
+  const [x, y] = map.getPixelFromCoordinate(
+    fromLonLat([position.lon, position.lat]),
+  )
+  const box = viewport.getBoundingClientRect()
+  const coords = { clientX: box.left + x, clientY: box.top + y }
+  await userEvent.pointer([
+    { keys: '[MouseLeft>]', target: viewport, coords },
+    { keys: '[/MouseLeft]', target: viewport, coords },
+  ])
+}
+
+/** OpenLayers waits this long to tell a single click from a double click. */
+const singleClickDelay = () => new Promise((r) => setTimeout(r, 400))
+
+const ROUTE_STOPS = [
+  { lon: -114.2, lat: 51.1 },
+  { lon: -114.1, lat: 51.12 },
+]
+const OTHER_ROUTE: MapRouteSummary = {
+  id: 'route-b',
+  name: 'Crew B',
+  color: '#d98a3d',
+  path: [
+    { lon: -114.02, lat: 50.98 },
+    { lon: -113.98, lat: 51.0 },
+  ],
+  points: [
+    { lon: -114.02, lat: 50.98 },
+    { lon: -113.98, lat: 51.0 },
+  ],
+}
+const WITH_ROUTES = {
+  route: {
+    name: 'Crew A',
+    color: '#7fb547',
+    stops: ROUTE_STOPS.map((position, i) => ({
+      id: `stop-${i}`,
+      position,
+      label: String(i + 1),
+      title: `Stop ${i + 1}`,
+      color: '#7fb547',
+    })),
+    path: ROUTE_STOPS,
+  },
+  otherRoutes: [OTHER_ROUTE],
+  onSelectRoute: fn(),
+}
+
+/** Route Builder: a click on another route selects it, not the area under it. */
+export const OtherRoutesSelectByClick: Story = {
+  args: WITH_ROUTES,
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const region = await waitForMap(canvasElement)
+    region.scrollIntoView({ block: 'center' })
+    await clickAt(region, OTHER_ROUTE.points[1])
+    await waitFor(() =>
+      expect(args.onSelectRoute).toHaveBeenCalledWith('route-b'),
+    )
+    const southeast = canvas.getByRole('button', { name: 'Southeast, Crew A' })
+    await expect(southeast).toHaveAttribute('aria-pressed', 'false')
+    // Empty space in the same area still selects the area.
+    await clickAt(region, { lon: -113.96, lat: 50.96 })
+    await waitFor(() =>
+      expect(southeast).toHaveAttribute('aria-pressed', 'true'),
+    )
+    await expect(args.onSelectRoute).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** While drawing an area, a click on a route adds a vertex and never switches routes. */
+export const DrawingIgnoresRouteClicks: Story = {
+  args: WITH_ROUTES,
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const region = await waitForMap(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Add area' }))
+    region.scrollIntoView({ block: 'center' })
+    await clickAt(region, OTHER_ROUTE.points[1])
+    await singleClickDelay()
+    await expect(args.onSelectRoute).not.toHaveBeenCalled()
   },
 }
