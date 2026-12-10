@@ -630,7 +630,7 @@ describe('quotes writes', () => {
     ])
   })
 
-  it('preserves the quoted frequency when editing a line with the same service', async () => {
+  it('preserves the quoted frequency when the same service UUID uses uppercase', async () => {
     state.results.quote_line_items = [
       { data: { service_id: SERVICE }, error: null },
       { data: [{ id: LINE }], error: null },
@@ -638,7 +638,7 @@ describe('quotes writes', () => {
     ]
     await caller().quotes.upsertLine({
       ...lineInput,
-      serviceId: SERVICE,
+      serviceId: SERVICE.toUpperCase(),
       lineId: LINE,
       taxRateIds: [],
     })

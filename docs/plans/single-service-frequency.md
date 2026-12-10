@@ -116,7 +116,9 @@ Round 2 found that catalog and draft RPC roles needed separate entries, generate
 
 The first review identified outstanding screenshots, the design decision record,
 and the plan status. This revision records the implementation and adds the three
-running-app screenshots and the design decision.
+running-app screenshots and the design decision. The second review found that
+uppercase service UUID input could reset an existing line cadence. Quote edits
+now normalize service IDs, with a regression test for saved cadence.
 
 Local verification passed TypeScript, lint, formatting, build, all 1,182 tests
 with Geoapify disabled and two browser workers, and all 625 pgTAP tests.

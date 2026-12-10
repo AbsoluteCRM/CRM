@@ -306,7 +306,10 @@ export const quotesRouter = {
         .object({
           quoteId: z.uuid(),
           lineId: z.uuid().nullable().optional(),
-          serviceId: z.uuid().nullable(),
+          serviceId: z
+            .uuid()
+            .transform((id) => id.toLowerCase())
+            .nullable(),
           description: z.string().trim().min(1).max(500),
           quantity: z.number().positive().max(99999999),
           unitPriceCents: z.number().int().min(0),
