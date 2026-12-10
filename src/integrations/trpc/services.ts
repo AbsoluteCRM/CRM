@@ -11,7 +11,7 @@ import { can } from '#/integrations/organization/permissions'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 const SERVICE_COLUMNS =
-  'id, organization_id, name, description, unit, default_price_cents, default_duration_minutes, color, equipment, frequencies, season_start_month, season_end_month, precipitation_type, precipitation_action, archived_at, created_at, updated_at'
+  'id, organization_id, name, description, unit, default_price_cents, default_duration_minutes, color, equipment, frequency, season_start_month, season_end_month, precipitation_type, precipitation_action, archived_at, created_at, updated_at'
 
 const manageServices = requireOrgPermission('manageServices')
 // Office staff (everyone but workers) see the Services page.
@@ -53,9 +53,7 @@ const fields = {
   default_duration_minutes: z.number().int().min(1).nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   equipment: z.array(z.string().trim().min(1)),
-  frequencies: z
-    .array(z.enum(['one_time', 'weekly', 'biweekly', 'monthly']))
-    .min(1),
+  frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
   // Both months or neither; start after end wraps over new year.
   season_start_month: month.nullable(),
   season_end_month: month.nullable(),

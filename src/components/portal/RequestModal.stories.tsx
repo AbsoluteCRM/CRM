@@ -18,7 +18,7 @@ const service: PortalService = {
   default_price_cents: 19998,
   default_duration_minutes: 60,
   color: '#7fb547',
-  frequencies: ['biweekly'],
+  frequency: 'biweekly',
   season_start_month: 4,
   season_end_month: 10,
 }

@@ -26,11 +26,11 @@ None.
 
 ## Assumptions
 
-| Assumption | User-confirmed? |
-| --- | --- |
-| The first legacy entry becomes the catalog cadence | Yes |
-| Catalog price, billing unit and billing calculations retain their current meaning | Yes, from the scoped request and earlier billing decision |
-| Existing quote snapshots are preserved | No. This follows the existing persisted quote-line contract. |
+| Assumption                                                                        | User-confirmed?                                              |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| The first legacy entry becomes the catalog cadence                                | Yes                                                          |
+| Catalog price, billing unit and billing calculations retain their current meaning | Yes, from the scoped request and earlier billing decision    |
+| Existing quote snapshots are preserved                                            | No. This follows the existing persisted quote-line contract. |
 
 ## Design refs
 
@@ -55,12 +55,12 @@ Reuse existing service and quote permissions, org scoping, and the trusted porta
 
 ### Procedures
 
-| Procedure | Input and output | Roles |
-| --- | --- | --- |
-| `services.list`, `services.create`, `services.update` | Replace array fields with scalar enum in the new app contract | Existing service permissions |
-| `quotes.upsertLine` | Resolve current cadence server-side for a new line or service change. Preserve stored cadence for existing lines with the same service. Continue validating custom line frequency. Resolve service in active org. | Existing quote managers |
-| `get_portal` | Catalog returns cadence | Existing trusted portal caller via service role |
-| `quotes.createDraft` → `create_request_quote_draft` | Staff draft creation derives new quote-line cadence from the resolved service row | Existing authenticated staff roles |
+| Procedure                                             | Input and output                                                                                                                                                                                                  | Roles                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `services.list`, `services.create`, `services.update` | Replace array fields with scalar enum in the new app contract                                                                                                                                                     | Existing service permissions                    |
+| `quotes.upsertLine`                                   | Resolve current cadence server-side for a new line or service change. Preserve stored cadence for existing lines with the same service. Continue validating custom line frequency. Resolve service in active org. | Existing quote managers                         |
+| `get_portal`                                          | Catalog returns cadence                                                                                                                                                                                           | Existing trusted portal caller via service role |
+| `quotes.createDraft` → `create_request_quote_draft`   | Staff draft creation derives new quote-line cadence from the resolved service row                                                                                                                                 | Existing authenticated staff roles              |
 
 ### Routes and UI
 
@@ -108,7 +108,7 @@ Apply the workflow Definition of done. Verify legacy arrays, scalar creation and
 
 ## Audit log
 
-Round 1 found two blockers. The portal quotes are populated at staff draft creation, and compatibility cleanup depended on a post-merge deployment while the repository requires database review before merge. The plan now targets draft creation and uses the approved maintenance cutover. It also explicitly includes the two affected pgTAP suites. 
+Round 1 found two blockers. The portal quotes are populated at staff draft creation, and compatibility cleanup depended on a post-merge deployment while the repository requires database review before merge. The plan now targets draft creation and uses the approved maintenance cutover. It also explicitly includes the two affected pgTAP suites.
 
 Round 2 found that catalog and draft RPC roles needed separate entries, generated types had to land with the revised TypeScript callers, and rollback needed to reconcile the remote migration history. The plan also accounts for legacy array storage order and documents the affected request and quote tables. Round 3 verified the migration-history fix and found two further cases: multidimensional arrays and an app rollback after merge. The draft now uses ordered unnesting and coordinates a post-merge application revert with the database revert. Rehearse a stale browser tab across cutover and verify that reloading restores the current form. The workflow’s three audit rounds are complete. The user directed implementation after disclosure that the final amendments had not been re-audited. Record this as the approval override.
 

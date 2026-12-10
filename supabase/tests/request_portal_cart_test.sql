@@ -31,7 +31,7 @@ with services as (
 insert into _ids select name, id from services;
 
 update public.services
-set frequencies = '{weekly,monthly}', season_start_month = 5, season_end_month = 9
+set frequency = 'weekly', season_start_month = 5, season_end_month = 9
 where id = (select id from _ids where key = 'Cart Mowing');
 
 select set_config('role', 'service_role', true);

@@ -19,7 +19,7 @@ const input = {
   default_duration_minutes: 45,
   color: '#3366ff',
   equipment: ['Plow'],
-  frequencies: ['one_time' as const],
+  frequency: 'one_time' as const,
   season_start_month: 11,
   season_end_month: 3,
 }
@@ -129,9 +129,12 @@ describe('services.create', () => {
     expect(fake.calls.some(([k]) => k === 'services.insert')).toBe(false)
   })
 
-  it('rejects empty frequencies and a bad color', async () => {
+  it('rejects an array frequency and a bad color', async () => {
     await expect(
-      caller().services.create({ ...input, frequencies: [] }),
+      caller().services.create({
+        ...input,
+        frequency: [] as unknown as typeof input.frequency,
+      }),
     ).rejects.toThrow()
     await expect(
       caller().services.create({ ...input, color: 'green' }),
@@ -216,7 +219,7 @@ describe('service pricing units', () => {
       organization_id: ORG,
       unit: 'monthly',
       default_price_cents: input.default_price_cents,
-      frequencies: input.frequencies,
+      frequency: input.frequency,
     })
   })
 

@@ -33,9 +33,9 @@ insert into _tap (line) select is(
    and organization_id = (select id from public.organizations where slug = 'pgtap-monthly-unit')),
   12500::bigint, 'monthly pricing preserves the supplied price');
 insert into _tap (line) select is(
-  (select frequencies::text from public.services where name = 'Explicit monthly service'
+  (select frequency::text from public.services where name = 'Explicit monthly service'
    and organization_id = (select id from public.organizations where slug = 'pgtap-monthly-unit')),
-  '{one_time}', 'monthly pricing does not change visit frequency');
+  'one_time', 'monthly pricing does not change visit frequency');
 
 insert into _tap (line) select * from finish();
 select string_agg(line, e'\n' order by n) as tap from _tap;

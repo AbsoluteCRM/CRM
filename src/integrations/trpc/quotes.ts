@@ -325,26 +325,74 @@ export const quotesRouter = {
         ),
     )
     .mutation(async ({ ctx, input }) => {
+      let frequency: typeof input.frequency | undefined = input.frequency
+      let previousServiceId: string | null | undefined
+      if (input.serviceId) {
+        if (input.lineId) {
+          const previous = await ctx.supabase
+            .from('quote_line_items')
+            .select('service_id')
+            .eq('organization_id', ctx.organizationId)
+            .eq('quote_id', input.quoteId)
+            .eq('id', input.lineId)
+            .maybeSingle()
+          if (previous.error) throw dbError(previous.error)
+          if (!previous.data) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Line not found',
+            })
+          }
+          previousServiceId = previous.data.service_id
+        }
+
+        if (previousServiceId === input.serviceId) {
+          // A catalog edit must not rewrite the cadence already quoted.
+          frequency = undefined
+        } else {
+          const service = await ctx.supabase
+            .from('services')
+            .select('frequency')
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.serviceId)
+            .maybeSingle()
+          if (service.error) throw dbError(service.error)
+          if (!service.data) {
+            throw new TRPCError({
+              code: 'NOT_FOUND',
+              message: 'Service not found',
+            })
+          }
+          frequency = service.data.frequency
+        }
+      }
+
       const fields = {
         service_id: input.serviceId,
         description: input.description,
         quantity: input.quantity,
         unit_price_cents: input.unitPriceCents,
         is_optional: input.isOptional,
-        frequency: input.frequency,
+        ...(frequency === undefined ? {} : { frequency }),
         season_start_month: input.seasonStartMonth,
         season_end_month: input.seasonEndMonth,
       }
 
       let lineId = input.lineId ?? null
       if (lineId) {
-        const { data, error } = await ctx.supabase
+        let update = ctx.supabase
           .from('quote_line_items')
           .update(fields)
           .eq('organization_id', ctx.organizationId)
           .eq('quote_id', input.quoteId)
           .eq('id', lineId)
-          .select('id')
+        if (previousServiceId !== undefined) {
+          update =
+            previousServiceId === null
+              ? update.is('service_id', null)
+              : update.eq('service_id', previousServiceId)
+        }
+        const { data, error } = await update.select('id')
         if (error) throw dbError(error)
         if (data.length === 0) {
           throw new TRPCError({

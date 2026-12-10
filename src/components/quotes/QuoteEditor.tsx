@@ -531,8 +531,8 @@ function LineForm({
     if (!service) return
     if (!description.trim()) setDescription(service.name)
     if (!price.trim()) setPrice(dollars(service.default_price_cents))
+    setFrequency(line?.service_id === id ? line.frequency : service.frequency)
     if (!line) {
-      setFrequency(service.frequencies[0] ?? 'one_time')
       setStartMonth(
         service.season_start_month ? String(service.season_start_month) : '',
       )
@@ -601,10 +601,11 @@ function LineForm({
             onChange={(e) => setPrice(e.target.value)}
           />
         </Field>
-        <Field label="Billed" htmlFor="line-frequency">
+        <Field label="Service frequency" htmlFor="line-frequency">
           <SelectInput
             id="line-frequency"
             value={frequency}
+            disabled={serviceId !== ''}
             onChange={(e) => setFrequency(e.target.value as Frequency)}
           >
             {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (

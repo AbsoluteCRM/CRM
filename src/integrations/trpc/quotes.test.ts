@@ -132,6 +132,7 @@ const REQ = '0198f0a0-0000-7000-8000-000000000003'
 const QUOTE = '0198f0a0-0000-7000-8000-000000000004'
 const LINE = '0198f0a0-0000-7000-8000-000000000005'
 const TAX = '0198f0a0-0000-7000-8000-000000000006'
+const SERVICE = '0198f0a0-0000-7000-8000-000000000007'
 
 const caller = () => trpcRouter.createCaller(createTRPCContext())
 
@@ -610,6 +611,52 @@ describe('quotes writes', () => {
       'quote_line_item_taxes.insert',
       [{ organization_id: ORG, line_item_id: LINE, tax_rate_id: TAX }],
     ])
+  })
+
+  it('uses the active organization service frequency for a new quote line', async () => {
+    state.results.services = [{ data: { frequency: 'weekly' }, error: null }]
+    state.results.quote_line_items = [
+      { data: [], error: null },
+      { data: { id: LINE }, error: null },
+      { data: { id: LINE }, error: null },
+    ]
+    await caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE })
+
+    expect(state.calls).toContainEqual(['services.eq', 'organization_id', ORG])
+    expect(state.calls).toContainEqual(['services.eq', 'id', SERVICE])
+    expect(state.calls).toContainEqual([
+      'quote_line_items.insert',
+      expect.objectContaining({ service_id: SERVICE, frequency: 'weekly' }),
+    ])
+  })
+
+  it('preserves the quoted frequency when editing a line with the same service', async () => {
+    state.results.quote_line_items = [
+      { data: { service_id: SERVICE }, error: null },
+      { data: [{ id: LINE }], error: null },
+      { data: { id: LINE }, error: null },
+    ]
+    await caller().quotes.upsertLine({
+      ...lineInput,
+      serviceId: SERVICE,
+      lineId: LINE,
+      taxRateIds: [],
+    })
+
+    const update = state.calls.find(
+      ([key]) => key === 'quote_line_items.update',
+    )
+    expect(update?.[1]).not.toHaveProperty('frequency')
+    expect(state.calls.some(([key]) => key.startsWith('services.'))).toBe(false)
+  })
+
+  it('rejects an unavailable service before writing a quote line', async () => {
+    await expect(
+      caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(state.calls.some(([key]) => key === 'quote_line_items.insert')).toBe(
+      false,
+    )
   })
 
   it('upsertLine updates an existing line scoped to its quote', async () => {

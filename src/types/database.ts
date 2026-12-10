@@ -2403,7 +2403,7 @@ export type Database = {
           default_price_cents: number
           description: string | null
           equipment: string[]
-          frequencies: Database['public']['Enums']['service_frequency'][]
+          frequency: Database['public']['Enums']['service_frequency']
           id: string
           name: string
           organization_id: string
@@ -2423,7 +2423,7 @@ export type Database = {
           default_price_cents?: number
           description?: string | null
           equipment?: string[]
-          frequencies?: Database['public']['Enums']['service_frequency'][]
+          frequency?: Database['public']['Enums']['service_frequency']
           id?: string
           name: string
           organization_id: string
@@ -2442,7 +2442,7 @@ export type Database = {
           default_price_cents?: number
           description?: string | null
           equipment?: string[]
-          frequencies?: Database['public']['Enums']['service_frequency'][]
+          frequency?: Database['public']['Enums']['service_frequency']
           id?: string
           name?: string
           organization_id?: string

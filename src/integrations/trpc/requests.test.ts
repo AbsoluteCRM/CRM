@@ -152,7 +152,7 @@ const PRICED_SERVICE = {
   default_price_cents: 4500,
   default_duration_minutes: 45,
   color: '#7fb547',
-  frequencies: ['weekly'],
+  frequency: 'weekly',
   season_start_month: null,
   season_end_month: null,
 }

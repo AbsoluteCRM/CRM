@@ -18,7 +18,6 @@ import {
   Btn,
   Card,
   CardHeader,
-  CheckPill,
   EmptyState,
   Field,
   FilterChip,
@@ -107,8 +106,7 @@ function ServicesPage() {
   const usageFor = (id: string) =>
     usage.data?.byId.get(id) ?? { visits: 0, revenueCents: 0 }
 
-  const isRecurring = (s: Service) =>
-    s.frequencies.some((f) => f !== 'one_time')
+  const isRecurring = (s: Service) => s.frequency !== 'one_time'
   const rows = catalog
     .filter((s) => {
       if (filter === 'recurring' && !isRecurring(s)) return false
@@ -289,12 +287,12 @@ function ServicesPage() {
                   </p>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-1.5 px-5">
-                  {s.frequencies.map((f) => (
-                    <Badge key={f} tone={f === 'one_time' ? 'gray' : 'lime'}>
-                      {f !== 'one_time' && <Repeat className="size-3" />}
-                      {FREQ_LABEL[f]}
-                    </Badge>
-                  ))}
+                  <Badge tone={s.frequency === 'one_time' ? 'gray' : 'lime'}>
+                    {s.frequency !== 'one_time' && (
+                      <Repeat className="size-3" />
+                    )}
+                    {FREQ_LABEL[s.frequency]}
+                  </Badge>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5 px-5">
                   {s.equipment.map((e) => (
@@ -408,7 +406,7 @@ function ServiceModal({
     unit: service?.unit ?? 'visit',
     duration: String(service?.default_duration_minutes ?? 60),
     equipment: service?.equipment ?? [],
-    frequencies: service?.frequencies ?? (['one_time'] as Array<Frequency>),
+    frequency: service?.frequency ?? 'one_time',
     yearRound: !service?.season,
     seasonStart: service?.season?.start ?? 4,
     seasonEnd: service?.season?.end ?? 10,
@@ -418,8 +416,7 @@ function ServiceModal({
     precipitation_action: service?.precipitation_action ?? 'none',
   })
   const [equip, setEquip] = useState('')
-  const valid =
-    form.name.trim() && Number(form.duration) > 0 && form.frequencies.length > 0
+  const valid = form.name.trim() && Number(form.duration) > 0
 
   const mutations = useServiceMutations()
   const save = async () => {
@@ -430,7 +427,7 @@ function ServiceModal({
       unit: form.unit,
       default_duration_minutes: Number(form.duration),
       equipment: form.equipment,
-      frequencies: form.frequencies,
+      frequency: form.frequency,
       color: form.color,
       precipitation_type: form.precipitation_type,
       precipitation_action: form.precipitation_action,
@@ -605,25 +602,23 @@ function ServiceModal({
             />
           </div>
         </Field>
-        <Field label="Recurring options" className="sm:col-span-2">
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(FREQ_LABEL) as Array<Frequency>).map((f) => (
-              <CheckPill
-                key={f}
-                checked={form.frequencies.includes(f)}
-                onChange={(v) =>
-                  setForm((x) => ({
-                    ...x,
-                    frequencies: v
-                      ? [...x.frequencies, f]
-                      : x.frequencies.filter((y) => y !== f),
-                  }))
-                }
-              >
-                {FREQ_LABEL[f]}
-              </CheckPill>
+        <Field label="Service frequency" htmlFor="service-frequency">
+          <SelectInput
+            id="service-frequency"
+            value={form.frequency}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                frequency: event.target.value as Frequency,
+              }))
+            }
+          >
+            {Object.entries(FREQ_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
             ))}
-          </div>
+          </SelectInput>
         </Field>
         <div className="rounded-2xl border border-(--line) bg-(--cream)/60 p-4 sm:col-span-2">
           <div className="flex items-center justify-between gap-3">
