@@ -63,15 +63,24 @@ const OPEN_STATUSES: Array<RequestStatus> = [
 
 export default function RequestsPanel({
   requests,
+  initialSelectedId,
   renderWorkspace,
 }: {
   requests: Array<RequestRow>
+  /** Opens this request on first render (a link from the header or dashboard). */
+  initialSelectedId?: string
   /** Rendered in the request drawer under the details, e.g. the quote builder. */
   renderWorkspace?: (request: RequestRow) => ReactNode
 }) {
-  const [filter, setFilter] = useState<Filter>('open')
+  const [filter, setFilter] = useState<Filter>(() => {
+    // Don't let the default "open" filter hide the request being linked to.
+    const linked = requests.find((r) => r.id === initialSelectedId)
+    return linked && !OPEN_STATUSES.includes(linked.status) ? 'all' : 'open'
+  })
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedId ?? null,
+  )
   const selected = requests.find((r) => r.id === selectedId) ?? null
   const counts = useMemo(() => {
     const result: Partial<Record<RequestStatus, number>> = {}

@@ -59,7 +59,7 @@ export class OnboardingStepError extends Error {
   }
 }
 
-async function step<T>(name: string, run: () => Promise<T>) {
+async function runStep<T>(name: string, run: () => Promise<T>) {
   try {
     return await run()
   } catch (error) {
@@ -77,7 +77,7 @@ export async function persistOnboarding(
   organizationId: string,
   details: OnboardingDetails,
 ) {
-  await step('address', () =>
+  await runStep('address', () =>
     api.updateProfile({
       organizationId,
       address_line1: details.address.street.trim(),
@@ -86,14 +86,14 @@ export async function persistOnboarding(
       postal_code: details.address.postal.trim(),
     }),
   )
-  await step('hours and service areas', () =>
+  await runStep('hours and service areas', () =>
     api.updateSettings({
       organizationId,
       business_hours: details.hours,
       service_areas: details.areas,
     }),
   )
-  await step('services', async () => {
+  await runStep('services', async () => {
     const existing = new Set(
       (await api.listServices({ organizationId })).map((s) =>
         s.name.toLowerCase(),

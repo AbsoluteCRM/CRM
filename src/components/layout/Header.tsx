@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   Bell,
@@ -6,7 +7,6 @@ import {
   Check,
   ChevronDown,
   CircleUser,
-  HardHat,
   Handshake,
   LogOut,
   MessageSquareDiff,
@@ -24,11 +24,13 @@ import { useMyMember } from '#/integrations/teams/teams'
 import { cn } from '#/lib/utils'
 import { ROLE_LABEL } from '#/integrations/organization/permissions'
 import { useRole } from '#/integrations/organization/use-role'
-import { useTenant } from '#/mocks/crm-store'
-import { SampleDataBadge } from '#/mocks/SampleDataBadge'
+import { useTRPC } from '#/integrations/trpc/react'
+import { useOrgScope } from '#/integrations/organization/org-query'
 import { Toaster } from '#/lib/toast'
 import { fmtDate } from '#/components/crm/format'
 import AppThemeStyles from './AppTheme'
+import { searchResults } from './global-search'
+import type { SearchResult } from './global-search'
 
 function useClickOutside(onOutside: () => void) {
   const ref = useRef<HTMLDivElement>(null)
@@ -76,79 +78,51 @@ function Menu({
 const menuItem =
   'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold text-(--ink) no-underline hover:bg-(--sage)'
 
+const SEARCH_ICON = { client: Handshake, request: MessageSquareDiff }
+
+/**
+ * Searches the company's real clients and requests (already-loaded lists,
+ * filtered here). Only offered to roles that can manage clients or requests,
+ * and the lists load once the box is first focused.
+ */
 function GlobalSearch() {
-  const t = useTenant()
-  const searchAll = useRole().can('manageClients')
+  const access = useRole()
+  const canClients = access.can('manageClients')
+  const canRequests = access.can('manageRequests')
+  const trpc = useTRPC()
+  const scope = useOrgScope()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
+  const [activated, setActivated] = useState(false)
   const ref = useClickOutside(() => setOpen(false))
+  const load = activated && scope.enabled
+  const clients = useQuery({
+    ...trpc.clients.list.queryOptions(scope.input),
+    enabled: load && canClients,
+  })
+  const requests = useQuery({
+    ...trpc.requests.list.queryOptions(scope.input),
+    enabled: load && canRequests,
+    retry: false,
+  })
 
-  const results = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    if (needle.length < 2) return []
-    const clients = t.clients
-      .filter((c) => {
-        const addr = t
-          .propertiesOf(c.id)
-          .map((p) => p.address_line1)
-          .join(' ')
-        return `${c.display_name} ${c.phone} ${c.email} ${addr}`
-          .toLowerCase()
-          .includes(needle)
-      })
-      .slice(0, 5)
-      .map((c) => ({
-        kind: 'client' as const,
-        id: c.id,
-        title: c.display_name,
-        sub: t.propertiesOf(c.id)[0]?.address_line1 ?? c.email,
-      }))
-    const jobs = t.visibleJobs
-      .filter((j) =>
-        `${j.number} ${t.client(j.client_id)?.display_name ?? ''}`
-          .toLowerCase()
-          .includes(needle),
-      )
-      .slice(-4)
-      .reverse()
-      .map((j) => ({
-        kind: 'job' as const,
-        id: j.id,
-        title: `${j.number} · ${t.client(j.client_id)?.display_name ?? ''}`,
-        sub: fmtDate(j.date, {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-        }),
-      }))
-    const requests = t.requests
-      .filter((r) =>
-        `${r.prospect?.name ?? t.client(r.client_id)?.display_name ?? ''} ${r.address}`
-          .toLowerCase()
-          .includes(needle),
-      )
-      .slice(0, 3)
-      .map((r) => ({
-        kind: 'request' as const,
-        id: r.id,
-        title:
-          r.prospect?.name ?? t.client(r.client_id)?.display_name ?? 'Request',
-        sub: t.service(r.service_id)?.name ?? '',
-      }))
-    return searchAll ? [...clients, ...jobs, ...requests] : jobs
-  }, [q, t, searchAll])
+  const results = useMemo(
+    () => searchResults(q, clients.data ?? [], requests.data ?? []),
+    [q, clients.data, requests.data],
+  )
 
-  const go = (r: (typeof results)[number]) => {
+  if (!canClients && !canRequests) return null
+
+  const loading = clients.isPending && canClients && load
+  const failed = clients.isError || requests.isError
+
+  const go = (r: SearchResult) => {
     setOpen(false)
     setQ('')
     if (r.kind === 'client') navigate({ to: '/clients', search: { id: r.id } })
-    if (r.kind === 'job') navigate({ to: '/jobs', search: { id: r.id } })
-    if (r.kind === 'request')
-      navigate({ to: '/requests', search: { id: r.id } })
+    else navigate({ to: '/requests', search: { id: r.id } })
   }
-
-  const Icon = { client: Handshake, job: HardHat, request: MessageSquareDiff }
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
@@ -159,27 +133,31 @@ function GlobalSearch() {
           setQ(e.target.value)
           setOpen(true)
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setActivated(true)
+          setOpen(true)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && results[0]) go(results[0])
           if (e.key === 'Escape') setOpen(false)
         }}
-        placeholder="Search clients, jobs, addresses…"
-        aria-label="Search clients, jobs, and requests"
+        placeholder="Search clients, requests, addresses…"
+        aria-label="Search clients and requests"
         className="h-10 w-full rounded-full border border-(--line) bg-(--cream) pr-4 pl-10 text-sm text-(--ink) outline-none placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:bg-(--paper) focus:ring-[3px] focus:ring-(--lime-200)"
       />
       {open && q.trim().length >= 2 && (
         <div className="crm-pop absolute top-full right-0 left-0 z-50 mt-2 overflow-hidden rounded-2xl border border-(--line) bg-(--paper) p-1.5 shadow-xl">
-          <p className="flex justify-end px-3 pt-1.5">
-            <SampleDataBadge />
-          </p>
           {results.length === 0 ? (
             <p className="px-3 py-4 text-center text-sm text-(--ink-3)">
-              No matches for “{q}”
+              {loading
+                ? 'Searching…'
+                : failed
+                  ? 'Couldn’t load search results'
+                  : `No matches for “${q}”`}
             </p>
           ) : (
             results.map((r) => {
-              const I = Icon[r.kind]
+              const I = SEARCH_ICON[r.kind]
               return (
                 <button
                   key={r.kind + r.id}

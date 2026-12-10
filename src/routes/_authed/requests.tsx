@@ -8,10 +8,14 @@ import { useOrganization } from '#/integrations/organization/context'
 import { useRequests } from '#/integrations/requests/requests'
 
 export const Route = createFileRoute('/_authed/requests')({
+  validateSearch: (search: Record<string, unknown>): { id?: string } => ({
+    id: typeof search.id === 'string' ? search.id : undefined,
+  }),
   component: RequestsPage,
 })
 
 function RequestsPage() {
+  const { id: selectedId } = Route.useSearch()
   const { organization, permissions, isLoading, error } = useOrganization()
   const canView = permissions.includes('manageRequests')
   const { requests } = useRequests(
@@ -70,8 +74,9 @@ function RequestsPage() {
         </p>
       ) : (
         <RequestsPanel
-          key={organization.id}
+          key={`${organization.id}:${selectedId ?? ''}`}
           requests={requests.data}
+          initialSelectedId={selectedId}
           renderWorkspace={(request) => (
             <RequestWorkspace
               key={`${organization.id}:${request.id}`}
