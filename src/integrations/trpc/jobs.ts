@@ -410,6 +410,17 @@ async function closeOneOff(
 
 const visitInput = z.object({ visitId: z.uuid() })
 
+const completionPhotosOutput = z.object({
+  canUpload: z.boolean(),
+  photos: z.array(
+    z.object({
+      id: z.uuid(),
+      kind: z.enum(['before', 'after']),
+      url: z.url({ protocol: /^https$/ }),
+    }),
+  ),
+})
+
 export const jobsRouter = {
   /**
    * Visits between `from` and `to` (inclusive, company dates), with the
@@ -454,6 +465,54 @@ export const jobsRouter = {
     }
     return toRow(res.data, timezone, can.viewRevenue(ctx.role))
   }),
+
+  completionPhotos: organizationProcedure
+    .input(visitInput)
+    .output(completionPhotosOutput)
+    .query(async ({ ctx, input }) => {
+      const organizationId = ctx.organizationId
+      const { visitId } = input
+      const args = { p_organization_id: organizationId, p_visit_id: visitId }
+      if (ctx.role === 'worker') {
+        const { data, error } = await ctx.supabase.rpc(
+          'worker_visit_completion_photos',
+          args,
+        )
+        if (error) throw dbError(error)
+        return completionPhotosOutput.parse(data)
+      }
+
+      const visit = await ctx.supabase
+        .from('visits')
+        .select('id')
+        .eq('organization_id', organizationId)
+        .eq('id', visitId)
+        .maybeSingle()
+      if (visit.error) throw dbError(visit.error)
+      if (!visit.data) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Visit not found' })
+      }
+      const [photos, capability] = await Promise.all([
+        ctx.supabase
+          .from('visit_completion_photos')
+          .select('request_id, kind, public_url')
+          .eq('organization_id', organizationId)
+          .eq('visit_id', visitId)
+          .order('created_at')
+          .order('request_id'),
+        ctx.supabase.rpc('visit_completion_photo_can_upload', args),
+      ])
+      if (photos.error) throw dbError(photos.error)
+      if (capability.error) throw dbError(capability.error)
+      return completionPhotosOutput.parse({
+        canUpload: capability.data,
+        photos: photos.data.map((photo) => ({
+          id: photo.request_id,
+          kind: photo.kind,
+          url: photo.public_url,
+        })),
+      })
+    }),
 
   /** Starts a visit. Workers go through `worker_start_visit`. */
   start: organizationProcedure
