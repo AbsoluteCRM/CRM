@@ -439,6 +439,23 @@ describe('jobs.start / complete / cancel', () => {
     expect(fake.called('rpc')).toBe(false)
   })
 
+  it('keeps completion notes when none are sent (office and worker)', async () => {
+    fake.results.visits = [{ data: [{ id: VISIT, job_id: JOB }], error: null }]
+    await caller().jobs.complete({ organizationId: ORG, visitId: VISIT })
+    expect(fake.callsTo('visits.update')).toContainEqual([
+      'visits.update',
+      { status: 'completed', completed_by_member_id: 'm1' },
+    ])
+
+    fake.setRole('worker')
+    await caller().jobs.complete({ organizationId: ORG, visitId: VISIT })
+    expect(fake.callsTo('rpc')).toContainEqual([
+      'rpc',
+      'worker_complete_visit',
+      { p_visit_id: VISIT },
+    ])
+  })
+
   it('refuses to complete a closed visit', async () => {
     fake.results.visits = [{ data: [], error: null }]
     await expect(

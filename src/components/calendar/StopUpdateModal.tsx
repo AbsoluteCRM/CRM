@@ -26,6 +26,7 @@ export function StopUpdateModal({
   stop,
   date,
   canReschedule = true,
+  canEditNotes = true,
   completeHint,
   onClose,
   onSave,
@@ -33,11 +34,15 @@ export function StopUpdateModal({
   stop: RouteStop
   date: string
   canReschedule?: boolean
+  /** False shows the crew notes read-only (workers can't write them yet). */
+  canEditNotes?: boolean
   /** Extra line shown when the stop is being marked complete. */
   completeHint?: string
   onClose: () => void
-  onSave: (update: StopUpdate) => void
+  /** Resolves when the save settled; the modal stays open if the parent keeps it open. */
+  onSave: (update: StopUpdate) => void | Promise<void>
 }) {
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<StopUpdate>({
     status: stop.status,
     date,
@@ -66,8 +71,15 @@ export function StopUpdateModal({
           </Btn>
           <Btn
             icon={completing ? CheckCircle2 : Save}
-            disabled={!valid}
-            onClick={() => onSave(form)}
+            disabled={!valid || saving}
+            onClick={async () => {
+              setSaving(true)
+              try {
+                await onSave(form)
+              } finally {
+                setSaving(false)
+              }
+            }}
           >
             {completing ? 'Mark complete' : 'Save changes'}
           </Btn>
@@ -123,13 +135,16 @@ export function StopUpdateModal({
           label="Notes for the crew"
           className="sm:col-span-2"
           hint={
-            canReschedule
-              ? undefined
-              : 'Only managers and dispatchers can reschedule.'
+            !canEditNotes
+              ? 'Ask the office to change crew notes.'
+              : canReschedule
+                ? undefined
+                : 'Only managers and dispatchers can reschedule.'
           }
         >
           <TextArea
             value={form.notes}
+            readOnly={!canEditNotes}
             onChange={(e) => set('notes', e.target.value)}
             placeholder="Gate code, pets, special instructions…"
           />

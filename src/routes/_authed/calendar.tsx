@@ -105,7 +105,7 @@ function RouteComponent() {
   /** Saves an "Update" from a stop card to the visit. */
   const updateStop = async (stop: RouteStop, u: StopUpdate) => {
     const row = data?.rows.find((r) => r.id === stop.id)
-    if (!row) return
+    if (!row) return false
     if (manage) {
       const change: {
         date?: string
@@ -118,17 +118,20 @@ function RouteComponent() {
         change.durationMinutes = u.durationMinutes
       }
       if (Object.keys(change).length) {
-        if (!(await jobs.reschedule(row.id, change))) return
+        if (!(await jobs.reschedule(row.id, change))) return false
       }
       if (u.notes !== row.notes) {
-        if (!(await jobs.updateNotes(row.jobId, u.notes))) return
+        if (!(await jobs.updateNotes(row.jobId, u.notes))) return false
       }
     }
     if (u.status !== toStopStatus(row.status)) {
-      if (u.status === 'completed') await jobs.complete(row.id, '')
-      else if (u.status === 'in-progress') await jobs.start(row.id)
-      else toast('A job that has started can’t go back to scheduled.')
+      // Completing from the calendar never writes or blanks completion notes.
+      if (u.status === 'completed') return jobs.complete(row.id)
+      if (u.status === 'in-progress') return jobs.start(row.id)
+      toast('A job that has started can’t go back to scheduled.', 'warning')
+      return false
     }
+    return true
   }
 
   const closeCreate = () => {
@@ -165,8 +168,9 @@ function RouteComponent() {
         depot={data?.crews.find((c) => c.yard)?.yard ?? null}
         getWeekRoutes={getWeekRoutes}
         onWeekChange={(anchor) => setWeek(startOfWeek(toISODate(anchor)))}
-        onUpdateStop={(stop, u) => void updateStop(stop, u)}
+        onUpdateStop={updateStop}
         canReschedule={manage}
+        canEditNotes={manage}
         completeHint="Marking a job complete records it as done. Invoicing is separate."
       />
       {creating && <JobFormModal open onClose={closeCreate} />}

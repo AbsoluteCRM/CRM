@@ -48,7 +48,8 @@ export function useJobMutations() {
   const { input } = useOrgScope()
 
   const common = {
-    onError: (e: { message: string }) => toast(`Couldn't save: ${e.message}`),
+    onError: (e: { message: string }) =>
+      toast(`Couldn't save: ${e.message}`, 'warning'),
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries(trpc.jobs.board.pathFilter()),
@@ -85,7 +86,7 @@ export function useJobMutations() {
       updateNotes.isPending ||
       reorderRoute.isPending,
     start: (visitId: string) => ok(start.mutateAsync({ ...input, visitId })),
-    complete: (visitId: string, notes: string) =>
+    complete: (visitId: string, notes?: string) =>
       ok(complete.mutateAsync({ ...input, visitId, notes })),
     cancel: (visitId: string) => ok(cancel.mutateAsync({ ...input, visitId })),
     reschedule: (

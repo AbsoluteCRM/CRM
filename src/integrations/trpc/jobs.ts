@@ -483,18 +483,20 @@ export const jobsRouter = {
     }),
 
   /**
-   * Completes a visit with notes. Office staff are recorded as the person
-   * who completed it; workers go through `worker_complete_visit`. Nothing is
+   * Completes a visit. Notes are optional: when omitted the visit's existing
+   * completion notes are kept. Office staff are recorded as the person who
+   * completed it; workers go through `worker_complete_visit`. Nothing is
    * invoiced or sent.
    */
   complete: organizationProcedure
-    .input(visitInput.extend({ notes: z.string().max(4000) }))
+    .input(visitInput.extend({ notes: z.string().max(4000).optional() }))
     .mutation(async ({ ctx, input }) => {
-      const notes = input.notes.trim()
+      const notes = input.notes?.trim()
       if (!can.manageJobs(ctx.role)) {
+        // The function coalesces a missing note with the stored one.
         const { error } = await ctx.supabase.rpc('worker_complete_visit', {
           p_visit_id: input.visitId,
-          p_notes: notes,
+          ...(notes === undefined ? {} : { p_notes: notes }),
         })
         if (error) throw dbError(error)
         return
@@ -503,7 +505,7 @@ export const jobsRouter = {
         .from('visits')
         .update({
           status: 'completed',
-          completion_notes: notes || null,
+          ...(notes === undefined ? {} : { completion_notes: notes || null }),
           completed_by_member_id: ctx.memberId,
         })
         .eq('organization_id', ctx.organizationId)
