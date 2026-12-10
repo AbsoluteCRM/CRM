@@ -1,11 +1,12 @@
 See the [design record README](../design/README.md) for the visual system and
-screen-spec conventions. This file covers only the Jobs screens' route maps so
-far; the rest of `/jobs` predates the design record.
+screen-spec conventions. This file covers route maps and appointment
+completion photos.
 
-| Screen                | Route              | What it shows                                                |
-| --------------------- | ------------------ | ------------------------------------------------------------ |
-| Routes & dispatch     | `/jobs`            | Every crew's day on a map, one in detail, with its stop list |
-| Job drawer, Route tab | overlay on `/jobs` | The job's crew route, with this job ringed                   |
+| Screen                          | Route              | What it shows                                                |
+| ------------------------------- | ------------------ | ------------------------------------------------------------ |
+| Routes & dispatch               | `/jobs`            | Every crew's day on a map, one in detail, with its stop list |
+| Job drawer, Route tab           | overlay on `/jobs` | The job's crew route, with this job ringed                   |
+| Job drawer, Photos & completion | overlay on `/jobs` | Appointment photos and completion notes                      |
 
 ## Routes & dispatch
 
@@ -93,3 +94,31 @@ already on the job).
 `src/components/crm/RouteMap.tsx`.
 
 **Shots** (drawer and the original single-route map): pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/jobs-desktop-routes.png` and `shots/jobs-desktop-drawer-route.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
+
+## Job drawer, Photos & completion tab
+
+Open an appointment in `/jobs` and select **Photos & completion**. Office staff
+can view photos for appointments visible to them. Workers can view photos for
+rostered visits. Upload controls follow the eligibility returned for that visit
+and can appear on completed appointments.
+
+Before and after galleries sit side by side on wider screens and stack on a
+phone. Saved thumbnails open the full image in a new tab. Each gallery shows an
+empty state or a placeholder for a saved image that fails to load. If loading
+the gallery fails, use **Retry loading photos**.
+
+Use **Upload from device** to select a JPEG, PNG, or WebP of up to 10 MiB. **Take
+photo** opens the device camera where native capture is supported or starts a
+camera preview on supported browsers. If camera access fails, device upload is
+still available. Use **Add photo** to save a preview or **Discard photo** to clear
+it. A failed save keeps the preview and lets staff retry the same request.
+**Mark job complete** prompts staff to return to or discard an unsaved photo.
+Photos are optional. Completion continues to record notes and finish time.
+
+Photos are linked to the selected appointment, so visits in a recurring job
+have separate galleries. Saved image URLs are public R2 URLs. The gallery
+metadata is scoped to staff with access to the visit.
+
+**Code** `src/components/crm/JobDrawer.tsx`,
+`src/components/crm/CompletionPhotos.tsx`, and
+`src/integrations/jobs/completion-photos.ts`.
