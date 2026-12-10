@@ -70,11 +70,12 @@ export function VisitCompletionPhotos({
     visitId,
     viewerId,
   )
-  // A failed background refetch can retain the previous successful data.
-  const { isError } = query
+  const code = query.error?.data?.code
+  const accessDenied =
+    code === 'UNAUTHORIZED' || code === 'FORBIDDEN' || code === 'NOT_FOUND'
   useEffect(() => {
-    if (isError) onPendingChange(false)
-  }, [isError, onPendingChange])
+    if (accessDenied) onPendingChange(false)
+  }, [accessDenied, onPendingChange])
 
   return (
     <>
@@ -89,10 +90,11 @@ export function VisitCompletionPhotos({
           </Btn>
         </Alert>
       ) : null}
-      {query.isSuccess && (
+      {query.data && !accessDenied && (
         <CompletionPhotos
-          photos={query.data.photos}
-          canUpload={query.data.canUpload && !disabled}
+          key={`${viewerId}:${organizationId}:${visitId}`}
+          photos={query.isSuccess ? query.data.photos : undefined}
+          canUpload={query.isSuccess && query.data.canUpload && !disabled}
           upload={upload}
           onPendingChange={onPendingChange}
         />
@@ -107,7 +109,7 @@ export function CompletionPhotos({
   upload,
   onPendingChange,
 }: {
-  photos: Array<CompletionPhoto>
+  photos: Array<CompletionPhoto> | undefined
   canUpload: boolean
   upload: (photo: PendingPhoto) => Promise<void>
   onPendingChange: (pending: boolean) => void
@@ -281,7 +283,7 @@ export function CompletionPhotos({
     <div className="grid gap-4 sm:grid-cols-2">
       {kinds.map((kind) => {
         const title = kind === 'before' ? 'Before' : 'After'
-        const saved = photos.filter((photo) => photo.kind === kind)
+        const saved = photos?.filter((photo) => photo.kind === kind)
         const pickerId = `${id}-${kind}-picker`
         const cameraId = `${id}-${kind}-camera`
         const selectFromInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -301,7 +303,7 @@ export function CompletionPhotos({
             >
               {title} photos
             </h3>
-            {saved.length ? (
+            {saved?.length ? (
               <div className="grid grid-cols-2 gap-2">
                 {saved.map((photo, index) => (
                   <SavedPhoto
@@ -311,9 +313,9 @@ export function CompletionPhotos({
                   />
                 ))}
               </div>
-            ) : (
+            ) : saved ? (
               <p className="text-sm text-(--ink-3)">No photos yet.</p>
-            )}
+            ) : null}
             {canUpload && !pending && !camera && (
               <div className="flex flex-wrap gap-2">
                 <Btn

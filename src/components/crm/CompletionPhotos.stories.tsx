@@ -17,7 +17,7 @@ function Preview({
   upload,
   ...args
 }: React.ComponentProps<typeof CompletionPhotos>) {
-  const [saved, setSaved] = useState(photos)
+  const [saved, setSaved] = useState(photos ?? [])
   return (
     <div className="crm-app max-w-[720px] p-4">
       <CompletionPhotos
