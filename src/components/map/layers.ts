@@ -1,6 +1,6 @@
 /**
  * OpenLayers layer helpers for route maps: numbered stops, the route line,
- * and the yard. Inputs are lon/lat (EPSG:4326); features are projected to the
+ * the yard, and the other routes drawn faded. Inputs are lon/lat (EPSG:4326); features are projected to the
  * view's EPSG:3857. Only the lazily loaded map chunk imports this file.
  */
 import Feature from 'ol/Feature'
@@ -13,7 +13,20 @@ import { Circle, Fill, Icon, Stroke, Style, Text } from 'ol/style'
 import { asArray } from 'ol/color'
 import type { FeatureLike } from 'ol/Feature'
 import type { LonLat } from '#/lib/map/geo'
-import type { MapDepot, MapRoute, MapStop } from './types'
+import type { MapDepot, MapRoute, MapRouteSummary, MapStop } from './types'
+
+/**
+ * Layer order, bottom to top. Extensions slot between: service-area fills at 1
+ * (`AreaMapLayers`) and the area editor's draft polygon at 6, so a shape being
+ * drawn stays on top.
+ */
+export const Z = {
+  base: 0,
+  otherRoutes: 2,
+  route: 3,
+  depot: 4,
+  stops: 5,
+} as const
 
 /** Brand colours, read from the CSS tokens on the map element. */
 export interface MapTheme {
@@ -103,7 +116,7 @@ export function createStopsLayer(theme: MapTheme) {
   return new VectorLayer({
     source: new VectorSource(),
     style,
-    zIndex: 3,
+    zIndex: Z.stops,
     properties: { name: 'stops' },
   })
 }
@@ -186,7 +199,7 @@ export function createRouteLayer(theme: MapTheme) {
   return new VectorLayer({
     source: new VectorSource(),
     style,
-    zIndex: 1,
+    zIndex: Z.route,
     properties: { name: 'route' },
   })
 }
@@ -216,6 +229,81 @@ export function setRoute(
   })
 }
 
+// ---- Other routes ---------------------------------------------------------
+
+export const ROUTE_ID = 'routeId'
+export const OTHER_ROUTES = 'other-routes'
+
+/** The day's other routes: a thin, faded line in each route's colour, with small dots. */
+export function createOtherRoutesLayer() {
+  const cache = new Map<string, Array<Style>>()
+  const style = (feature: FeatureLike) => {
+    const color = feature.get('color') as string
+    const dot = feature.getGeometry()?.getType() === 'Point'
+    const key = `${color}|${dot}`
+    let styles = cache.get(key)
+    if (!styles) {
+      styles = dot
+        ? [
+            new Style({
+              image: new Circle({
+                radius: 4,
+                fill: new Fill({ color: fade(color, 0.75) }),
+                stroke: new Stroke({
+                  color: 'rgba(255, 255, 255, 0.8)',
+                  width: 1,
+                }),
+              }),
+              zIndex: 1,
+            }),
+          ]
+        : [
+            new Style({
+              stroke: new Stroke({
+                color: fade(color, 0.55),
+                width: 3,
+                lineJoin: 'round',
+                lineCap: 'round',
+              }),
+            }),
+          ]
+      cache.set(key, styles)
+    }
+    return styles
+  }
+  return new VectorLayer({
+    source: new VectorSource(),
+    style,
+    zIndex: Z.otherRoutes,
+    properties: { name: OTHER_ROUTES },
+  })
+}
+
+export function setOtherRoutes(
+  layer: VectorLayer<VectorSource>,
+  routes: Array<MapRouteSummary>,
+) {
+  const source = layer.getSource()
+  if (!source) return
+  source.clear()
+  for (const route of routes) {
+    const props = { [ROUTE_ID]: route.id, color: route.color }
+    if (route.path.length >= 2) {
+      source.addFeature(
+        new Feature({
+          geometry: new LineString(route.path.map(project)),
+          ...props,
+        }),
+      )
+    }
+    for (const point of route.points) {
+      source.addFeature(
+        new Feature({ geometry: new Point(project(point)), ...props }),
+      )
+    }
+  }
+}
+
 // ---- Depot ------------------------------------------------------------------
 
 /** Lucide "warehouse" paths, drawn in a 24-unit box. */
@@ -238,7 +326,7 @@ export function createDepotLayer(theme: MapTheme) {
     style: new Style({
       image: new Icon({ src: depotIcon(theme), width: 32, height: 32 }),
     }),
-    zIndex: 2,
+    zIndex: Z.depot,
     properties: { name: 'depot' },
   })
 }

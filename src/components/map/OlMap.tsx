@@ -19,14 +19,18 @@ import { CALGARY } from '#/lib/map/geo'
 import { createBasemapSource, resolveBasemap } from '#/lib/map/providers'
 import type { BasemapResolution } from '#/lib/map/providers'
 import {
+  ROUTE_ID,
   STOP_ID,
+  Z,
   createDepotLayer,
+  createOtherRoutesLayer,
   createRouteLayer,
   createStopsLayer,
   project,
   readMapTheme,
   setActiveStop,
   setDepot,
+  setOtherRoutes,
   setRoute,
   setStops,
 } from './layers'
@@ -51,6 +55,7 @@ interface Layers {
   base: TileLayer
   stops: VectorLayer<VectorSource>
   route: VectorLayer<VectorSource>
+  otherRoutes: VectorLayer<VectorSource>
   depot: VectorLayer<VectorSource>
 }
 
@@ -61,17 +66,21 @@ export default function OlMap({
   activeStopId,
   frameBounds,
   onSelectStop,
+  otherRoutes,
+  onSelectRoute,
   basemap: choice,
   onReady,
 }: Omit<MapViewProps, 'className' | 'label' | 'style'>) {
   const targetRef = useRef<HTMLDivElement>(null)
   const layersRef = useRef<Layers | null>(null)
   const onSelectRef = useRef(onSelectStop)
+  const onSelectRouteRef = useRef(onSelectRoute)
   const onReadyRef = useRef(onReady)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
     onSelectRef.current = onSelectStop
+    onSelectRouteRef.current = onSelectRoute
     onReadyRef.current = onReady
   })
 
@@ -80,13 +89,14 @@ export default function OlMap({
     const target = targetRef.current
     if (!target) return
     const theme = readMapTheme(target)
-    const base = new TileLayer({ zIndex: 0 })
+    const base = new TileLayer({ zIndex: Z.base })
+    const otherRoutesLayer = createOtherRoutesLayer()
     const routeLayer = createRouteLayer(theme)
     const depotLayer = createDepotLayer(theme)
     const stopsLayer = createStopsLayer(theme)
     const map = new OlMapInstance({
       target,
-      layers: [base, routeLayer, depotLayer, stopsLayer],
+      layers: [base, otherRoutesLayer, routeLayer, depotLayer, stopsLayer],
       view: new View({ center: project(CALGARY), zoom: 11, maxZoom: 19 }),
       controls: [
         new Zoom(),
@@ -102,22 +112,51 @@ export default function OlMap({
       base,
       stops: stopsLayer,
       route: routeLayer,
+      otherRoutes: otherRoutesLayer,
       depot: depotLayer,
     }
 
-    const hit = (pixel: Array<number>) =>
-      map.forEachFeatureAtPixel(
+    // What a pixel hits, by priority: a stop, then the selected route (which
+    // swallows the click so it never switches routes), then another route.
+    type Hit = { stop: string } | { route: string } | 'selected' | undefined
+    const hit = (pixel: Array<number>): Hit => {
+      const stop = map.forEachFeatureAtPixel(
         pixel,
         (f) => (f.get(STOP_ID) as string | undefined) ?? undefined,
         { layerFilter: (l) => l === stopsLayer, hitTolerance: 4 },
       )
+      if (stop) return { stop }
+      if (!onSelectRouteRef.current) return undefined
+      if (
+        map.hasFeatureAtPixel(pixel, {
+          layerFilter: (l) => l === routeLayer || l === depotLayer,
+          hitTolerance: 4,
+        })
+      ) {
+        return 'selected'
+      }
+      const route = map.forEachFeatureAtPixel(
+        pixel,
+        (f) => (f.get(ROUTE_ID) as string | undefined) ?? undefined,
+        { layerFilter: (l) => l === otherRoutesLayer, hitTolerance: 4 },
+      )
+      return route ? { route } : undefined
+    }
     map.on('singleclick', (e) => {
-      const id = hit(e.pixel)
-      if (id) onSelectRef.current?.(id)
+      const h = hit(e.pixel)
+      if (h && typeof h === 'object') {
+        if ('stop' in h) onSelectRef.current?.(h.stop)
+        else onSelectRouteRef.current?.(h.route)
+      }
     })
     map.on('pointermove', (e) => {
       if (e.dragging) return
-      target.style.cursor = onSelectRef.current && hit(e.pixel) ? 'pointer' : ''
+      const h = hit(e.pixel)
+      const clickable =
+        h &&
+        typeof h === 'object' &&
+        ('stop' in h ? !!onSelectRef.current : true)
+      target.style.cursor = clickable ? 'pointer' : ''
     })
     map.once('rendercomplete', () => setReady(true))
     onReadyRef.current?.(map)
@@ -160,19 +199,35 @@ export default function OlMap({
     if (layers) setRoute(layers.route, route)
   }, [routeKey])
 
+  const otherRoutesKey = JSON.stringify(otherRoutes ?? [])
+  useEffect(() => {
+    const layers = layersRef.current
+    if (layers) setOtherRoutes(layers.otherRoutes, otherRoutes ?? [])
+  }, [otherRoutesKey])
+
   const depotKey = JSON.stringify(depot ?? null)
   useEffect(() => {
     const layers = layersRef.current
     if (layers) setDepot(layers.depot, depot)
   }, [depotKey])
 
-  // Frame the data when the positions change or the box resizes, not on selection.
+  // Frame the data when the positions change or the box resizes, not on
+  // selection. With other routes, frame them all together (sorted, so the
+  // same set of routes frames the same whichever one is selected).
+  const own = [
+    ...(depot ? [depot.position] : []),
+    ...stops.map((s) => s.position),
+  ]
   const points = frameBounds
     ? [
         { lon: frameBounds[0], lat: frameBounds[1] },
         { lon: frameBounds[2], lat: frameBounds[3] },
       ]
-    : [...(depot ? [depot.position] : []), ...stops.map((s) => s.position)]
+    : otherRoutes?.length
+      ? [...own, ...otherRoutes.flatMap((r) => r.points)].sort(
+          (a, b) => a.lon - b.lon || a.lat - b.lat,
+        )
+      : own
   const frameKey = JSON.stringify(points)
   useEffect(() => {
     const layers = layersRef.current

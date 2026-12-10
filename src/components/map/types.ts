@@ -29,6 +29,21 @@ export interface MapRoute {
   legLabels?: Array<string>
 }
 
+/**
+ * Another route drawn faded beside the selected one, e.g. the day's other
+ * crews. Clicking its line or a dot calls `onSelectRoute(id)`.
+ */
+export interface MapRouteSummary {
+  id: string
+  /** Accessible name, e.g. the crew name. */
+  name: string
+  color: string
+  /** Vertices in driving order (stops, or a decoded road polyline). */
+  path: Array<LonLat>
+  /** Drawn as small dots and used for framing: placed stops and the yard. */
+  points: Array<LonLat>
+}
+
 export interface MapDepot {
   position: LonLat
   title?: string
@@ -51,6 +66,13 @@ export interface MapViewProps {
    */
   frameBounds?: [number, number, number, number]
   onSelectStop?: (id: string) => void
+  /**
+   * The other routes, drawn faded below the selected one. When given, the map
+   * frames every route together, so changing the selection doesn't re-frame.
+   */
+  otherRoutes?: Array<MapRouteSummary>
+  /** Called with a route's id when its faded line or a dot is clicked. */
+  onSelectRoute?: (id: string) => void
   /** Overrides the basemap from `MapBasemapProvider` or env. */
   basemap?: BasemapChoice
   /** Accessible name for the map region. */

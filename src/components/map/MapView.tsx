@@ -14,6 +14,7 @@ export type {
   BasemapChoice,
   MapDepot,
   MapRoute,
+  MapRouteSummary,
   MapStop,
   MapViewProps,
 } from './types'
