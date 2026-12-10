@@ -482,6 +482,7 @@ export const quotesRouter = {
   pullBack: manageQuotes
     .input(z.object({ quoteId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
+      await scopedQuote(ctx, input.quoteId)
       const { error } = await ctx.supabase.rpc('pull_back_quote', {
         p_quote_id: input.quoteId,
       })
