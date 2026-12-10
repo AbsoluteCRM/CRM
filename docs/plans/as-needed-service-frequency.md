@@ -146,3 +146,14 @@ typecheck, lint, and formatting CI results in the draft PR.
 
 The user narrowed the proposal to database acceptance of the enum value and
 asked to leave the PR in draft.
+
+## Draft PR verification
+
+The isolated PGlite check passed for the checked-in SQL, including migration
+retry, existing data, the default, new-value writes, and invalid-value rejection.
+Prettier and the committed diff check passed. The Supabase CLI was unavailable
+and the Docker socket was inaccessible, so the local Supabase replay, pgTAP
+suite, and advisors are pending. No hosted database was changed.
+
+The reviewer and security reviewer both passed the migration and catalog diff
+with high confidence and no findings. This PR remains in draft.
