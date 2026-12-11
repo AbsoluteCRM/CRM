@@ -20,7 +20,10 @@ import { auditIpHash } from '#/server/trusted/portal'
 import { issueQuoteLink, recordQuoteDelivery } from '#/server/trusted/quotes'
 
 import type { TRPCRouterRecord } from '@trpc/server'
-import type { QuoteApprovalChannel } from '#/types/database-pending'
+import type { Database } from '#/types/database-client'
+
+type QuoteApprovalChannel =
+  Database['public']['Enums']['quote_approval_channel']
 
 const QUOTE_COLUMNS =
   'id, organization_id, number, client_id, property_id, request_id, revision, status, title, message, conditions, valid_until, subtotal_cents, tax_cents, total_cents, sent_at, approved_at, approved_by_user_id, approved_via, approval_note, approval_user_agent, approval_staff_session, approval_same_network, declined_reason, created_at, updated_at'
