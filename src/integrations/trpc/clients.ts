@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { clientHistoryRouter } from './client-history'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { getGeocoder } from '#/server/geo'
@@ -244,10 +244,7 @@ export const clientsRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Client not found',
-        })
+        throw notFound('Client')
       }
       return { id: input.clientId }
     }),
@@ -331,10 +328,7 @@ export const clientsRouter = {
           .maybeSingle()
         if (current.error) throw dbError(current.error)
         if (!current.data) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
+          throw notFound('Property')
         }
         const before = current.data
         const changes = {
@@ -387,10 +381,7 @@ export const clientsRouter = {
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
         if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
+          throw notFound('Property')
         }
         if (retryLocation) {
           // A manual pin always has a location, so `location is null`
@@ -435,10 +426,7 @@ export const clientsRouter = {
           .maybeSingle()
         if (current.error) throw dbError(current.error)
         if (!current.data) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
+          throw notFound('Property')
         }
         const geocoded = await geocodeForSave(toAddress(current.data))
         if (!geocoded) {
@@ -456,10 +444,7 @@ export const clientsRouter = {
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
         if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
+          throw notFound('Property')
         }
         return withLocationStatus(data[0])
       }),
@@ -493,10 +478,7 @@ export const clientsRouter = {
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
         if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
+          throw notFound('Property')
         }
         return withLocationStatus(data[0])
       }),

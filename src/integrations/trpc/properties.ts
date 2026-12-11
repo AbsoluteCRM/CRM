@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -146,10 +146,7 @@ export const propertiesRouter = {
         .select(PROPERTY_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Property not found',
-        })
+        throw notFound('Property')
       }
       return data[0]
     }),
@@ -167,10 +164,7 @@ export const propertiesRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Property not found',
-        })
+        throw notFound('Property')
       }
       return { id: input.propertyId }
     }),

@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { localToday, orgTimezone } from './client-history'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { protectedProcedure, requireOrgPermission } from './init'
 import {
   generateInviteToken,
@@ -154,10 +154,7 @@ export const teamsRouter = {
         .select('id, role, status, certifications')
       if (error) throw dbError(error, memberMessages)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Team member not found',
-        })
+        throw notFound('Team member')
       }
       return data[0]
     }),
@@ -191,10 +188,7 @@ export const teamsRouter = {
         })
       }
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Team member not found',
-        })
+        throw notFound('Team member')
       }
       return { id: input.memberId }
     }),

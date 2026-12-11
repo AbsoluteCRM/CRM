@@ -12,7 +12,7 @@ import {
   RunnerError,
   startOptimization,
 } from '#/server/trusted/optimization-runner'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -477,10 +477,7 @@ export const routesRouter = {
         .maybeSingle()
       if (error) throw dbError(error)
       if (!data) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Optimization run not found',
-        })
+        throw notFound('Optimization run')
       }
       return summarizeRun(data)
     }),

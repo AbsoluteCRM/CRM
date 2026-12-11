@@ -1,7 +1,6 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { createSupabaseServerClient } from '#/lib/supabase/server'
@@ -31,7 +30,7 @@ async function scopedTimeOff(
     .maybeSingle()
   if (error) throw dbError(error)
   if (!data) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Time off not found' })
+    throw notFound('Time off')
   }
 }
 
@@ -89,10 +88,7 @@ export const availabilityRouter = {
         .maybeSingle()
       if (member.error) throw dbError(member.error)
       if (!member.data) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Team member not found',
-        })
+        throw notFound('Team member')
       }
       const { data, error } = await ctx.supabase.rpc('record_time_off', {
         p_member_id: input.memberId,
@@ -120,10 +116,7 @@ export const availabilityRouter = {
         .maybeSingle()
       if (member.error) throw dbError(member.error)
       if (!member.data) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Team member not found',
-        })
+        throw notFound('Team member')
       }
       const { data, error } = await ctx.supabase.rpc('clear_time_off', {
         p_member_id: input.memberId,
@@ -188,10 +181,7 @@ export const availabilityRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Team member not found',
-        })
+        throw notFound('Team member')
       }
       return { id: input.memberId }
     }),

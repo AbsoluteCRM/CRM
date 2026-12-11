@@ -7,7 +7,7 @@ import {
   submitRequest,
   verifyCaptcha,
 } from '#/server/trusted/portal'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { publicProcedure, requireOrgPermission } from './init'
 import { addressInput } from './properties'
 import { REQUEST_SERVICES, requestedServices } from './request-services'
@@ -211,10 +211,7 @@ export const requestsRouter = {
         .select(REQUEST_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Request not found',
-        })
+        throw notFound('Request')
       }
       return data[0]
     }),
@@ -235,10 +232,7 @@ export const requestsRouter = {
         .select(REQUEST_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Request not found',
-        })
+        throw notFound('Request')
       }
       return data[0]
     }),

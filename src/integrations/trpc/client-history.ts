@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { REQUEST_SERVICES, requestedServices } from './request-services'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
 import type { createSupabaseServerClient } from '#/lib/supabase/server'
@@ -287,10 +287,7 @@ export const clientHistoryRouter = {
         .maybeSingle()
       if (error) throw dbError(error)
       if (!invoice) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Invoice not found',
-        })
+        throw notFound('Invoice')
       }
       if (
         !(ISSUED_STATUSES as ReadonlyArray<string>).includes(invoice.status)

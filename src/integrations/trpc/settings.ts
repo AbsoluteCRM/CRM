@@ -10,7 +10,7 @@ import {
   mergeCompanySettings,
   parseCompanySettings,
 } from '#/integrations/settings/schema'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -82,10 +82,7 @@ export const settingsRouter = {
       .maybeSingle()
     if (error) throw dbError(error)
     if (!data) {
-      throw new TRPCError({
-        code: 'NOT_FOUND',
-        message: 'Organization not found',
-      })
+      throw notFound('Organization')
     }
     const row = data as OrgRow
     const logoUrl = await resolveLogoUrl(row.logo_path, async (path) => {
@@ -119,10 +116,7 @@ export const settingsRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Organization not found',
-        })
+        throw notFound('Organization')
       }
       return { ok: true as const }
     }),
@@ -139,10 +133,7 @@ export const settingsRouter = {
         .maybeSingle()
       if (current.error) throw dbError(current.error)
       if (!current.data) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Organization not found',
-        })
+        throw notFound('Organization')
       }
       const next = mergeCompanySettings(current.data.settings, patch)
       const { data, error } = await ctx.supabase
@@ -184,10 +175,7 @@ export const settingsRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Organization not found',
-        })
+        throw notFound('Organization')
       }
       const old = before.data?.logo_path
       if (

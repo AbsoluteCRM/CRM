@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { localToday, orgTimezone } from './client-history'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { can } from '#/integrations/organization/permissions'
@@ -214,10 +214,7 @@ export const servicesRouter = {
         .select(SERVICE_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Service not found',
-        })
+        throw notFound('Service')
       }
       return data[0]
     }),
@@ -235,10 +232,7 @@ export const servicesRouter = {
         .select(SERVICE_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Service not found',
-        })
+        throw notFound('Service')
       }
       return data[0]
     }),

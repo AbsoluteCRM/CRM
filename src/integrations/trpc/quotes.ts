@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
 import {
@@ -45,8 +45,7 @@ async function scopedQuote(ctx: Ctx, quoteId: string) {
     .eq('id', quoteId)
     .maybeSingle()
   if (error) throw dbError(error)
-  if (!data)
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
+  if (!data) throw notFound('Quote')
   return data
 }
 
@@ -236,7 +235,7 @@ export const quotesRouter = {
       if (lines.error) throw dbError(lines.error)
       if (delivery.error) throw dbError(delivery.error)
       if (!quote.data) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
+        throw notFound('Quote')
       }
       const recipient = await resolveQuoteRecipient(ctx, quote.data)
       return {
@@ -296,7 +295,7 @@ export const quotesRouter = {
         .select(QUOTE_COLUMNS)
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
+        throw notFound('Quote')
       }
       return data[0]
     }),
@@ -342,10 +341,7 @@ export const quotesRouter = {
             .maybeSingle()
           if (previous.error) throw dbError(previous.error)
           if (!previous.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Line not found',
-            })
+            throw notFound('Line')
           }
           previousServiceId = previous.data.service_id
         }
@@ -362,10 +358,7 @@ export const quotesRouter = {
             .maybeSingle()
           if (service.error) throw dbError(service.error)
           if (!service.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Service not found',
-            })
+            throw notFound('Service')
           }
           frequency = service.data.frequency
         }
@@ -399,10 +392,7 @@ export const quotesRouter = {
         const { data, error } = await update.select('id')
         if (error) throw dbError(error)
         if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Line not found',
-          })
+          throw notFound('Line')
         }
       } else {
         const last = await ctx.supabase
@@ -474,7 +464,7 @@ export const quotesRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Line not found' })
+        throw notFound('Line')
       }
       return { id: input.lineId }
     }),

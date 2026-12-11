@@ -1,7 +1,6 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -13,8 +12,6 @@ const manageCrews = requireOrgPermission('manageCrews')
 // Permanent deletes are for owners and managers; delete_crew checks the same.
 const deleteCrews = requireOrgPermission('manageTeam')
 const crewInput = z.object({ crewId: z.uuid() })
-const notFound = () =>
-  new TRPCError({ code: 'NOT_FOUND', message: 'Crew not found' })
 
 export const crewsRouter = {
   // Membership is verified; RLS also limits rows to the caller's orgs.
@@ -79,7 +76,7 @@ export const crewsRouter = {
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Crew not found' })
+        throw notFound('Crew')
       }
       return { id: input.crewId }
     }),
@@ -99,7 +96,7 @@ export const crewsRouter = {
         .is('archived_at', null)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) throw notFound()
+      if (data.length === 0) throw notFound('Crew')
       return { id: input.crewId }
     }),
 
@@ -122,7 +119,7 @@ export const crewsRouter = {
       .is('archived_at', null)
       .select('id')
     if (error) throw dbError(error)
-    if (data.length === 0) throw notFound()
+    if (data.length === 0) throw notFound('Crew')
     return { id: input.crewId }
   }),
 
@@ -151,7 +148,7 @@ export const crewsRouter = {
         CONFLICT: 'Another crew already has this name. Rename it first.',
       })
     }
-    if (data.length === 0) throw notFound()
+    if (data.length === 0) throw notFound('Crew')
     return { id: input.crewId }
   }),
 
@@ -164,7 +161,7 @@ export const crewsRouter = {
       .eq('id', input.crewId)
       .maybeSingle()
     if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound()
+    if (!crew.data) throw notFound('Crew')
     const { data, error } = await ctx.supabase.rpc('crew_history', {
       p_crew_id: input.crewId,
     })
@@ -191,7 +188,7 @@ export const crewsRouter = {
       .eq('id', input.crewId)
       .maybeSingle()
     if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound()
+    if (!crew.data) throw notFound('Crew')
     const { data, error } = await ctx.supabase.rpc('delete_crew', {
       p_crew_id: input.crewId,
     })
