@@ -8,14 +8,14 @@ approved before that PR starts. Once a plan adopts a part, that plan is the
 authority for it; the PR that changes a part here updates this file in the
 same commit.
 
-| PR  | Issue(s)                 | Plan file                                       | Branch                      | State                      |
-| --- | ------------------------ | ----------------------------------------------- | --------------------------- | -------------------------- |
-| 1   | #117, #118 (stops table) | [bulk-routing.md](bulk-routing.md)              | `feat/bulk-routing`         | draft, audit round 1 fixed |
-| 2   | #118                     | `bulk-routing-geocode.md` (written after PR 1)  | `feat/bulk-routing-geocode` | not started                |
-| 3   | #119                     | `bulk-routing-sizing.md` (written after PR 2)   | `feat/bulk-routing-sizing`  | not started                |
-| 4   | #120                     | `bulk-routing-results.md` (written after PR 3)  | `feat/bulk-routing-results` | not started                |
-| 5   | #121                     | `bulk-routing-exports.md` (written after PR 4)  | `feat/bulk-routing-exports` | not started                |
-| 6   | #122 (optional, later)   | `bulk-routing-assign.md` (after O1 is answered) | `feat/bulk-routing-assign`  | waits on O1                |
+| PR  | Issue(s)                 | Plan file                                       | Branch                      |
+| --- | ------------------------ | ----------------------------------------------- | --------------------------- |
+| 1   | #117, #118 (stops table) | [bulk-routing.md](bulk-routing.md)              | `feat/bulk-routing`         |
+| 2   | #118                     | `bulk-routing-geocode.md` (written after PR 1)  | `feat/bulk-routing-geocode` |
+| 3   | #119                     | `bulk-routing-sizing.md` (written after PR 2)   | `feat/bulk-routing-sizing`  |
+| 4   | #120                     | `bulk-routing-results.md` (written after PR 3)  | `feat/bulk-routing-results` |
+| 5   | #121                     | `bulk-routing-exports.md` (written after PR 4)  | `feat/bulk-routing-exports` |
+| 6   | #122 (optional, later)   | `bulk-routing-assign.md` (after O1 is answered) | `feat/bulk-routing-assign`  |
 
 What each PR ships:
 
@@ -33,8 +33,8 @@ located"; PR 3 is the first that answers the headcount question; PR 4 and 5
 make it usable for drivers.
 
 The user's request, Eric's 7a–7e answers and how they are read, the decision
-table (Q1–Q13), the open questions for Eric (the defaults batch B1–B7, O1, O3,
-O4) and the defaults PR 1 builds (D1–D8, D18, D21, the plan date of D22) are
+table (Q1–Q13), the open questions for Eric (the defaults batch B1–B8, the
+process choices P1–P2, O1, O3, O4) and the defaults PR 1 builds (D1–D8, D18, D21, the plan date of D22) are
 in [bulk-routing.md](bulk-routing.md). This file holds the rest.
 
 ## Goal of the epic
@@ -145,8 +145,17 @@ Items marked **(B n)** are in the defaults batch Eric is asked to confirm.
     last is kept for step 5. When the deadline or the cap stops step 3 or 4,
     the run returns the best feasible result so far (U from step 3 at worst)
     with "Search stopped early; fewer drivers may be possible", and step 5
-    runs if a solve remains. Worst case: 6 upper-bound solves, then the
-    binary search gets 5 of the 8 it would need on [10, 199], which the note
+    runs if a solve remains.
+  - **Stopped in step 3 with stops still unassigned** (U = M, no feasible
+    result yet): the run succeeds with the last step-3 solution as a
+    partial answer, not a count. Its summary says "At least M drivers are
+    needed; the search stopped before it could place every stop", the
+    unplaced stops are listed as "Not placed: the search stopped early"
+    (not unservable, since more drivers might reach them), the run's
+    `note` says so, and steps 4–5 are skipped. If the deadline ends the
+    first solve before it returns anything, the run fails with "The route
+    calculator ran out of time; try fewer stops or a longer limit". Worst case: 6 upper-bound solves, then the
+    binary search gets 5 of the 8 it would need on [1, 199], which the note
     covers; a typical plan needs 1 upper-bound solve and 3–5 search solves.
 - **D12 Matrix and open routes (PR 3).** VROOM needs a `start` or an `end`
   on every vehicle, so "no depot" (Q4) can't be sent as plain coordinates.
@@ -268,8 +277,9 @@ where id = … and status = 'queued'`, and skips it if no row changed
   replaces that stop (same row number, new values, geocoding reset); other
   rows are added at the end. So fixed rows go back into the **same plan**.
   The CSV report's formula guard (D20) is undone on the way back in by PR 1's
-  `rows.ts` (an apostrophe before `=`, `+`, `-`, `@`, tab, CR or LF is
-  dropped); the xlsx report needs no guard, and the UI recommends it for
+  `rows.ts` (an apostrophe at a cell's first position, followed by `=`,
+  `+`, `-`, `@`, tab, CR or LF, is dropped, from any source; `raw_values`
+  keeps the cell as it was); the xlsx report needs no guard, and the UI recommends it for
   round trips.
 - **D20 Exports (#121, PR 5).** Built in the browser from the plan's stops
   and the selected run in IndexedDB; no server export endpoint.
@@ -510,7 +520,9 @@ another organization's ids are NOT_FOUND).
    no location), the upper bound doubling while U = M (a travel-heavy plan
    whose first M is too small reports the right N and no unservable stops),
    the 200-driver ceiling, the lunch break, the balance step, and the
-   deadline and the solve cap cutting the search short.
+   deadline and the solve cap cutting the search short, in step 4 (best
+   feasible result with the note) and in step 3 with stops unassigned
+   ("At least M drivers", stops "Not placed", no unservable stops added).
 7. (#119) Every accepted run, including failed and cancelled ones, has a
    `route_plan_runs` row with no coordinates in it; a cancelled run shows as
    cancelled; a queue-full refusal creates no row.
