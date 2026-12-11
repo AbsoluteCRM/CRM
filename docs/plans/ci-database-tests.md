@@ -3,7 +3,7 @@
 - **Slug / branch**: `ci-database-tests` / `chore/ci-database-tests` (issue #83)
 - **Tier**: full. The change amends ADR 0001 with a new ADR, and it spans CI,
   a test runner, test files, and the database docs.
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 85%. The strategy was left to the agent ("You decide."), and
   every repo fact below was read in the repo or on the hosted project with
   read-only `select`s. Four technical facts can only be settled by running the
@@ -242,6 +242,8 @@ and needs only pgTAP.
 | `fail_no_plan.sql`       | `no_plan()`, `ok(true)` lines, no `finish()`                        | fail     |
 | `fail_plan_mismatch.sql` | `select plan(3)`, two `ok(true)`, `finish()`                        | fail     |
 | `fail_sql_error.sql`     | one `ok(true)`, then a select from a table that doesn't exist       | fail     |
+| `fail_two_plans.sql`     | `select plan(1)`, one `ok(true)`, then a second `1..1` line         | fail     |
+| `fail_empty_plan.sql`    | a lone `1..0` line                                                  | fail     |
 
 ### Tests: `supabase/tests/optimizer_apply_results_test.sql`
 
@@ -499,11 +501,19 @@ Not tied to #126:
   GitHub integration's `Supabase Preview` check and leaves it as is; the two
   user questions are in Open questions with their default.
 
-### Review (`reviewer`): pending
+### Review round 1 (`reviewer`): needs-changes, confidence high
 
-| #   | Blocking finding (recurring?) | Resolution |
-| --- | ----------------------------- | ---------- |
-|     |                               |            |
+| #   | Blocking finding (recurring?)                                                                                                                                                                                 | Resolution                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The self-check tested only that `fail_*` fixtures failed, not why; `finish()` prints `# Looks like`, so removing the `not ok` or planned-versus-ran check left the job green, against criterion 3 and D5 (no) | fixed in 31668d1: each `fail_*` fixture has an `-- expect-reason:` line, and the self-check compares the start of the runner's reason with it |
+
+- **Non-blocking**: adopted `persist-credentials: false` on the database job's checkout, and the PR body update (wall time, CLI version, CI log). Kept tag pins for actions, matching the existing jobs.
+
+### Review round 2 (`reviewer`): pass, confidence high
+
+- Checked by deleting each runner check in a harness built from the script: each deletion turns a fixture's self-check red.
+- **Non-blocking**: adopted. Added `fail_two_plans.sql` and `fail_empty_plan.sql`, so the two plan-line checks have fixtures too, and a `fail_*` fixture with no `-- expect-reason:` line now says so.
+- No security-gated path is touched, so `security` doesn't gate this PR.
 
 ## Scope-change log
 
