@@ -3,17 +3,17 @@
 - **Slug / branch**: `quote-approval-guard` / `feat/quote-approval-guard`
 - **Tier**: full. It changes schema, functions and grants, trusted server
   code, tRPC procedures, the public `/q/$token` route and staff UI.
-- **Status**: draft (audit round 3 passed; waits for the user's approval)
-- **Confidence**: 90%. The approach (option 2) is the user's choice, and the
+- **Status**: approved (audit round 3 passed; the user approved building
+  with the recommended defaults on 2026-12-11, see "Open questions")
+- **Confidence**: 95%. The approach (option 2) is the user's choice, and the
   facts below were read from the repo and from the live database
   (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema` grants, read
-  only on 2026-12-11). The choices the user hasn't made are written as agent
-  defaults (D1 to D16) that the user may veto. Two open questions wait for
-  the user: Q-E, whether staff posting as "Customer" on `/q` is blocked
-  too, and whether to close the window until the contract PR sooner. Below
-  95% because of those two and because the defaults are not
-  user-confirmed. D1 (a service-role call behind a staff procedure, ADR 0019) is an exception to the CLAUDE.md tenancy rule, so the user's
-  approval should name it.
+  only on 2026-12-11). The user answered both open questions (Q-E: block
+  staff posting as "Customer"; the window: keep the two-step order). The
+  agent defaults (D1 to D16) stand as written. **D1 still awaits the user's
+  explicit approval at review**: it is a service-role call behind a staff
+  procedure (ADR 0019), an exception to the CLAUDE.md tenancy rule, and the
+  user's go-ahead did not name it.
 - **Plan-mode file**: none. Written by a planning subagent in the worktree
   `/home/user/wt-quote-approval-guard`.
 - **Two PRs (expand, then contract)**: this PR adds the new functions beside
@@ -290,41 +290,40 @@ company's quotes` (plain text, so it fits PR #140's allowlist). Trusted
 
 ## Open questions
 
-The one question below is not built; the user's answer decides whether it
-becomes a follow-up. Everything else rests on the user's answers or on the
-agent defaults above.
+All answered. The coordinator asked the user (2026-12-11) whether to build
+with the plan's recommended defaults: block staff posting as "Customer"
+(yes), and the two-step order for removing the old send functions (yes).
+The user's answer, verbatim:
 
-- **Q-E Staff posting as "Customer" from `/q`**: a signed-in staff member
-  can also post in the customer's conversation on the link, where the
-  message shows as "Customer". Option 2 covers approving, not messaging, so
-  this plan leaves posting unchanged (the conversation stays visible under
-  the staff banner). If the user wants it blocked: refuse
-  `portal_token_post_message` for active members of the quote's company the
-  same way (D4) and hide the composer behind the staff banner, as a
-  follow-up PR or an added commit here. Recommended: block it, because the
-  same "acting as the customer" problem applies to what the customer is
-  recorded as having said.
-- **The window until the contract PR**: until the contract PR drops them,
+> Yes please run the things and get PRs open so I can merge
+
+- **Q-E Staff posting as "Customer" from `/q`** (answered: block it): a
+  signed-in active member of the quote's company can't post in the
+  customer's conversation on the link. A new
+  `portal_token_post_customer_message` refuses them the same way as D4 (see
+  (13) under Schema), the trusted code and server function pass the session
+  user, and `/q` hides the composer behind the staff banner. Built in this
+  PR (Scope-change log).
+- **The window until the contract PR** (answered: keep the two-step order):
   the old `send_quote(uuid, text)` and `rotate_quote_token(uuid, text)` stay
-  callable by signed-in staff, so a staff member who calls the database API
-  directly could still set a link token of their choosing for that time.
-  The app itself stops using them in this PR. The contract PR follows once
-  this one is merged and deployed (its preconditions). The user may prefer
-  to shorten the window by revoking `authenticated` on the old two in this
-  PR's migration, at the cost of breaking any not-yet-redeployed server
-  during the deploy; the plan's default keeps them until the contract PR.
+  callable by signed-in staff until the contract PR drops them; this PR's
+  migration doesn't revoke them.
+- **D1 is not yet approved by name.** The user approved the build with the
+  recommended defaults but did not name D1 (service-role minting behind a
+  staff procedure, ADR 0019). It is built as planned and awaits the user's
+  explicit approval at review.
 
 ## Assumptions
 
-| Assumption                                                                                                                                                        | User-confirmed? |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Option 2 covers both accepting and declining on `/q` (D4)                                                                                                         | no              |
-| Workers count as staff for the refusal (D2)                                                                                                                       | no              |
-| Switching off the unused portal-account approval until issue #46 is within option 2 ("staff can't add themselves as portal customers") (D3)                       | no              |
-| M4's direct-PostgREST hash path staying open between this PR and the contract PR is acceptable; it exists today and the contract PR follows as soon as this ships | no              |
-| An IP-hash comparison is an acceptable "audit trail shows it" for private-window approvals (D7); there's no other signal without tracking                         | no              |
-| A staff member who is also a genuine customer of their own company approves through another staff member's phone approval                                         | no              |
-| `PORTAL_IP_HMAC_KEY` is set in production (it already is required for the request portal)                                                                         | no              |
+| Assumption                                                                                                                                                        | User-confirmed?  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Option 2 covers both accepting and declining on `/q` (D4)                                                                                                         | no               |
+| Workers count as staff for the refusal (D2)                                                                                                                       | no               |
+| Switching off the unused portal-account approval until issue #46 is within option 2 ("staff can't add themselves as portal customers") (D3)                       | no               |
+| M4's direct-PostgREST hash path staying open between this PR and the contract PR is acceptable; it exists today and the contract PR follows as soon as this ships | yes (2026-12-11) |
+| An IP-hash comparison is an acceptable "audit trail shows it" for private-window approvals (D7); there's no other signal without tracking                         | no               |
+| A staff member who is also a genuine customer of their own company approves through another staff member's phone approval                                         | no               |
+| `PORTAL_IP_HMAC_KEY` is set in production (it already is required for the request portal)                                                                         | no               |
 
 ## Design refs
 
@@ -567,6 +566,16 @@ only read access the dispatcher already has. Issue #46 must add
 `granted_by` and its audit before portal accounts can approve again (see
 "Handover to issue #46").
 
+**13. `portal_token_post_customer_message`** (new, Q-E;
+`portal_token_post_message(text, text, uuid)` untouched):
+`(p_token_hash text, p_body text, p_client_message_id uuid,
+p_session_user_id uuid)`, returns the same table, service role only.
+Today's `portal_token_post_message` body, with a staff refusal right after
+`resolve_quote_token`: `42501` (`team accounts can't post as the customer on
+their own company's quotes`) if `p_session_user_id` is an active member of
+the token's org. Nothing is written. The contract PR drops the old
+signature with the other five.
+
 ### pgTAP
 
 New `supabase/tests/quote_approval_guard_test.sql` (dedicated fixtures,
@@ -577,10 +586,12 @@ and a client quote in A.
 
 - Grants: `send_quote_as`, `rotate_quote_token_as`,
   `portal_token_view_quote`, `portal_token_accept_quote`,
-  `portal_token_decline_quote` executable by `service_role` only;
+  `portal_token_decline_quote`, `portal_token_post_customer_message`
+  executable by `service_role` only;
   `record_phone_approval` by `authenticated` only; `approve_quote` and
   `decline_quote` executable by neither `authenticated` nor `service_role`;
-  `anon` executes none. Expand guard: the five old signatures still exist
+  `anon` executes none. Expand guard: the five old signatures and
+  `portal_token_post_message` still exist
   (`to_regprocedure(...) is not null`) with their current grants (the
   contract PR flips this assertion).
 - `quote_approval_networks`: `authenticated` and `service_role` have no
@@ -601,6 +612,8 @@ and a client quote in A.
   characters stored as 256; the request-only quote gets a client and the
   request becomes `approved`.
 - Link decline: active A member → `42501`; no session → declined.
+- Customer message (Q-E): active A member → `42501` and no message row;
+  B's owner and no session → posted as `customer`; `service_role` only.
 - `portal_token_view_quote`: staff viewer → `viewer_is_staff` true and
   `viewed_at` stays null; customer → stamped; `approved_via` present after
   approval.
@@ -635,7 +648,8 @@ role needs an active office actor", and move its two grant assertions on
 into the expand guard in `quote_approval_guard_test.sql`, so no test on
 `main` names the old signatures once this merges), `quote_request_link_test.sql`,
 `quote_conversation_test.sql`, `quote_line_frequency_test.sql`. They pass
-the actor id and hash the returned token for `portal_token_*`. Other
+the actor id and hash the returned token for `portal_token_*`, and post
+customer messages through `portal_token_post_customer_message` (Q-E). Other
 branches keep calling the old functions, which still exist.
 
 ### Seed
@@ -693,8 +707,14 @@ issuedIpHash })` → admin `rpc('send_quote_as' |
     decline from their own link. To record a phone approval, open the quote
     and choose Mark approved by phone." (`ok: false, unavailable: false`).
 - `src/integrations/quotes/public.functions.ts`: `getQuote`, `approve`,
-  `decline` pass `requestAudit()` values through. Message functions
-  unchanged (Q-E).
+  `decline` pass `requestAudit()` values through; `postMessage` passes the
+  session user (Q-E). `listMessages` is unchanged.
+- `postPublicMessage(token, body, clientMessageId, sessionUserId)` calls
+  `portal_token_post_customer_message`; SQLSTATE `42501` with the Q-E
+  message throws `Error('Team accounts cannot post')`, which
+  `publicQuoteRequest` maps to "You're signed in to this company's team
+  account. Only the customer can post here; reply from the quote in the
+  CRM." (`ok: false, unavailable: false`).
 - `src/integrations/quotes/public.schemas.ts`: `publicQuoteSchema` adds
   `viewer_is_staff: z.boolean()`, `approved_via:
 z.enum(['customer_link','customer_account','staff_phone']).nullable()`,
@@ -815,7 +835,8 @@ style; not `test/fake-supabase.ts`):
   an info panel: "You're signed in to {organization}'s team account.
   Customers accept or decline from their own link. To record a phone
   approval, open the quote in the CRM and choose Mark approved by phone."
-  The conversation stays (Q-E). When approved and `approved_via =
+  The conversation stays readable, and its composer is replaced by a note
+  that only the customer can post here (Q-E). When approved and `approved_via =
 'staff_phone'`: "Approved by phone: {organization} recorded your approval
   on {date}. If that's not right, send a message below." (D13).
 
@@ -889,7 +910,10 @@ new fields, plus a sent-quote story with and without the permission.
    can still be re-dated by the owner role (seed).
 10. Applying the migration breaks nothing on deployed `main` or on other
     branches: the five old signatures keep their bodies and grants.
-11. pgTAP (new and updated files), procedure tests, stories, lint, prettier
+11. A signed-in active member of the quote's company can't post in the
+    customer's conversation on `/q` (Q-E): the server refuses it and the
+    page hides the composer behind the staff banner.
+12. pgTAP (new and updated files), procedure tests, stories, lint, prettier
     and tsc pass; the advisors show no new warning other than the
     documented `record_phone_approval` definer entry and the "RLS enabled,
     no policies" info for `quote_approval_networks`.
@@ -943,6 +967,10 @@ new fields, plus a sent-quote story with and without the permission.
    `docs/design/decisions.md` (the user's option-2 decision and the
    phone-approval labeling).
 
+Q-E's parts go with the commit of their layer: its function in step 3,
+its trusted code and server function in step 5, and the `/q` composer in
+step 6.
+
 ## Contract PR (`db/quote-approval-guard-contract`)
 
 A second, small PR. Full tier (it changes schema and grants), with its own
@@ -957,7 +985,7 @@ that plan):
    commit succeeded with `DEPLOY_ENABLED = true`, or `DEPLOY_ENABLED` is off
    and no server runs an older build (ask the user if unsure).
 3. No open PR branch calls the old names:
-   `git grep -nE "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'|public\.(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)\(" origin/<branch> -- src supabase/tests supabase/seed.sql ':!supabase/tests/quote_approval_guard_test.sql'`
+   `git grep -nE "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline|portal_token_post_message)'|public\.(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline|portal_token_post_message)\(" origin/<branch> -- src supabase/tests supabase/seed.sql ':!supabase/tests/quote_approval_guard_test.sql'`
    is empty for every open PR, after each has merged `main` in. This PR's
    own test file is excluded because it names the old signatures on
    purpose (the expand guard that C3 flips). A branch that still calls
@@ -975,11 +1003,12 @@ that plan):
 - C1. Migration `quote_approval_guard_contract`: `drop function
 public.send_quote(uuid, text)`, `public.rotate_quote_token(uuid, text)`,
   `public.portal_token_get_quote(text)`, `public.portal_token_approve(text,
-uuid[])`, `public.portal_token_decline(text, text)`.
+uuid[])`, `public.portal_token_decline(text, text)`, and (Q-E)
+  `public.portal_token_post_message(text, text, uuid)`.
 - C2. Same migration: `create or replace private.quote_before_update` to
   also raise `23514` on `sent → approved` when `approved_via` is null.
 - C3. pgTAP: in `quote_approval_guard_test.sql`, flip the expand guard to
-  `to_regprocedure(...) is null` for all five, and assert the C2 rule.
+  `to_regprocedure(...) is null` for all six, and assert the C2 rule.
 - C4. `docs/database/tables/quotes.md`: remove the deprecated signatures;
   `pnpm db:types`; `pnpm db:messages` if PR #140 has merged.
 - C5. Verify, reviewer, security gate, merge, as for any full-tier PR.
@@ -1070,8 +1099,6 @@ opt-in) must, before any portal account can approve or decline:
 
 ## Out of scope
 
-- Blocking signed-in staff from posting "Customer" messages on `/q` (Q-E,
-  open for the user).
 - Portal-account approval (issue #46; see "Handover to issue #46"), and a
   `granted_by` column on `client_portal_users`.
 - Decline audit columns and a staff-recorded phone decline.
@@ -1129,7 +1156,7 @@ The workflow's Definition of done, plus:
 
   ```
   rg -n "generateQuoteToken|p_new_token_hash|rpc\('(send_quote|rotate_quote_token)'" src -g '!src/types/database.ts'
-  rg -n "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'" src -g '!src/types/database.ts'
+  rg -n "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline|portal_token_post_message)'" src -g '!src/types/database.ts'
   ```
 
   `p_token_hash: tokenHash` is not in the pattern: the kept message
@@ -1192,6 +1219,7 @@ public.quotes set approved_at = …` keeps working, with a pgTAP
 
 ## Scope-change log
 
-| Date       | Change                                                                                                                                           | Why                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
-| 2026-12-11 | Portal-account approval switched off instead of guarded (D3); work split into expand (this PR) and contract (`db/quote-approval-guard-contract`) | Audit round 1, findings B1, B2 |
+| Date       | Change                                                                                                                                                                                                             | Why                                                                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | Portal-account approval switched off instead of guarded (D3); work split into expand (this PR) and contract (`db/quote-approval-guard-contract`)                                                                   | Audit round 1, findings B1, B2                                                                                                                                                                          |
+| 2026-12-11 | Q-E built here: `portal_token_post_customer_message` refuses active members of the quote's company, and `/q` hides the composer for them; the contract PR also drops `portal_token_post_message(text, text, uuid)` | The user's answer to Q-E ("block it"), approved with the build. It is the plan's own recommended option for Q-E, so no new audit round was run before building; the reviewer and security gate cover it |
