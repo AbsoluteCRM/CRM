@@ -132,11 +132,11 @@ insert into public.routes (organization_id, crew_id, route_date, status) values
   (pg_temp.id('org-b'), pg_temp.id('crew-b'), '2026-06-10', 'draft');
 insert into _ids select 'r10', id from public.routes where route_date = '2026-06-10' and crew_id = pg_temp.id('crew-n');
 insert into _ids select 'r10s', id from public.routes where route_date = '2026-06-10' and crew_id = pg_temp.id('crew-s');
-insert into _ids select 'r11', id from public.routes where route_date = '2026-06-11';
-insert into _ids select 'r12', id from public.routes where route_date = '2026-06-12';
-insert into _ids select 'r13', id from public.routes where route_date = '2026-06-13';
-insert into _ids select 'r14', id from public.routes where route_date = '2026-06-14';
-insert into _ids select 'r15', id from public.routes where route_date = '2026-06-15';
+insert into _ids select 'r11', id from public.routes where route_date = '2026-06-11' and organization_id = pg_temp.id('org-a');
+insert into _ids select 'r12', id from public.routes where route_date = '2026-06-12' and organization_id = pg_temp.id('org-a');
+insert into _ids select 'r13', id from public.routes where route_date = '2026-06-13' and organization_id = pg_temp.id('org-a');
+insert into _ids select 'r14', id from public.routes where route_date = '2026-06-14' and organization_id = pg_temp.id('org-a');
+insert into _ids select 'r15', id from public.routes where route_date = '2026-06-15' and organization_id = pg_temp.id('org-a');
 insert into _ids select 'rb', id from public.routes where organization_id = pg_temp.id('org-b');
 
 insert into public.route_stops (organization_id, route_id, visit_id, sequence, is_locked) values
@@ -155,7 +155,8 @@ insert into public.route_stops (organization_id, route_id, visit_id, sequence, i
   (pg_temp.id('org-a'), pg_temp.id('r14'), pg_temp.id('f1'), 1, false),
   (pg_temp.id('org-a'), pg_temp.id('r14'), pg_temp.id('f2'), 2, false),
   (pg_temp.id('org-a'), pg_temp.id('r15'), pg_temp.id('x1'), 1, false);
-insert into _ids select 's-' || pg_temp.keyof(visit_id), id from public.route_stops;
+insert into _ids select 's-' || pg_temp.keyof(visit_id), id from public.route_stops
+  where organization_id in (pg_temp.id('org-a'), pg_temp.id('org-b'));
 
 ------------------------------------------------------------------------------
 -- optimizer_inputs: role gating

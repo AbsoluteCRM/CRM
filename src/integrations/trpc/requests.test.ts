@@ -421,7 +421,7 @@ describe('requests (staff)', () => {
       staffCaller().requests.setStatus({
         organizationId: ORG,
         id: REQ,
-        status: 'reviewing',
+        status: 'rejected',
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
@@ -494,11 +494,37 @@ describe('requests (staff)', () => {
     await staffCaller().requests.setStatus({
       organizationId: ORG,
       id: REQ,
-      status: 'reviewing',
+      status: 'rejected',
     })
     expect(state.calls).toContainEqual(['requests.eq', 'organization_id', ORG])
     expect(state.calls).toContainEqual(['requests.eq', 'id', REQ])
   })
+
+  it.each(['submitted', 'reviewing', 'estimated', 'approved', 'converted'])(
+    'refuses to set the quote-driven status %s by hand',
+    async (status) => {
+      await expect(
+        staffCaller().requests.setStatus({
+          organizationId: ORG,
+          id: REQ,
+          status: status as never,
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+      expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
+    },
+  )
+
+  it.each(['rejected', 'scheduled'] as const)(
+    'sets the staff-owned status %s',
+    async (status) => {
+      await staffCaller().requests.setStatus({
+        organizationId: ORG,
+        id: REQ,
+        status,
+      })
+      expect(state.calls).toContainEqual(['requests.update', { status }])
+    },
+  )
 
   it('404s when setStatus matches no row', async () => {
     state.result = { data: [], error: null }
@@ -506,7 +532,7 @@ describe('requests (staff)', () => {
       staffCaller().requests.setStatus({
         organizationId: ORG,
         id: REQ,
-        status: 'reviewing',
+        status: 'rejected',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })

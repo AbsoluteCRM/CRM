@@ -170,6 +170,15 @@ the accepted organization ID. The RPC validates expiry, single use and invited
 email, and creates/links membership and consumes the invitation atomically.
 GETs, auth forms and confirmation callbacks never accept an invitation.
 
+The invited email must also be confirmed: `accept_invitation` reads the caller's
+email only when `auth.users.email_confirmed_at` is set, so an unconfirmed
+account gets the same `22023` refusal as a mismatched email and nothing is
+written. This covers any session for an unconfirmed account (an admin-created
+user, or a sign-in provider that reports an unverified email). It holds only
+while Supabase email confirmation is on: turning confirmation off confirms every
+new account and email change at once, so anyone could sign up as an invited
+address and accept.
+
 ## `member_pay_rates`
 
 Effective-dated hourly rates. The rate in force on date D is the row with the

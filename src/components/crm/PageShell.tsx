@@ -4,7 +4,7 @@ import { useAuth } from '#/integrations/auth/context'
 import { useOrganization } from '#/integrations/organization/context'
 import { cn } from '#/lib/utils'
 import { NoAccess } from './ui'
-import { AppFooter } from '#/components/layout/Footer'
+import { AppFooter } from '#/components/layout/AppFooter'
 
 import type { ReactNode } from 'react'
 

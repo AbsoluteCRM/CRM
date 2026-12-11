@@ -19,6 +19,8 @@ insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000b3', 'pgtap-b-worker1@test.local', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000b4', 'pgtap-b-worker2@test.local', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000b5', 'alt@test.local', 'authenticated', 'authenticated');
+-- accept_invitation requires a confirmed email (invite_confirmed_email migration).
+update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000b5';
 
 insert into public.organizations (name, slug) values ('PgTap B', 'pgtap-b');
 insert into _ids select 'org', id from public.organizations where slug = 'pgtap-b';

@@ -238,9 +238,7 @@ export const serviceAreasRouter = {
         .eq('id', input.id)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Service area')
-      }
+      if (data.length === 0) throw notFound('Service area')
       return { id: input.id }
     }),
 

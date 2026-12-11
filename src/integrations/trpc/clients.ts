@@ -224,9 +224,7 @@ export const clientsRouter = {
         .eq('id', input.clientId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Client')
-      }
+      if (data.length === 0) throw notFound('Client')
       return { id: input.clientId }
     }),
 
@@ -302,9 +300,7 @@ export const clientsRouter = {
           .eq('id', input.propertyId)
           .maybeSingle()
         if (current.error) throw dbError(current.error)
-        if (!current.data) {
-          throw notFound('Property')
-        }
+        if (!current.data) throw notFound('Property')
         const before = current.data
         const changes = {
           ...(input.name !== undefined && { name: blankToNull(input.name) }),
@@ -355,9 +351,7 @@ export const clientsRouter = {
           .eq('id', input.propertyId)
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw notFound('Property')
-        }
+        if (data.length === 0) throw notFound('Property')
         if (retryLocation) {
           // A manual pin always has a location, so `location is null`
           // rejects the write if one was set meanwhile.
@@ -400,9 +394,7 @@ export const clientsRouter = {
           .eq('id', input.propertyId)
           .maybeSingle()
         if (current.error) throw dbError(current.error)
-        if (!current.data) {
-          throw notFound('Property')
-        }
+        if (!current.data) throw notFound('Property')
         const geocoded = await geocodeForSave(toAddress(current.data))
         if (!geocoded) {
           throw new TRPCError({
@@ -418,9 +410,7 @@ export const clientsRouter = {
           .eq('id', input.propertyId)
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw notFound('Property')
-        }
+        if (data.length === 0) throw notFound('Property')
         return withLocationStatus(data[0])
       }),
 
@@ -452,9 +442,7 @@ export const clientsRouter = {
           .eq('id', input.propertyId)
           .select(PROPERTY_COLUMNS)
         if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw notFound('Property')
-        }
+        if (data.length === 0) throw notFound('Property')
         return withLocationStatus(data[0])
       }),
   },
