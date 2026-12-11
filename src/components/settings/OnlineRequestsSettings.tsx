@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Code2,
   Copy,
@@ -76,7 +76,7 @@ async function copy(text: string, what: string) {
   } catch {
     toast(
       `Couldn’t copy. Select the ${what.toLowerCase()} and copy it.`,
-      'info',
+      'warning',
     )
   }
 }
@@ -193,6 +193,7 @@ export default function OnlineRequestsSettings({
   embedUrl,
   onSave,
   saving,
+  onDirtyChange,
 }: {
   orgName: string
   slug: string
@@ -205,6 +206,8 @@ export default function OnlineRequestsSettings({
     patch: NonNullable<SettingsPatch['online_requests']>,
   ) => Promise<boolean>
   saving: boolean
+  /** Reports whether the content draft has unsaved edits. */
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const initial: Content = {
     tagline: settings.tagline,
@@ -219,6 +222,10 @@ export default function OnlineRequestsSettings({
   const dirty = (Object.keys(initial) as Array<keyof Content>).some(
     (k) => (draft[k] ?? '') !== (initial[k] ?? ''),
   )
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
   const set = <TKey extends keyof Content>(key: TKey, value: Content[TKey]) =>
     setDraft((d) => ({ ...d, [key]: value }))
 

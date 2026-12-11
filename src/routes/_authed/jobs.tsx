@@ -138,7 +138,9 @@ function JobsPage() {
           onClose={() => navigate({ to: '/jobs', search: {} })}
         />
       )}
-      {creating && <JobFormModal open onClose={() => setCreating(false)} />}
+      {creating && access.can('manageJobs') && (
+        <JobFormModal open onClose={() => setCreating(false)} />
+      )}
     </PageShell>
   )
 }

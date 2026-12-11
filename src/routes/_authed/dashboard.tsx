@@ -46,6 +46,7 @@ import {
   fmtLongDate,
   fmtTime,
   money,
+  previousMonthToDate,
   startOfMonth,
   startOfWeek,
   todayISO,
@@ -150,11 +151,7 @@ function DashboardPage() {
         <>
           <WeatherBadge weather={weather} />
           {access.can('manageRequests') && (
-            <Link
-              to="/requests"
-              search={{ new: true }}
-              className={btnClass('outline')}
-            >
+            <Link to="/requests" className={btnClass('outline')}>
               <MessageSquareDiff className="size-4" /> New request
             </Link>
           )}
@@ -217,8 +214,7 @@ function OwnerDashboard({
     const daysIntoWeek = Math.round(
       (Date.parse(today) - Date.parse(weekStart)) / 86_400_000,
     )
-    const daysIntoMonth = Number(today.slice(8, 10)) - 1
-    const prevMonthStart = startOfMonth(addDays(monthStart, -1))
+    const prevMonth = previousMonthToDate(today)
 
     const todays = jobs.filter(
       (j) =>
@@ -253,11 +249,7 @@ function OwnerDashboard({
           addDays(weekStart, -7 + daysIntoWeek),
         ),
         month: earned(jobs, monthStart, today),
-        prevMonth: earned(
-          jobs,
-          prevMonthStart,
-          addDays(prevMonthStart, daysIntoMonth),
-        ),
+        prevMonth: earned(jobs, prevMonth.from, prevMonth.to),
       },
       jobs: {
         today: todays.length,

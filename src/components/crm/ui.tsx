@@ -674,7 +674,12 @@ function useEscape(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      // Blur first so a field that saves on blur commits before the overlay closes.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+      onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -738,6 +743,65 @@ export function Modal({
         )}
       </div>
     </div>
+  )
+}
+
+/** "Showing 40 of 95" with a button for the next page; nothing when all show. */
+export function ShowMore({
+  shown,
+  total,
+  onMore,
+}: {
+  shown: number
+  total: number
+  onMore: () => void
+}) {
+  if (shown >= total) return null
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 text-sm text-(--ink-3)">
+      <span>
+        Showing {shown} of {total}
+      </span>
+      <Btn variant="outline" size="sm" onClick={onMore}>
+        Show more
+      </Btn>
+    </div>
+  )
+}
+
+/** Asks before closing or leaving with unsaved edits; cancel keeps them. */
+export function ConfirmDiscard({
+  open,
+  onCancel,
+  onDiscard,
+  what = 'changes',
+}: {
+  open: boolean
+  onCancel: () => void
+  onDiscard: () => void
+  what?: string
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title="Discard unsaved changes?"
+      width={440}
+      footer={
+        <>
+          <Btn variant="outline" onClick={onCancel}>
+            Keep editing
+          </Btn>
+          <Btn variant="danger" onClick={onDiscard}>
+            Discard
+          </Btn>
+        </>
+      }
+    >
+      <p className="text-sm text-(--ink-2)">
+        You have unsaved {what}. If you leave now they will be lost.
+      </p>
+    </Modal>
   )
 }
 

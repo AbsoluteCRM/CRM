@@ -32,3 +32,13 @@ Loading shows a weather placeholder. Initial failures show “Weather unavailabl
 Presentation and interaction coverage lives in `src/components/crm/DashboardWeather.stories.tsx`: populated, loading, short forecast, today only, unavailable/retry and failed refresh/retry. Server tests cover normalized values, condition classification, short/empty payloads, timeout, sanitized errors, cache expiry, deduplication and recovery. Procedure tests cover membership, roles and organization switching.
 
 Desktop and phone app screenshots are recorded under `shots/` during signed-in application verification.
+
+## Revenue comparison and New request
+
+The "last month" comparison covers the first day through the matching day of
+the previous month, clamped to that month (on the 29th to 31st it never runs
+into the current month). The "New request" button opens Requests; there is no
+create-request screen yet.
+
+**Code**: `src/routes/_authed/dashboard.tsx`, `previousMonthToDate` in
+`src/components/crm/format.ts`.

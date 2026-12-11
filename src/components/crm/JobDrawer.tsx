@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,6 +19,7 @@ import { useTRPC } from '#/integrations/trpc/react'
 import {
   detectConflicts,
   isOpen,
+  pickableCrews,
   rowEnd,
   useJobBoard,
   useJobMutations,
@@ -33,6 +34,7 @@ import {
   Btn,
   Card,
   ColorDot,
+  ConfirmDiscard,
   Drawer,
   EmptyState,
   Field,
@@ -86,6 +88,16 @@ export default function JobDrawer({
     'overview',
   )
   const jobs = useJobMutations()
+  // Unsaved edits in the mounted tab panels; closing with any asks first.
+  const [completionDirty, setCompletionDirty] = useState(false)
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  // Date and start time save on blur, so only notes and photos can be lost.
+  const anyDirty = completionDirty
+  const requestClose = () => {
+    if (confirmingClose) return
+    if (anyDirty) setConfirmingClose(true)
+    else onClose()
+  }
 
   if (!job) {
     const loading = visit.isLoading || day.isLoading
@@ -121,7 +133,7 @@ export default function JobDrawer({
   return (
     <Drawer
       open
-      onClose={onClose}
+      onClose={requestClose}
       width={720}
       title={
         <span className="flex items-center gap-3">
@@ -203,7 +215,8 @@ export default function JobDrawer({
         </>
       }
     >
-      {tab === 'overview' && (
+      {/* Overview and completion stay mounted so drafts survive tab switches. */}
+      <div hidden={tab !== 'overview'}>
         <Overview
           key={`${job.id}|${job.date}|${job.start}|${job.notes}`}
           job={job}
@@ -211,17 +224,6 @@ export default function JobDrawer({
           editable={editable}
           conflicts={conflicts.map((c) => c.message)}
         />
-      )}
-      {tab === 'route' && <RouteTab job={job} board={board} />}
-      {tab === 'completion' && (
-        <CompletionTab
-          key={job.id}
-          job={job}
-          canWork={canWork}
-          onDone={() => setTab('overview')}
-        />
-      )}
-      {tab === 'overview' && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Card className="p-4">
             <p className="mb-3 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
@@ -277,7 +279,26 @@ export default function JobDrawer({
             <AssignedCrew job={job} board={board} crewId={crew.id} />
           )}
         </div>
-      )}
+      </div>
+      {tab === 'route' && <RouteTab job={job} board={board} />}
+      <div hidden={tab !== 'completion'}>
+        <CompletionTab
+          key={job.id}
+          job={job}
+          canWork={canWork}
+          onDone={() => setTab('overview')}
+          onDirtyChange={setCompletionDirty}
+        />
+      </div>
+      <ConfirmDiscard
+        open={confirmingClose}
+        what="edits on this job"
+        onCancel={() => setConfirmingClose(false)}
+        onDiscard={() => {
+          setConfirmingClose(false)
+          onClose()
+        }}
+      />
     </Drawer>
   )
 }
@@ -388,7 +409,7 @@ function Overview({
   const jobs = useJobMutations()
   const [date, setDate] = useState(job.date)
   const [start, setStart] = useState(job.start)
-  const crews = (board?.crews ?? []).filter((c) => c.memberIds.length > 0)
+  const crews = pickableCrews(board?.crews ?? [], job.crewId)
 
   const saveDate = async () => {
     if (!date || date === job.date) return
@@ -638,15 +659,22 @@ function CompletionTab({
   job,
   canWork,
   onDone,
+  onDirtyChange,
 }: {
   job: JobRow
   canWork: boolean
   onDone: () => void
+  onDirtyChange: (dirty: boolean) => void
 }) {
   const jobs = useJobMutations()
   const [notes, setNotes] = useState(job.completionNotes)
   // Photos aren't saved yet: they stay in this drawer until it closes.
   const [photos, setPhotos] = useState<Array<LocalPhoto>>([])
+  const dirty = notes !== job.completionNotes || photos.length > 0
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
   const before = photos.filter((p) => p.kind === 'before')
   const after = photos.filter((p) => p.kind === 'after')
 
@@ -661,7 +689,20 @@ function CompletionTab({
     }))
     setPhotos((p) => [...p, ...added])
   }
-  const remove = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id))
+  const remove = (id: string) => {
+    const gone = photos.find((x) => x.id === id)
+    if (gone?.url) URL.revokeObjectURL(gone.url)
+    setPhotos((p) => p.filter((x) => x.id !== id))
+  }
+  // Release every remaining object URL when the drawer closes.
+  const photosRef = useRef(photos)
+  photosRef.current = photos
+  useEffect(
+    () => () => {
+      photosRef.current.forEach((p) => p.url && URL.revokeObjectURL(p.url))
+    },
+    [],
+  )
 
   return (
     <div className="space-y-5">
@@ -708,6 +749,8 @@ function CompletionTab({
             disabled={jobs.pending}
             onClick={async () => {
               if (await jobs.complete(job.id, notes)) {
+                // The server stores trimmed notes.
+                setNotes(notes.trim())
                 toast(`${job.number} completed`)
                 onDone()
               }
@@ -785,7 +828,11 @@ function PhotoColumn({
         accept="image/*"
         multiple
         hidden
-        onChange={(e) => onAdd?.(e.target.files)}
+        onChange={(e) => {
+          onAdd?.(e.target.files)
+          // Clear it so picking the same photo again fires another change.
+          e.target.value = ''
+        }}
       />
     </div>
   )

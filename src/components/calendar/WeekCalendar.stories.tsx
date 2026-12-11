@@ -1,4 +1,4 @@
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { WeekCalendar } from './WeekCalendar'
@@ -55,5 +55,48 @@ export const UpdateStop: Story = {
     await expect(
       within(stops.getAllByRole('listitem')[0]).getByText('In progress'),
     ).toBeInTheDocument()
+  },
+}
+
+export const FailedSaveKeepsModalOpen: Story = {
+  args: { onUpdateStop: fn(() => Promise.resolve(false)) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /8 jobs/ }))
+    const stops = within(canvas.getByRole('region', { name: 'Route stops' }))
+    await userEvent.click(
+      within(stops.getAllByRole('listitem')[0]).getByRole('button', {
+        name: /^Update /,
+      }),
+    )
+    const dialog = within(await canvas.findByRole('dialog'))
+    await userEvent.type(dialog.getByPlaceholderText(/Gate code/), 'Gate')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(args.onUpdateStop).toHaveBeenCalled())
+    await expect(canvas.getByRole('dialog')).toBeInTheDocument()
+    await expect(dialog.getByPlaceholderText(/Gate code/)).toHaveValue(
+      'Gate code 4821. Dog in backyard.Gate',
+    )
+  },
+}
+
+export const WorkerSeesReadOnlyCrewNotes: Story = {
+  args: { canReschedule: false, canEditNotes: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /8 jobs/ }))
+    const stops = within(canvas.getByRole('region', { name: 'Route stops' }))
+    await userEvent.click(
+      within(stops.getAllByRole('listitem')[0]).getByRole('button', {
+        name: /^Update /,
+      }),
+    )
+    const dialog = within(await canvas.findByRole('dialog'))
+    await expect(dialog.getByPlaceholderText(/Gate code/)).toHaveAttribute(
+      'readonly',
+    )
+    await expect(
+      dialog.getByText('Ask the office to change crew notes.'),
+    ).toBeVisible()
   },
 }

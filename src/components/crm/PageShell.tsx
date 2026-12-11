@@ -1,3 +1,7 @@
+import { Navigate } from '@tanstack/react-router'
+
+import { useAuth } from '#/integrations/auth/context'
+import { useOrganization } from '#/integrations/organization/context'
 import { cn } from '#/lib/utils'
 import { NoAccess } from './ui'
 import { AppFooter } from '#/components/layout/Footer'
@@ -30,6 +34,14 @@ export default function PageShell({
   section?: string
   className?: string
 }) {
+  const { isAuthenticated } = useAuth()
+  const { isLoading, error, organizations } = useOrganization()
+  // A signed-in user with no company yet has nothing to see here: set one up.
+  const needsSetup =
+    isAuthenticated && !isLoading && !error && organizations.length === 0
+  if (needsSetup) return <Navigate to="/onboarding" replace />
+  // The role is unknown while memberships load; don't flash "no access".
+  const gating = !allowed && isLoading
   return (
     <div className="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]">
       <div
@@ -58,7 +70,15 @@ export default function PageShell({
             <div className="flex flex-wrap items-center gap-2">{actions}</div>
           )}
         </header>
-        {allowed ? children : <NoAccess section={section ?? 'This page'} />}
+        {allowed ? (
+          children
+        ) : gating ? (
+          <p role="status" className="py-16 text-center text-sm text-(--ink-3)">
+            Loading…
+          </p>
+        ) : (
+          <NoAccess section={section ?? 'This page'} />
+        )}
         <AppFooter />
       </div>
     </div>

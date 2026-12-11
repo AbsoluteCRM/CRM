@@ -144,8 +144,9 @@ export default function QuoteEditor({
         )}
 
         <DetailsCard
-          // Remount when the saved values change so the form resets.
-          key={`${quote.id}:${quote.updated_at}`}
+          // Remount only for another quote or status. Line saves bump
+          // updated_at and must not wipe unsaved detail edits.
+          key={`${quote.id}:${quote.status}`}
           quote={quote}
           editable={editable}
           busy={busy}
@@ -351,14 +352,20 @@ function DetailsCard({
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    void onSave({
-      title,
+    const saved = await onSave({
+      title: title.trim(),
       message: message.trim() || null,
       conditions: conditions.trim() || null,
       validUntil: validUntil || null,
     })
+    // Reset the draft to what was stored, only once the save succeeded.
+    if (saved) {
+      setTitle(title.trim())
+      setMessage(message.trim())
+      setConditions(conditions.trim())
+    }
   }
 
   return (
@@ -367,7 +374,7 @@ function DetailsCard({
         title="Quote details"
         subtitle="The client sees the title, message, conditions and expiry date."
       />
-      <form onSubmit={submit} className="grid gap-4 p-5 pt-2">
+      <form onSubmit={(e) => void submit(e)} className="grid gap-4 p-5 pt-2">
         <Field label="Title" htmlFor="quote-title">
           <TextInput
             id="quote-title"

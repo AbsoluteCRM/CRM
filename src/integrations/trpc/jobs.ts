@@ -151,7 +151,7 @@ async function loadCrewsAndMembers(supabase: Supabase, org: string) {
     supabase
       .from('crews')
       .select(
-        'id, name, color, vehicle, default_start_location, crew_members(member_id, is_lead)',
+        'id, name, color, vehicle, default_start_location, disabled_at, crew_members(member_id, is_lead)',
       )
       .eq('organization_id', org)
       .is('archived_at', null)
@@ -172,6 +172,7 @@ async function loadCrewsAndMembers(supabase: Supabase, org: string) {
     yard: parsePoint(c.default_start_location),
     memberIds: c.crew_members.map((m) => m.member_id),
     leadId: c.crew_members.find((m) => m.is_lead)?.member_id ?? null,
+    disabledAt: c.disabled_at,
   }))
   const memberList: Array<JobMember> = members.data
     .filter((m) => m.status !== 'disabled')
@@ -483,18 +484,20 @@ export const jobsRouter = {
     }),
 
   /**
-   * Completes a visit with notes. Office staff are recorded as the person
-   * who completed it; workers go through `worker_complete_visit`. Nothing is
+   * Completes a visit. Notes are optional: when omitted the visit's existing
+   * completion notes are kept. Office staff are recorded as the person who
+   * completed it; workers go through `worker_complete_visit`. Nothing is
    * invoiced or sent.
    */
   complete: organizationProcedure
-    .input(visitInput.extend({ notes: z.string().max(4000) }))
+    .input(visitInput.extend({ notes: z.string().max(4000).optional() }))
     .mutation(async ({ ctx, input }) => {
-      const notes = input.notes.trim()
+      const notes = input.notes?.trim()
       if (!can.manageJobs(ctx.role)) {
+        // The function coalesces a missing note with the stored one.
         const { error } = await ctx.supabase.rpc('worker_complete_visit', {
           p_visit_id: input.visitId,
-          p_notes: notes,
+          ...(notes === undefined ? {} : { p_notes: notes }),
         })
         if (error) throw dbError(error)
         return
@@ -503,7 +506,7 @@ export const jobsRouter = {
         .from('visits')
         .update({
           status: 'completed',
-          completion_notes: notes || null,
+          ...(notes === undefined ? {} : { completion_notes: notes || null }),
           completed_by_member_id: ctx.memberId,
         })
         .eq('organization_id', ctx.organizationId)

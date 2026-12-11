@@ -27,6 +27,7 @@ export function WeekCalendar({
   onUpdateStop,
   onWeekChange,
   canReschedule = true,
+  canEditNotes = true,
   completeHint,
 }: {
   initialDate?: Date
@@ -36,12 +37,14 @@ export function WeekCalendar({
   getWeekRoutes?: (weekAnchor: Date) => Array<DayRoute>
   /**
    * Persists an "Update" from a stop card. When omitted, updates are kept in
-   * local state so the calendar still works standalone.
+   * local state so the calendar still works standalone. Resolves false when
+   * the save failed: the modal then stays open and no success toast shows.
    */
-  onUpdateStop?: (stop: RouteStop, update: StopUpdate) => void
+  onUpdateStop?: (stop: RouteStop, update: StopUpdate) => Promise<boolean>
   /** Called with the new anchor date when the week changes, to load it. */
   onWeekChange?: (weekAnchor: Date) => void
   canReschedule?: boolean
+  canEditNotes?: boolean
   completeHint?: string
 }) {
   const [anchor, setAnchor] = useState(() => initialDate ?? new Date())
@@ -114,9 +117,14 @@ export function WeekCalendar({
   }
   const shiftWeek = (n: number) => moveTo(addWeeks(anchor, n))
 
-  const save = (stop: RouteStop, fromDate: string, update: StopUpdate) => {
-    if (onUpdateStop) onUpdateStop(stop, update)
-    else setLocalEdits((e) => ({ ...e, [stop.id]: update }))
+  const save = async (
+    stop: RouteStop,
+    fromDate: string,
+    update: StopUpdate,
+  ) => {
+    if (onUpdateStop) {
+      if (!(await onUpdateStop(stop, update))) return
+    } else setLocalEdits((e) => ({ ...e, [stop.id]: update }))
     setEditing(null)
     if (update.date !== fromDate) {
       toast(
@@ -308,6 +316,7 @@ export function WeekCalendar({
           stop={editing.stop}
           date={editing.date}
           canReschedule={canReschedule}
+          canEditNotes={canEditNotes}
           completeHint={completeHint}
           onClose={() => setEditing(null)}
           onSave={(update) => save(editing.stop, editing.date, update)}

@@ -86,6 +86,8 @@ export interface JobCrew {
   /** The default roster (`crew_members`). */
   memberIds: Array<string>
   leadId: string | null
+  /** When the crew was disabled: it takes no new work. */
+  disabledAt: string | null
 }
 
 export interface JobMember {
@@ -211,6 +213,22 @@ export function serviceNames(row: Pick<JobRow, 'services' | 'title'>) {
   return row.services.length
     ? row.services.map((s) => s.name).join(', ')
     : row.title
+}
+
+/**
+ * Crews a visit can be assigned to: crews with members that aren't disabled
+ * (they take no new work). The visit's current crew always stays listed so a
+ * select showing it never goes blank.
+ */
+export function pickableCrews(
+  crews: Array<JobCrew>,
+  currentCrewId: string | null,
+) {
+  return crews.filter(
+    (c) =>
+      c.id === currentCrewId ||
+      (c.memberIds.length > 0 && c.disabledAt === null),
+  )
 }
 
 /**

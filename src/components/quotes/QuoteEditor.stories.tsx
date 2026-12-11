@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -163,6 +164,71 @@ export const DraftEditing: Story = {
       canvas.getByRole('button', { name: 'Delete Lawn maintenance' }),
     )
     await expect(args.onDeleteLine).toHaveBeenCalledWith(lines[0].id)
+  },
+}
+
+export const KeepsDetailsDraftWhenALineSaves: Story = {
+  render: (args) => {
+    const [data, setData] = useState(args.data)
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() =>
+            setData({
+              ...data,
+              quote: { ...data.quote, updated_at: '2026-10-16T12:00:00.000Z' },
+            })
+          }
+        >
+          Simulate line save
+        </button>
+        <QuoteEditor {...args} data={data} />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Unsaved title')
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Simulate line save' }),
+    )
+    await expect(canvas.getByLabelText('Title')).toHaveValue('Unsaved title')
+  },
+}
+
+const savedTitles: Array<string> = []
+
+export const TrimmedTitleIsNotLeftUnsaved: Story = {
+  render: (args) => {
+    const [data, setData] = useState(args.data)
+    return (
+      <QuoteEditor
+        {...args}
+        data={data}
+        onSaveDetails={(input) => {
+          savedTitles.push(input.title)
+          // The server stores the trimmed title.
+          setData({ ...data, quote: { ...data.quote, title: input.title } })
+          return Promise.resolve(true)
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Fall cleanup ')
+    await userEvent.click(canvas.getByRole('button', { name: 'Save details' }))
+    await expect(savedTitles.at(-1)).toBe('Fall cleanup')
+    await expect(canvas.getByLabelText('Title')).toHaveValue('Fall cleanup')
+    // Not dirty any more, so sending is not blocked as "unsaved".
+    await expect(
+      canvas.getByRole('button', { name: 'Save details' }),
+    ).toBeDisabled()
   },
 }
 

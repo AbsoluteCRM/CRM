@@ -34,6 +34,7 @@ import {
   Avatar,
   Badge,
   Btn,
+  ShowMore,
   btnClass,
   Card,
   Drawer,
@@ -83,6 +84,8 @@ export const Route = createFileRoute('/_authed/clients')({
   }),
   component: ClientsPage,
 })
+
+const HISTORY_PAGE = 40
 
 type StatusFilter = 'all' | ClientStatus
 type KindFilter = 'all' | ClientKind
@@ -1056,50 +1059,58 @@ function JobList({
   showNotes?: boolean
 }) {
   const access = useRole()
+  const [limit, setLimit] = useState(HISTORY_PAGE)
   if (!visits.length) return <EmptyState icon={CalendarClock} title={empty} />
   return (
-    <ul className="space-y-2">
-      {visits.slice(0, 40).map((v) => (
-        <li
-          key={v.id}
-          className="flex items-center gap-4 rounded-2xl border border-(--line) bg-(--paper) px-4 py-3"
-        >
-          <div className="w-14 shrink-0 text-center">
-            <p className="text-[11px] font-semibold text-(--ink-3) uppercase">
-              {fmtDate(v.date, { month: 'short' })}
-            </p>
-            <p className="crm-display text-2xl leading-none font-semibold">
-              {fmtDate(v.date, { day: 'numeric' })}
-            </p>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold">{v.title}</p>
-            <p className="truncate text-xs text-(--ink-3)">
-              {[
-                v.jobNumber,
-                v.start && fmtTime(v.start),
-                v.crew ?? 'Unassigned',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {showNotes && v.notes && (
-              <p className="mt-1 truncate text-xs text-(--ink-2)">
-                “{v.notes}”
+    <>
+      <ul className="space-y-2">
+        {visits.slice(0, limit).map((v) => (
+          <li
+            key={v.id}
+            className="flex items-center gap-4 rounded-2xl border border-(--line) bg-(--paper) px-4 py-3"
+          >
+            <div className="w-14 shrink-0 text-center">
+              <p className="text-[11px] font-semibold text-(--ink-3) uppercase">
+                {fmtDate(v.date, { month: 'short' })}
               </p>
-            )}
-          </div>
-          <div className="text-right">
-            <StatusBadge status={v.status} />
-            {access.can('viewRevenue') && (
-              <p className="mt-1 text-xs font-semibold text-(--ink-2)">
-                {money(v.priceCents)}
+              <p className="crm-display text-2xl leading-none font-semibold">
+                {fmtDate(v.date, { day: 'numeric' })}
               </p>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">{v.title}</p>
+              <p className="truncate text-xs text-(--ink-3)">
+                {[
+                  v.jobNumber,
+                  v.start && fmtTime(v.start),
+                  v.crew ?? 'Unassigned',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {showNotes && v.notes && (
+                <p className="mt-1 truncate text-xs text-(--ink-2)">
+                  “{v.notes}”
+                </p>
+              )}
+            </div>
+            <div className="text-right">
+              <StatusBadge status={v.status} />
+              {access.can('viewRevenue') && (
+                <p className="mt-1 text-xs font-semibold text-(--ink-2)">
+                  {money(v.priceCents)}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ShowMore
+        shown={Math.min(limit, visits.length)}
+        total={visits.length}
+        onMore={() => setLimit((n) => n + HISTORY_PAGE)}
+      />
+    </>
   )
 }
 
@@ -1277,6 +1288,7 @@ function TimelineTab({
   client: ClientRow
   history: ClientHistory
 }) {
+  const [limit, setLimit] = useState(HISTORY_PAGE)
   type Ev = {
     at: string
     icon: typeof Receipt
@@ -1315,30 +1327,37 @@ function TimelineTab({
   ].sort((a, b) => b.at.localeCompare(a.at))
 
   return (
-    <ol className="relative ml-4 border-l-2 border-(--line) pl-6">
-      {events.slice(0, 60).map((e, i) => (
-        <li key={i} className="relative pb-5">
-          <span
-            className="absolute top-0 -left-[39px] flex size-7 items-center justify-center rounded-full border-2 border-(--cream) text-(--leaf-800)"
-            style={{ background: e.tone }}
-          >
-            <e.icon className="size-3.5" />
-          </span>
-          <p className="text-sm font-semibold">{e.title}</p>
-          {e.sub && (
-            <p className="mt-0.5 line-clamp-2 text-xs text-(--ink-2)">
-              {e.sub}
+    <>
+      <ol className="relative ml-4 border-l-2 border-(--line) pl-6">
+        {events.slice(0, limit).map((e, i) => (
+          <li key={i} className="relative pb-5">
+            <span
+              className="absolute top-0 -left-[39px] flex size-7 items-center justify-center rounded-full border-2 border-(--cream) text-(--leaf-800)"
+              style={{ background: e.tone }}
+            >
+              <e.icon className="size-3.5" />
+            </span>
+            <p className="text-sm font-semibold">{e.title}</p>
+            {e.sub && (
+              <p className="mt-0.5 line-clamp-2 text-xs text-(--ink-2)">
+                {e.sub}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-(--ink-3)">
+              {fmtDate(e.at.slice(0, 10), {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })}
             </p>
-          )}
-          <p className="mt-0.5 text-[11px] text-(--ink-3)">
-            {fmtDate(e.at.slice(0, 10), {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            })}
-          </p>
-        </li>
-      ))}
-    </ol>
+          </li>
+        ))}
+      </ol>
+      <ShowMore
+        shown={Math.min(limit, events.length)}
+        total={events.length}
+        onMore={() => setLimit((n) => n + HISTORY_PAGE)}
+      />
+    </>
   )
 }

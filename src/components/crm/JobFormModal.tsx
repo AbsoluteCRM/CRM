@@ -98,10 +98,14 @@ export default function JobFormModal({
         recurrence,
       }),
     )
+    // The form still writes to the demo store only, so say so.
     toast(
-      dates.length > 1
-        ? `${dates.length} visits scheduled through ${fmtDate(dates[dates.length - 1])}`
-        : `Job scheduled for ${fmtDate(date)}`,
+      `Demo only, not saved to your company: ${
+        dates.length > 1
+          ? `${dates.length} visits through ${fmtDate(dates[dates.length - 1])}`
+          : `job for ${fmtDate(date)}`
+      }`,
+      'warning',
     )
     onClose()
   }
