@@ -26,3 +26,5 @@ export function createSupabaseServerClient() {
     },
   )
 }
+
+export type SupabaseServerClient = ReturnType<typeof createSupabaseServerClient>

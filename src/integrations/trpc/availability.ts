@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { assertInOrg } from './scope'
 
-import type { createSupabaseServerClient } from '#/lib/supabase/server'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 export const TIME_OFF_COLUMNS =
@@ -14,25 +14,6 @@ const date = z.iso.date()
 const kind = z.enum(['sick', 'vacation', 'personal'])
 const note = z.string().trim().max(500).nullable()
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/)
-
-async function scopedTimeOff(
-  ctx: {
-    supabase: ReturnType<typeof createSupabaseServerClient>
-    organizationId: string
-  },
-  id: string,
-) {
-  const { data, error } = await ctx.supabase
-    .from('time_off')
-    .select('id')
-    .eq('organization_id', ctx.organizationId)
-    .eq('id', id)
-    .maybeSingle()
-  if (error) throw dbError(error)
-  if (!data) {
-    throw notFound('Time off')
-  }
-}
 
 const range = z
   .object({ start: date, end: date })
@@ -80,16 +61,12 @@ export const availabilityRouter = {
   record: manageTeam
     .input(range.and(z.object({ memberId: z.uuid(), kind, note })))
     .mutation(async ({ ctx, input }) => {
-      const member = await ctx.supabase
-        .from('organization_members')
-        .select('id')
-        .eq('organization_id', ctx.organizationId)
-        .eq('id', input.memberId)
-        .maybeSingle()
-      if (member.error) throw dbError(member.error)
-      if (!member.data) {
-        throw notFound('Team member')
-      }
+      await assertInOrg(
+        ctx,
+        'organization_members',
+        input.memberId,
+        'Team member',
+      )
       const { data, error } = await ctx.supabase.rpc('record_time_off', {
         p_member_id: input.memberId,
         p_kind: input.kind,
@@ -108,16 +85,12 @@ export const availabilityRouter = {
   clear: manageTeam
     .input(range.and(z.object({ memberId: z.uuid() })))
     .mutation(async ({ ctx, input }) => {
-      const member = await ctx.supabase
-        .from('organization_members')
-        .select('id')
-        .eq('organization_id', ctx.organizationId)
-        .eq('id', input.memberId)
-        .maybeSingle()
-      if (member.error) throw dbError(member.error)
-      if (!member.data) {
-        throw notFound('Team member')
-      }
+      await assertInOrg(
+        ctx,
+        'organization_members',
+        input.memberId,
+        'Team member',
+      )
       const { data, error } = await ctx.supabase.rpc('clear_time_off', {
         p_member_id: input.memberId,
         p_start: input.start,
@@ -131,7 +104,7 @@ export const availabilityRouter = {
   review: manageTeam
     .input(z.object({ id: z.uuid(), approve: z.boolean(), note }))
     .mutation(async ({ ctx, input }) => {
-      await scopedTimeOff(ctx, input.id)
+      await assertInOrg(ctx, 'time_off', input.id, 'Time off')
       const { error } = await ctx.supabase.rpc('review_time_off', {
         p_id: input.id,
         p_approve: input.approve,
@@ -145,7 +118,7 @@ export const availabilityRouter = {
   cancel: organizationProcedure
     .input(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      await scopedTimeOff(ctx, input.id)
+      await assertInOrg(ctx, 'time_off', input.id, 'Time off')
       const { error } = await ctx.supabase.rpc('cancel_time_off', {
         p_id: input.id,
       })

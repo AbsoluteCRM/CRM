@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
+import type { OrgCtx } from './scope'
 import {
   messagePage,
   quoteMessageBodySchema,
@@ -35,9 +36,7 @@ const manageQuotes = requireOrgPermission('manageRequests')
 
 const date = z.iso.date()
 
-type Ctx = Parameters<Parameters<typeof manageQuotes.query>[0]>[0]['ctx']
-
-async function scopedQuote(ctx: Ctx, quoteId: string) {
+async function scopedQuote(ctx: OrgCtx, quoteId: string) {
   const { data, error } = await ctx.supabase
     .from('quotes')
     .select(QUOTE_COLUMNS)
@@ -51,7 +50,7 @@ async function scopedQuote(ctx: Ctx, quoteId: string) {
 
 /** Resolve main's prospect fallback without weakening client availability checks. */
 async function resolveQuoteRecipient(
-  ctx: Ctx,
+  ctx: OrgCtx,
   quote: { client_id: string | null; request_id: string | null },
 ) {
   const [client, request] = await Promise.all([
@@ -83,7 +82,7 @@ async function resolveQuoteRecipient(
   }
 }
 
-async function deliver(ctx: Ctx, quoteId: string, retry: boolean) {
+async function deliver(ctx: OrgCtx, quoteId: string, retry: boolean) {
   const quote = await scopedQuote(ctx, quoteId)
   const config = quoteEmailConfig()
   const [recipient, organization] = await Promise.all([

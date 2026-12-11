@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { assertInOrg } from './scope'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -154,14 +155,7 @@ export const crewsRouter = {
 
   /** What a crew has done, so the UI can suggest archiving over deleting. */
   history: manageCrews.input(crewInput).query(async ({ ctx, input }) => {
-    const crew = await ctx.supabase
-      .from('crews')
-      .select('id')
-      .eq('organization_id', ctx.organizationId)
-      .eq('id', input.crewId)
-      .maybeSingle()
-    if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound('Crew')
+    await assertInOrg(ctx, 'crews', input.crewId, 'Crew')
     const { data, error } = await ctx.supabase.rpc('crew_history', {
       p_crew_id: input.crewId,
     })
@@ -180,15 +174,7 @@ export const crewsRouter = {
    * worker's time entries, shifts and completed visits are kept.
    */
   delete: deleteCrews.input(crewInput).mutation(async ({ ctx, input }) => {
-    // Scope the id to the verified org before the security-definer RPC.
-    const crew = await ctx.supabase
-      .from('crews')
-      .select('id')
-      .eq('organization_id', ctx.organizationId)
-      .eq('id', input.crewId)
-      .maybeSingle()
-    if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound('Crew')
+    await assertInOrg(ctx, 'crews', input.crewId, 'Crew')
     const { data, error } = await ctx.supabase.rpc('delete_crew', {
       p_crew_id: input.crewId,
     })

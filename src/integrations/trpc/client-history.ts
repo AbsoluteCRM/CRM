@@ -5,7 +5,7 @@ import { REQUEST_SERVICES, requestedServices } from './request-services'
 import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
-import type { createSupabaseServerClient } from '#/lib/supabase/server'
+import type { SupabaseServerClient } from '#/lib/supabase/server'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -42,7 +42,7 @@ const netPaid = (p: { amount_cents: number; refunded_cents: number }) =>
   p.amount_cents - p.refunded_cents
 
 export async function orgTimezone(
-  supabase: ReturnType<typeof createSupabaseServerClient>,
+  supabase: SupabaseServerClient,
   organizationId: string,
 ) {
   const { data, error } = await supabase
