@@ -704,8 +704,9 @@ issuedIpHash })` → admin `rpc('send_quote_as' |
     is present; any error → null and `Sentry.captureException`.
   - `publicQuoteRequest` maps `Team accounts cannot decide` to the message
     "You're signed in to this company's team account. Customers accept or
-    decline from their own link. To record a phone approval, open the quote
-    and choose Mark approved by phone." (`ok: false, unavailable: false`).
+    decline from their own link. If the customer approved by phone, an
+    owner, admin or dispatcher can record it on the quote in the CRM."
+    (`ok: false, unavailable: false`).
 - `src/integrations/quotes/public.functions.ts`: `getQuote`, `approve`,
   `decline` pass `requestAudit()` values through; `postMessage` passes the
   session user (Q-E). `listMessages` is unchanged.
@@ -833,8 +834,10 @@ style; not `test/fake-supabase.ts`):
   state, like `pullBack`.
 - **`PublicQuote`**: when `viewer_is_staff`, replace the decision block with
   an info panel: "You're signed in to {organization}'s team account.
-  Customers accept or decline from their own link. To record a phone
-  approval, open the quote in the CRM and choose Mark approved by phone."
+  Customers accept or decline from their own link. If the customer
+  approved by phone, an owner, admin or dispatcher can record it on the
+  quote in the CRM." (Workers can't see Mark approved by phone, so the copy
+  names the roles that can.)
   The conversation stays readable, and its composer is replaced by a note
   that only the customer can post here (Q-E). When approved and `approved_via =
 'staff_phone'`: "Approved by phone: {organization} recorded your approval

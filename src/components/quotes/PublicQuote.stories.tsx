@@ -142,7 +142,7 @@ export const TeamAccountRefused: Story = {
   args: {
     onApprove: fn(async () => false),
     error:
-      "You're signed in to this company's team account. Customers accept or decline from their own link. To record a phone approval, open the quote and choose Mark approved by phone.",
+      "You're signed in to this company's team account. Customers accept or decline from their own link. If the customer approved by phone, an owner, admin or dispatcher can record it on the quote in the CRM.",
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)

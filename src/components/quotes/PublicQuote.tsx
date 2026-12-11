@@ -163,9 +163,9 @@ export default function PublicQuote({
         {data.status === 'sent' && data.viewer_is_staff ? (
           <p role="status" className="rounded-xl bg-(--sun-100) p-4">
             You're signed in to {data.organization_name}'s team account.
-            Customers accept or decline from their own link. To record a phone
-            approval, open the quote in the CRM and choose Mark approved by
-            phone.
+            Customers accept or decline from their own link. If the customer
+            approved by phone, an owner, admin or dispatcher can record it on
+            the quote in the CRM.
           </p>
         ) : data.status === 'approved' &&
           data.approved_via === 'staff_phone' &&

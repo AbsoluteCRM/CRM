@@ -15,7 +15,7 @@ import type { PublicQuoteAudit } from '#/server/trusted/quotes'
 export const bearer = z.object({ token: quoteTokenSchema })
 
 const TEAM_DECISION_MESSAGE =
-  "You're signed in to this company's team account. Customers accept or decline from their own link. To record a phone approval, open the quote and choose Mark approved by phone."
+  "You're signed in to this company's team account. Customers accept or decline from their own link. If the customer approved by phone, an owner, admin or dispatcher can record it on the quote in the CRM."
 const TEAM_POST_MESSAGE =
   "You're signed in to this company's team account. Only the customer can post here; reply from the quote in the CRM."
 
