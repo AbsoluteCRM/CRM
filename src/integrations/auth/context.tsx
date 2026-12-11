@@ -8,6 +8,7 @@
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { createUserChangeTracker } from './user-change'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
 import type { User } from '@supabase/supabase-js'
@@ -36,19 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const queryClient = useQueryClient()
-  // undefined until the first user lookup settles.
-  const lastUserId = useRef<string | null | undefined>(undefined)
+  const trackUser = useRef(createUserChangeTracker(() => queryClient.clear()))
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient()
 
     // Cached query results belong to one user; drop them when it changes.
     function applyUser(next: User | null) {
-      const nextId = next?.id ?? null
-      if (lastUserId.current !== undefined && lastUserId.current !== nextId) {
-        queryClient.clear()
-      }
-      lastUserId.current = nextId
+      trackUser.current(next?.id ?? null)
       setUser(next)
       setIsLoading(false)
     }

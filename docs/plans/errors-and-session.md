@@ -209,4 +209,4 @@ Definition of done per PR: the verify command on the PR head in the main checkou
 
 ## Scope-change log
 
-_None._
+- PR 2 (2026-12-11): the U-06/U-19 design notes are deferred until PR 1's `docs/clients/ui.md` lands; PR 2 does not create that file, so the two PRs cannot conflict on it. U-06: client status and inline edits toast only after the server confirms, and a rejected save restores the server value. U-19: FORBIDDEN triggers a background membership refetch, at most once per 30 s, with no loading flip.

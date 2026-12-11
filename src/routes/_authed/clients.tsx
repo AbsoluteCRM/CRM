@@ -49,6 +49,10 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
+import {
+  saveInlineEdit,
+  saveThenNotify,
+} from '#/integrations/clients/inline-save'
 import { fmtDate, fmtPhone, fmtTime, money } from '#/components/crm/format'
 import {
   clientAddressLines,
@@ -675,14 +679,12 @@ function ClientProfile({
       footer={
         <SelectInput
           value={client.status}
-          onChange={async (e) => {
+          onChange={(e) => {
             const status = e.target.value as ClientStatus
-            try {
-              await saveClient(client.id, { status })
-              toast(`Marked ${status}`, 'info')
-            } catch {
-              // The mutation's onError already showed the warning.
-            }
+            void saveThenNotify(
+              () => saveClient(client.id, { status }),
+              () => toast(`Marked ${status}`, 'info'),
+            )
           }}
           className="w-40"
           aria-label="Client status"
@@ -751,14 +753,8 @@ function InlineEdit({
 }) {
   // Keyed on the server value so the input follows it; a rejected save puts
   // the server value back.
-  async function save(el: HTMLInputElement | HTMLTextAreaElement) {
-    if (el.value === value) return
-    try {
-      await onSave(el.value)
-    } catch {
-      el.value = value
-    }
-  }
+  const save = (el: HTMLInputElement | HTMLTextAreaElement) =>
+    saveInlineEdit(el, value, onSave)
   return multiline ? (
     <TextArea
       key={value}
@@ -788,10 +784,11 @@ function OverviewTab({
   saveClient: ReturnType<typeof useClientMutations>['saveClient']
 }) {
   // The hook's onError shows the warning, so a rejection only skips "Saved".
-  const save = async (patch: Parameters<typeof saveClient>[1]) => {
-    await saveClient(client.id, patch)
-    toast('Saved', 'info')
-  }
+  const save = (patch: Parameters<typeof saveClient>[1]) =>
+    saveThenNotify(
+      () => saveClient(client.id, patch),
+      () => toast('Saved', 'info'),
+    )
   return (
     <div className="space-y-4">
       <Card className="p-5">
@@ -817,7 +814,7 @@ function OverviewTab({
                   ...(nextKind === 'company' && {
                     company_name: client.display_name,
                   }),
-                }).catch(() => {})
+                })
               }}
             >
               <option value="individual">Residential</option>

@@ -10,6 +10,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/integrations/auth/context'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
+import { applyRefreshedMemberships, createForbiddenRefresher } from './refresh'
 import {
   membershipOrganizations,
   pickActiveOrganizationId,
@@ -68,20 +69,6 @@ function saveOrganization(userId: string, id: string) {
   }
 }
 
-const REFRESH_INTERVAL_MS = 30_000
-
-function isForbidden(error: unknown) {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'data' in error &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'code' in error.data &&
-    error.data.code === 'FORBIDDEN'
-  )
-}
-
 // Create a context for managing the current organization and its related state.
 const OrganizationContext = createContext<OrganizationContextValue | null>(null)
 
@@ -101,8 +88,6 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return
     const activeUserId = userId
-    let lastRefresh = 0
-    let inFlight = false
 
     async function refresh() {
       const version = loadVersion.current
@@ -119,44 +104,17 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       if (error || version !== loadVersion.current) return
       if (currentUserId.current !== activeUserId) return
       const organizations = membershipOrganizations(data)
-      setState((current) => {
-        if (current.userId !== activeUserId) return current
-        if (
-          JSON.stringify(current.organizations) ===
-          JSON.stringify(organizations)
-        )
-          return current
-        const keep = organizations.some((org) => org.id === current.activeId)
-        return {
-          ...current,
+      setState((current) =>
+        applyRefreshedMemberships(
+          current,
+          activeUserId,
           organizations,
-          activeId: keep
-            ? current.activeId
-            : pickActiveOrganizationId(
-                organizations,
-                savedOrganization(activeUserId),
-              ),
-        }
-      })
+          savedOrganization(activeUserId),
+        ),
+      )
     }
 
-    function onEvent(event: {
-      type: string
-      action?: { type?: string; error?: unknown }
-    }) {
-      if (event.type !== 'updated' || event.action?.type !== 'error') return
-      if (!isForbidden(event.action.error)) return
-      const now = Date.now()
-      if (inFlight || now - lastRefresh < REFRESH_INTERVAL_MS) return
-      lastRefresh = now
-      inFlight = true
-      refresh()
-        .catch(() => {})
-        .finally(() => {
-          inFlight = false
-        })
-    }
-
+    const onEvent = createForbiddenRefresher(refresh)
     const stopQueries = queryClient.getQueryCache().subscribe(onEvent)
     const stopMutations = queryClient.getMutationCache().subscribe(onEvent)
     return () => {
