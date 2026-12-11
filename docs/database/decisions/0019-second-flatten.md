@@ -1,7 +1,6 @@
 # 0019. Flatten the migrations a second time, before launch
 
-- **Status**: Proposed (2026-12-11); accepted once the hosted history repair
-  runs
+- **Status**: Accepted (2026-12-11, when the hosted history repair ran)
 - **Date**: 2026-12-11
 - **Amends**: [0001](0001-supabase-sql-source-of-truth.md) (the "never edit an
   applied migration" rule, once more) and

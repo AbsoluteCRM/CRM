@@ -412,6 +412,31 @@ secrets in the files.
   `supabase_migrations` first; each file's text gets a quoting tag that
   doesn't occur in it (already planned).
 
+## Hosted repair record
+
+Ran on 2026-12-11 after Eric's yes in the thread, with Nick told first on
+his PR.
+
+- **Before**: 52 rows (the 50 old versions plus `20261210165505` and
+  `20261211142218`). Each row's version, name, statement count and
+  statement hash was saved to the project's shared files.
+- **Repair**: one `do $repair$` block in one transaction, as in Changes
+  above: all five checks passed, the 50 rows went to
+  `supabase_migrations.schema_migrations_flatten_backup` (no grants for
+  `anon`, `authenticated` or `public`), and the 15 rows went in with
+  `statements` set to each file's text and the other columns null.
+- **After**: `list_migrations` shows the 15 new versions, then
+  `20261210165505` and `20261211142218`. Each stored statement's hash
+  matches its file.
+- **Deviation (minor)**: no database-side fetch exists (`pg_net` and `http`
+  aren't installed), so each file's text was first copied into a holding
+  table, `supabase_migrations.flatten_staging`, in parts of 18 KB or less,
+  and checked by hash before the repair read it. That table is dropped
+  after the repair. The shared-files export holds hashes; the full old rows
+  are in the backup table.
+- **Still to do**: drop the backup table a week after the merge, with
+  Eric's yes.
+
 ## Audit log
 
 ### Round 1 (`plan-auditor`): needs-changes, confidence high
