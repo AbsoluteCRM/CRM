@@ -13,11 +13,15 @@
   with a recommended answer. The anti-abuse design also rests on an
   assumption the live project contradicts (see Assumptions), and the build
   waits on #144 (Build order). Round 2 added two outcome-changing
-  questions (Q10, Q11), so confidence is lower than after round 1.
-  Confidence reaches the 95% gate only once the user answers Q2 to Q11.
+  questions (Q10, Q11), so confidence is lower than after round 1. Round 3
+  added no new question, but one more unconfirmed assumption (that the
+  seeded E2E user owns the dedicated test org and no real company, A13),
+  so confidence stays at 65%. It reaches the 95% gate only once the user
+  answers Q2 to Q11. After three audit rounds the plan goes to the user
+  with the full history (Audit log).
 - **Plan-mode file**: none. Written directly to the worktree at the
   caller's request; on `feat/request-alerts`, draft PR #147. Revised after
-  audit rounds 1 and 2.
+  audit rounds 1, 2 and 3.
 
 ## Original request
 
@@ -163,7 +167,11 @@ questions). Each is grounded in the repo facts given in its justification.
   without claiming. After every drain, the sender asks the database when
   the next alert is due (a deferred trailing send, or a retry whose lease
   ends) and arms one `setTimeout` for then, so trailing sends and retries
-  happen in a quiet company too. The production deploy is one
+  happen in a quiet company too. A drain that can't read that time (a
+  database error in any drain, not only the first) arms a fallback timer
+  instead (60 s, doubling to a 15-minute cap), so the sender never ends a
+  drain with no timer while alerts may be pending (Server code). The
+  production deploy is one
   long-running Node container (`docs/deploy.md`: "app container (Node 22,
   :3000)"), so background work and timers after the response are safe.
   Restart behaviour is under Unhappy paths. Every failure is caught and
@@ -225,7 +233,10 @@ questions). Each is grounded in the repo facts given in its justification.
   7-day cleanup in enqueue deletes them. `emailConfigured` (shown by both
   switches as "Email isn't set up on this server yet" when false) is true
   only when this server is the sender and its email config is valid, so a
-  dev server shows the "not set up" state. Unlike
+  dev server shows the "not set up" state. In that state the member
+  control disables only turning the toggle **on**; a member whose emails
+  are on can still turn them off (so nobody is stuck subscribed while a
+  server is misconfigured). Unlike
   quotes and invitations, which throw `PRECONDITION_FAILED` to the staff
   member who clicked, this path never throws, because the caller is an
   anonymous customer.
@@ -259,8 +270,12 @@ questions). Each is grounded in the repo facts given in its justification.
     `/sign-in?redirect=<the page they left>` and the next person to sign in
     on that browser would land there. `useAuth()` gains
     `signedOutDeliberately: boolean` (`src/integrations/auth/context.tsx`):
-    set true by its `signOut()`, reset to false on the next `SIGNED_IN`
-    event. When it is true the guard navigates to `/sign-in` with no
+    its `signOut()` sets it true **before** it awaits
+    `supabase.auth.signOut()` (the session can clear, and the guard run,
+    before that promise settles), and resets it to false if
+    `supabase.auth.signOut()` throws (the user is still signed in). It is
+    also reset to false on the next `SIGNED_IN` event. When it is true the
+    guard navigates to `/sign-in` with no
     `redirect`. A session that ends any other way (expiry, sign-out in
     another tab) keeps the return path.
   - `/sign-in` accepts `redirect` only through `safeRedirectPath()` (new,
@@ -285,16 +300,31 @@ questions). Each is grounded in the repo facts given in its justification.
     `/account` or starts with `/account/` must also pass D15's
     `accountRedirect` (so `/accounting` is an ordinary app path, and
     `/account/../x` fails both).
+  - **How `signInTarget` composes the checks** (worded so the
+    customer-accounts plan can copy it as is):
+    1. `safeRedirectPath(search.redirect)` runs first, on every value. If
+       it returns null, there is no valid redirect.
+    2. If the safe path's pathname (from `new URL(path, <placeholder origin>)`)
+       is exactly `/account` or starts with `/account/`, it is an
+       `/account` path and must also pass `accountRedirect` (customer-accounts
+       D15). If that returns null, there is no valid redirect; it is never
+       treated as an ordinary app path instead. `accountRedirect` only ever
+       sees a value `safeRedirectPath` accepted.
+    3. Every other safe path (`/accounting` included) is an ordinary app
+       path.
+    4. Until customer-accounts adds `accountRedirect`, step 2 has nothing to
+       pass, so an `/account` path is no valid redirect (there is no
+       `/account` route yet).
   - **Which wins after sign-in** (once both PRs have merged): a valid
     `/account…` redirect wins. A valid other redirect wins for a user with
     an active membership. For a user with no active membership, D15's
     routing wins (`/account` if they have a portal link, else
     `/dashboard`), because every `_authed` page would only send them on.
-    No valid redirect: D15's routing. Until customer-accounts merges there
-    is no `/account`, so a valid redirect always wins and the fallback is
-    `/dashboard`. `signInTarget(search)` holds this decision so it is
-    unit-tested; the customer-accounts PR extends it with the membership
-    and portal-link inputs it already loads for D15.
+    No valid redirect: D15's routing. Until customer-accounts merges, a
+    valid ordinary redirect always wins and the fallback is `/dashboard`.
+    `signInTarget(search)` holds this decision so it is unit-tested; the
+    customer-accounts PR extends it with `accountRedirect` and the
+    membership and portal-link inputs it already loads for D15.
 
 - **A13 Only a designated production server sends** (recommended
   default; Q10). Dev servers (`pnpm dev`) use the same Supabase project as
@@ -325,11 +355,30 @@ questions). Each is grounded in the repo facts given in its justification.
     `next_request_alert_at` and `take_request_alert_errors` call passes
     `p_organization_id` = that uuid, so it never claims, cancels, expires
     or deletes another company's rows. It is ignored when `NODE_ENV` is
-    `production`. `emailConfigured` is true there only for that org.
+    `production`.
+  - **Test-org mode refuses any org but the known test org.** Before its
+    first database call that touches alerts, the process checks once, with
+    the service-role client, that the org named by
+    `REQUEST_ALERTS_TEST_ORG` is the seeded E2E user's org: `E2E_EMAIL` is
+    set, the org's slug is not `absolute-demo`, and the org has an active
+    `owner` member whose login email (`auth.admin.getUserById` on that
+    member's `user_id`) equals `E2E_EMAIL`. If any part fails, or the check
+    itself errors, the process logs one warning (without addresses) and
+    behaves as a non-sender for the rest of its life (no claim, no error
+    rows, no timer). The result is cached per process. `emailConfigured`
+    is true only for that org, and only once the check has passed. The
+    repo records no test org slug, so the E2E user's ownership is the
+    check (unconfirmed assumption: that user owns the test org and no real
+    company).
   - `docs/deploy.md` (the `.env` block gains `REQUEST_ALERTS_SENDER=1` with
     a comment: "exactly one server; never on a dev machine") and
     `.env.example` (both variables, commented out, with the same warning
-    and the test-org rule) are updated in this PR.
+    and the test-org rule) are updated in this PR. The "Manual deploy or
+    test run" section of `docs/deploy.md` also gains a warning: leave
+    `REQUEST_ALERTS_SENDER` out of the env file used for a manual test run,
+    because that container runs with `NODE_ENV=production` (the
+    `Dockerfile`) against the production database and would become a
+    second sender.
 
 Agent defaults (minor; the user may veto them):
 
@@ -420,7 +469,8 @@ answers. Recommended answers are the agent decisions above.
 | The README's "Out of scope: SMS and email message log" means a generic log; a feature-specific outbox with 7-day retention is acceptable                                                                                                                                                                                                                                                                    | no (see Schema; README line is updated) |
 | Dev servers and production use the same Supabase project (`docs/deploy.md` names `skygtamcakhoirlrqlnq` for production; the coordinator reports `.env.local` uses it too), so only A13's gate keeps dev processes from sending real alerts                                                                                                                                                                  | yes, repo fact and coordinator          |
 | Exactly one process runs with `REQUEST_ALERTS_SENDER=1` (the production container); a second one would only race safely (skip locked, lease, token), not send twice                                                                                                                                                                                                                                         | no (Q10; stated in `docs/deploy.md`)    |
-| PostgREST returns `timestamptz` with microseconds (e.g. `2026-12-11T14:15:16.123456+00:00`), so the claim token round-trips only if the drain passes the string back unchanged                                                                                                                                                                                                                              | yes, Postgres/PostgREST behaviour       |
+| PostgREST returns `timestamptz` with up to microsecond precision (e.g. `2026-12-11T14:15:16.123456+00:00`); Postgres trims trailing zero digits in the text, so the fraction may have fewer than six digits (`…16.12345+00:00`) or none (`…16+00:00`). The claim token round-trips only if the drain passes the string back unchanged                                                                       | yes, Postgres/PostgREST behaviour       |
+| The seeded E2E user (`E2E_EMAIL`) owns the dedicated test org and no real company, so A13's test-org check admits only test data                                                                                                                                                                                                                                                                            | no; verify at build                     |
 
 ## Design refs
 
@@ -663,7 +713,10 @@ Migration `request_alerts` (one file). Every function here is
       token, full microsecond precision; the drain keeps PostgREST's
       string exactly as returned and passes it back to
       `record_request_alert`, never through `new Date()`, which would cut
-      it to milliseconds so the token would never match), `user_id` (of
+      it to milliseconds so the token would never match; Postgres trims
+      trailing zero digits in the text, so the string may carry fewer than
+      six fraction digits or none, and the drain never pads or reformats
+      it), `user_id` (of
       the member, not part of the payload), and the
       stored `organization_id`, `request_id`, `organization_name`,
       `service_names`, `service_count`, `submitted_at`, `timezone`,
@@ -678,7 +731,9 @@ Migration `request_alerts` (one file). Every function here is
     `last_error`. `p_message_id` and `p_error` accept null (`retry` and
     `fail` pass no message id; `sent` passes no error), so they go in
     `NullableArgs` in `src/types/database-client.ts`
-    (`record_request_alert: 'p_message_id' | 'p_error'`).
+    (`record_request_alert: 'p_message_id' | 'p_error'`). Functions 9, 11
+    and 12 take `p_organization_id`, which the drain always passes (null
+    in production), so they go there too (Types).
 
 11. **`public.next_request_alert_at(p_organization_id uuid default null) returns timestamptz`**
     (`sql stable`, `security invoker`): the earliest time any `pending`
@@ -690,7 +745,10 @@ Migration `request_alerts` (one file). Every function here is
 12. **`public.take_request_alert_errors(p_organization_id uuid default null) returns table (sqlstate text, failures bigint)`**
     (`plpgsql`, `security invoker`): deletes the `request_alert_errors`
     rows (only that company's, when the filter is given) and returns them
-    grouped by `sqlstate`.
+    grouped by `sqlstate`. Delete and return stay one statement, so two
+    drains can never both report the same rows; the drain then reports
+    every returned group (Server code), to Sentry when it is set up and to
+    the server log otherwise, so a taken row is never dropped unreported.
 
 Grants: functions 9 to 12 and 5 to 6 are `revoke execute … from public, anon, authenticated`
 and `grant execute … to service_role` (Supabase grants `authenticated`
@@ -712,8 +770,15 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
   `src/types/database-client.ts`, the pattern #141 uses. If #141 has
   merged first, its `database-pending.ts` and the merge in
   `database-client.ts` are extended rather than duplicated.
-  `database-client.ts` also gains
-  `record_request_alert: 'p_message_id' | 'p_error'` in `NullableArgs`.
+  `database-client.ts` also gains these `NullableArgs` entries, as that
+  file asks for every argument a caller passes as null:
+  `record_request_alert: 'p_message_id' | 'p_error'`,
+  `claim_request_alerts: 'p_organization_id'`,
+  `next_request_alert_at: 'p_organization_id'` and
+  `take_request_alert_errors: 'p_organization_id'`. The drain always
+  passes `p_organization_id` (its `orgFilter`, null in production) rather
+  than omitting the key; `WithNullable` keeps an argument with a SQL
+  default optional, so the generated types stay compatible.
 - **After #126 merges** (and `main` is merged in): `pnpm db:types` once
   the project's migrations equal `main`'s plus this branch's plus other
   open PRs' (the workflow's rule), then delete this PR's part of
@@ -772,23 +837,47 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
     `REQUEST_ALERTS_TEST_ORG`; `orgFilter` is null in production and the
     test org's id in test-org mode. Every claim, next-due and error call
     passes `orgFilter` as `p_organization_id`.
-  - `ensureRequestAlertTimer(): void`: the first call in a process kicks a
-    drain (which arms the timer if anything is pending); later calls only
-    read a module flag. The flag is set when that first drain starts and
-    **cleared again if the drain fails** (throws, or a claim or next-due
-    call errors before the timer is armed), so the next `requests.list`
-    call tries again instead of leaving the process with no timer. Called
-    from `requests.list`, which the header bell polls every 60 s while any
+  - Module state: `timer` (the one armed `setTimeout`, or null),
+    `nextDueKnown` (true only after a drain's successful
+    `next_request_alert_at` read, whatever it returned; false at start and
+    after **any** drain that ends without one) and `failureStreak` (drains
+    in a row that ended with a database error or without a successful
+    next-due read).
+  - `ensureRequestAlertTimer(): void`: returns at once on a process without
+    the sender role or valid email config. Otherwise it kicks a drain only
+    when `nextDueKnown` is false, no drain is running and no timer is
+    armed. So the first call in a process kicks a drain, later calls are a
+    flag read, and a process whose drains keep failing is driven by the
+    fallback timer below rather than by every poll. Called from
+    `requests.list`, which the header bell polls every 60 s while any
     office user has the app open, so a restarted process picks up deferred
-    sends and retries without a submission. On a process without the
-    sender role it returns at once.
-  - Timer: after each drain, `next_request_alert_at(orgFilter)`; if
-    non-null, one `setTimeout` for `clamp(due - now, 5 s, 15 min)`,
-    `.unref()`, replacing any earlier one; when it fires it kicks a drain.
-    No timer when the process isn't the sender, email isn't configured, or
-    nothing is pending.
-  - `drain()`: `alertSender()`; if null, returns at once (no claim, no
-    error rows, no timer). Otherwise, inside
+    sends and retries without a submission.
+  - Timer, re-armed in `finally` at the end of **every** drain that got
+    past the email-config check (step 2 of `drain()`):
+    - Read `next_request_alert_at(orgFilter)`. If the read succeeds and
+      the drain had no database error: `nextDueKnown = true`,
+      `failureStreak = 0`, and if the result is non-null, one `setTimeout`
+      for `clamp(due - now, 5 s, 15 min)`; if null, no timer (nothing is
+      pending; the next `portal.submit` kicks a drain).
+    - **Fallback**: if the read fails (or throws), or any claim, record or
+      error-take call in this drain failed, `failureStreak += 1` and a
+      timer is always armed, for
+      `max(normal delay if the read succeeded, min(60 s × 2^(failureStreak − 1), 15 min))`:
+      60 s, 120 s, 240 s, 480 s, then 15 minutes until a clean drain. If
+      the read failed, `nextDueKnown = false` too. So no drain on the
+      sender ever ends with no timer while alerts may be pending, a
+      database outage is retried with backoff instead of every 5 s, and a
+      trailing send or retry is attempted again within 15 minutes of the
+      database coming back, well inside its one-hour expiry.
+    - Every timer is `.unref()` and replaces any earlier one; when it
+      fires it clears `timer` and kicks a drain.
+    - No timer at all when the process isn't the sender (or its test-org
+      check failed) or email isn't configured: those are fixed for the
+      life of the process (environment variables), so retrying can't
+      help.
+  - `drain()`: `alertSender()`; if null, or in test-org mode the cached
+    test-org check (A13) fails, returns at once (no claim, no error rows,
+    no timer). Otherwise, inside
     `Sentry.startSpan({ name: 'request-alerts.drain', op: 'email', forceTransaction: true }, …)`
     (its own transaction, because it outlives the tRPC span; span
     attributes are counts only, never addresses):
@@ -796,7 +885,13 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
        check, so enqueue failures are reported even while email isn't set
        up; for each row,
        `Sentry.captureMessage('Request alerts not queued', { level: 'warning', extra: { sqlstate, failures } })`,
-       so an enqueue that keeps failing is visible.
+       so an enqueue that keeps failing is visible. When Sentry isn't set
+       up (`Sentry.getClient()` is undefined, i.e. `VITE_SENTRY_DSN` is
+       unset), each row is written to the server log instead with
+       `console.warn('Request alerts not queued', { sqlstate, failures })`
+       (counts and codes only), so rows the take already deleted are never
+       dropped silently. A failed take is caught, counted as a database
+       error for the fallback timer, and the drain goes on.
     2. `resendConfig()`; if null, or its origin isn't `https:` in
        production, stop here without claiming or arming a timer.
     3. Up to 20 rounds: `claim_request_alerts(5, orgFilter)`; for each alert,
@@ -811,9 +906,10 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
        `claimed_at` string unchanged (typed `string`, never parsed). Rounds
        continue while the "run again" flag is set or a claim returned a
        full batch.
-    4. Re-arm the timer.
+    4. Re-arm the timer (normal or fallback, as above).
        Any thrown error is passed to `Sentry.captureException` without input
-       data and ends the drain (the timer is still re-armed in `finally`).
+       data and ends the drain (the timer is still re-armed in `finally`,
+       and the error counts toward the fallback).
 
 ### Procedures
 
@@ -830,9 +926,11 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
   `ctx.supabase` (filtered by `organization_id` and the caller's
   `member_id`), plus `emailConfigured` from
   `requestAlertsEmailReady(ctx.organizationId)` (exported by
-  `src/server/trusted/request-alerts.ts`; reads only the environment: true
-  when `alertSender()` is non-null, its `orgFilter` is null or equals this
-  org, and `resendConfig()` passes the drain's check, A10 and A13). A
+  `src/server/trusted/request-alerts.ts`; async: true when
+  `alertSender()` is non-null, its `orgFilter` is null or equals this org
+  (in test-org mode, only once the cached test-org check has passed; the
+  call runs it if it hasn't run yet), and `resendConfig()` passes the
+  drain's check, A10 and A13). A
   missing row is `enabled: false`. For owners and admins, `optedInCount`
   is a `count: 'exact', head: true` query on the org's rows with
   `new_request_email = true`, inner-joined to `organization_members` and
@@ -866,22 +964,24 @@ and `ctx.supabase`; trusted code uses `createSupabaseAdminClient()` in
 
 ### Routes and UI
 
-| Route                             | Screen                                                                                                                                                                                                                                                                                                                                     | States (loading, empty, error, populated)                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/requests`                       | `RequestAlertsControl` in the PageShell `actions`: a button "Email alerts: On/Off" opening a shadcn `Popover` with a `Toggle` "Email me when a new online request comes in", one line of explanation, and the recipient-cap line (A11)                                                                                                     | Loading: button disabled with "Email alerts". Error: popover shows the message and Try again. Company off: toggle disabled when off, "Your company has request emails turned off" plus, for owner/admin, a link to Settings → Online requests. Email not configured: toggle disabled, "Email isn't set up on this server yet". On/Off: toggle; saving disables it; failure toasts and reverts |
-| `/requests`                       | Search params: `id` (existing), `org` (uuid), `alerts` (`'1'`)                                                                                                                                                                                                                                                                             | `org` that is an active membership and not the active org: `setActiveOrganization(org)` then drop `org` from the URL. `org` the user isn't a member of: Alert "This link is for a company you're not a member of", list still shows the active org. `alerts=1` opens the popover once, then is dropped                                                                                        |
-| `/settings` (Online requests tab) | `RequestAlertsCard` under the existing Online requests settings: "Staff email alerts", a `Toggle` "Email office staff about new online requests", "Each owner, manager or dispatcher turns on their own emails from the Requests page. Nobody gets email until they do.", and "N people have turned on request emails (up to 10 get them)" | Saving: toggle disabled. Error: toast, toggle reverts. Email not configured: warning line, toggle still saves (so it is ready when email is set up)                                                                                                                                                                                                                                           |
-| `_authed` layout (guard)          | Signed out: `navigate({ to: '/sign-in', search: { redirect: <location href> }, replace: true })`; after a deliberate sign-out (`signedOutDeliberately`), `navigate({ to: '/sign-in', replace: true })` with no `redirect` (A12)                                                                                                            | Unchanged loading state                                                                                                                                                                                                                                                                                                                                                                       |
-| `/sign-in`                        | `validateSearch` gains `redirect?: string` (kept raw; checked at use). After sign-in, and on the "You're signed in" card's button, go to `signInTarget(…)` (A12's merged rule and "which wins") with `navigate({ href, replace: true })`                                                                                                   | Invalid or missing `redirect`: today's behaviour (`/dashboard`)                                                                                                                                                                                                                                                                                                                               |
+| Route                             | Screen                                                                                                                                                                                                                                                                                                                                     | States (loading, empty, error, populated)                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/requests`                       | `RequestAlertsControl` in the PageShell `actions`: a button "Email alerts: On/Off" opening a shadcn `Popover` with a `Toggle` "Email me when a new online request comes in", one line of explanation, and the recipient-cap line (A11)                                                                                                     | Loading: button disabled with "Email alerts". Error: popover shows the message and Try again. Company off: toggle disabled when off, "Your company has request emails turned off" plus, for owner/admin, a link to Settings → Online requests. Email not configured: "Email isn't set up on this server yet"; turning it on is disabled, turning it off still works. On/Off: toggle; saving disables it; failure toasts and reverts |
+| `/requests`                       | Search params: `id` (existing), `org` (uuid), `alerts` (`'1'`)                                                                                                                                                                                                                                                                             | `org` that is an active membership and not the active org: `setActiveOrganization(org)` then drop `org` from the URL. `org` the user isn't a member of: Alert "This link is for a company you're not a member of", list still shows the active org. `alerts=1` opens the popover once, then is dropped                                                                                                                              |
+| `/settings` (Online requests tab) | `RequestAlertsCard` under the existing Online requests settings: "Staff email alerts", a `Toggle` "Email office staff about new online requests", "Each owner, manager or dispatcher turns on their own emails from the Requests page. Nobody gets email until they do.", and "N people have turned on request emails (up to 10 get them)" | Saving: toggle disabled. Error: toast, toggle reverts. Email not configured: warning line, toggle still saves (so it is ready when email is set up)                                                                                                                                                                                                                                                                                 |
+| `_authed` layout (guard)          | Signed out: `navigate({ to: '/sign-in', search: { redirect: <location href> }, replace: true })`; after a deliberate sign-out (`signedOutDeliberately`), `navigate({ to: '/sign-in', replace: true })` with no `redirect` (A12)                                                                                                            | Unchanged loading state                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `/sign-in`                        | `validateSearch` gains `redirect?: string` (kept raw; checked at use). After sign-in, and on the "You're signed in" card's button, go to `signInTarget(…)` (A12's merged rule and "which wins") with `navigate({ href, replace: true })`                                                                                                   | Invalid or missing `redirect`: today's behaviour (`/dashboard`)                                                                                                                                                                                                                                                                                                                                                                     |
 
 Hooks in `src/integrations/requests/requests.ts`: `useRequestAlerts()`
 (query + mutation, invalidates `requests.alertSettings`). The settings card
 uses `useSettingsMutations().saveSettings({ request_alerts: { enabled } })`
 and `requests.alertSettings` for `emailConfigured` and `optedInCount`.
 `src/lib/safe-redirect.ts` exports `safeRedirectPath(value: unknown): string | null`
-and `signInTarget(search): string` (the safe path, else `/dashboard`; the
-customer-accounts PR adds the `/account` half and the membership input per
-A12), so the sign-in decision is unit-tested without rendering the page.
+and `signInTarget(search): string` (composed as A12's four steps: the
+safe ordinary path, else `/dashboard`; an `/account` path is no valid
+redirect until the customer-accounts PR adds `accountRedirect` and the
+membership input per A12), so the sign-in decision is unit-tested without
+rendering the page.
 
 ### Acceptance criteria
 
@@ -925,8 +1025,10 @@ A12), so the sign-in decision is unit-tested without rendering the page.
     relative (`//…`), contains a backslash, `%2f`, `%5c` (any case), a `.`
     or `..` segment (plain or `%2e`-encoded) or a control character, or is
     longer than 2048 characters is ignored and sign-in goes to
-    `/dashboard`. After the header's Sign out, `/sign-in` carries no
-    `redirect`.
+    `/dashboard`, and so (until customer-accounts adds its half) is an
+    `/account` path; `/accounting` is an ordinary path. After the header's
+    Sign out, `/sign-in` carries no `redirect`, and a failed sign-out
+    leaves `signedOutDeliberately` false.
 13. `request_alerts` and `request_alert_errors` are unreadable and
     unwritable by `anon` and `authenticated`; a member can read and write
     only their own preference row (owners and admins can also read their
@@ -941,6 +1043,14 @@ A12), so the sign-in decision is unit-tested without rendering the page.
 15. `claim_request_alerts` returns `claimed_at` with microseconds, and
     `record_request_alert` with that exact value updates the row while the
     same instant cut to milliseconds updates nothing.
+16. On the sender, every drain that gets past the email-config check ends
+    with a timer armed unless `next_request_alert_at` was read
+    successfully and returned null. A drain that can't read it, or hit any
+    other database error (first drain or any later one), arms a fallback
+    timer of 60 s, doubling to a 15-minute cap, reset by the next clean
+    drain; so a deferred trailing send or a retry is still attempted after
+    a transient database error in a quiet company, without waiting for a
+    submission.
 
 ## Build order
 
@@ -1022,16 +1132,19 @@ before review:
    named follow-up below).
 4. `Add pending types for request alerts` (main agent):
    `src/types/database-pending.ts` and its merge in
-   `src/types/database-client.ts`, plus
-   `record_request_alert: 'p_message_id' | 'p_error'` in `NullableArgs`
-   (Q11). If #126 has merged by then, instead `Regenerate database types`
-   with `pnpm db:types` (and the `NullableArgs` entry).
+   `src/types/database-client.ts`, plus the four `NullableArgs` entries
+   (`record_request_alert`, `claim_request_alerts`,
+   `next_request_alert_at`, `take_request_alert_errors`; Types) (Q11). If
+   #126 has merged by then, instead `Regenerate database types` with
+   `pnpm db:types` (and the same `NullableArgs` entries).
 5. `Add the request alert email and sender` (implementer):
    `src/server/email-config.ts`, `src/server/request-alert-email.ts`,
    `src/server/trusted/request-alerts.ts` (with `alertSender()` and
    `requestAlertsEmailReady()`), their tests; `.env.example` and
    `docs/deploy.md` gain `REQUEST_ALERTS_SENDER` and
-   `REQUEST_ALERTS_TEST_ORG` (A13).
+   `REQUEST_ALERTS_TEST_ORG` (A13), and `docs/deploy.md`'s "Manual deploy
+   or test run" section gains the warning to leave
+   `REQUEST_ALERTS_SENDER` out of that env file.
 6. `Add request alert settings and procedures` (implementer): settings
    schema key, `REQUEST_ALERT_PERMISSION`, `requests.alertSettings`,
    `requests.setAlerts`, the `portal.submit` kick, the `requests.list`
@@ -1095,14 +1208,33 @@ as the user answered them). Gated by `reviewer` and `security`.
   timer. A submission or poll handled by a dev server doesn't (it isn't
   the sender). If neither happens within an hour of an alert's
   `send_after`, that alert expires as `failed`.
-- **The first drain after a restart fails** (database unreachable, say):
-  `ensureRequestAlertTimer` clears its flag, so the next `requests.list`
-  call tries again rather than leaving the process with no timer.
+- **Any drain can't read `next_request_alert_at`, or hits another
+  database error** (a transient outage, say; the first drain after a
+  restart or any later one): the drain arms the fallback timer (60 s,
+  doubling to 15 minutes, reset by the next clean drain) and sets
+  `nextDueKnown` false, so trailing sends and retries are attempted again
+  without waiting for a portal submission, and `ensureRequestAlertTimer`
+  only kicks a drain if somehow neither a drain nor a timer exists. An
+  alert can still expire if the database stays unreachable for over an
+  hour past its `send_after`; it is then `failed` (`expired`) at the next
+  claim.
+- **`take_request_alert_errors` returns rows while Sentry isn't set up**:
+  the counts go to the server log with `console.warn` (codes and counts
+  only), so deleted error rows always leave a trace.
 - **A dev server with `RESEND_API_KEY` set, sharing the production
   database**: it lacks `REQUEST_ALERTS_SENDER=1` and `NODE_ENV=production`,
   so it claims nothing and real companies' alerts are never sent from it
   with `http://localhost` links (A13). In test-org mode it touches only the
   test org's rows. Rows a dev submission queues are sent by production.
+- **`REQUEST_ALERTS_TEST_ORG` set to a real company's id by mistake**: the
+  test-org check (A13) refuses any org that isn't owned by the seeded E2E
+  user or is `absolute-demo`, logs one warning and the process acts as a
+  non-sender.
+- **A manual `docker run` test of the production image with the
+  production `.env`**: it would be a second sender (`NODE_ENV=production`
+  is baked into the image); `docs/deploy.md` says to leave
+  `REQUEST_ALERTS_SENDER` out of that env file, and if it is left in, the
+  next entry applies.
 - **`REQUEST_ALERTS_SENDER=1` set on a second production-mode process by
   mistake**: `for update skip locked`, the lease and the claim token keep
   each alert with one drain, and the idempotency key stops a duplicate
@@ -1143,7 +1275,12 @@ as the user answered them). Gated by `reviewer` and `security`.
   link (A12). A tampered `redirect` (including `%2f`, `%5c` and `..`
   tricks) falls back to `/dashboard`.
 - **Deliberate sign-out**: no `redirect`, so the next person to sign in on
-  that browser isn't sent to the previous user's page (A12).
+  that browser isn't sent to the previous user's page (A12). The flag is
+  set before `supabase.auth.signOut()` is awaited, so a guard run that
+  races the sign-out already sees it; if the sign-out throws, the flag is
+  reset and the user stays signed in with a normal return path.
+- **Email not configured while a member's emails are on**: the member can
+  still turn them off; only turning them on is disabled (A10).
 - **Unauthorised callers**: worker, portal user and non-member get
   `FORBIDDEN` from `requireOrgPermission`; another org's id is rejected by
   the membership check; `set_my_request_alerts` and direct table writes
@@ -1209,10 +1346,14 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
     `claim_request_alerts(5, <test org>)` returns only due rows.
   - the claim lease and token: claim, set `claimed_at` back past 5 minutes,
     reclaim; `record_request_alert` with the old token changes nothing.
-  - microsecond token (criterion 15): `record_request_alert` with the
-    returned `claimed_at` updates the row; with
-    `date_trunc('milliseconds', claimed_at)` (when that differs) it
-    updates nothing.
+  - microsecond token (criterion 15): as `postgres`, set the claimed
+    row's `claimed_at` to a fixed value with six non-zero fraction digits
+    (e.g. `…14:15:16.123456+00`), so the test doesn't depend on the clock;
+    then `record_request_alert` with that exact value updates the row, and
+    with `date_trunc('milliseconds', …)` of it updates nothing. A second
+    row set to a value with trailing zero digits (`…16.120000+00`, which
+    Postgres prints as `…16.12+00`) is recorded with its printed text, to
+    show the trimmed form still matches.
   - the org filter: with a second test org holding a due row,
     `claim_request_alerts(5, <first test org>)` leaves the second org's
     row untouched.
@@ -1226,6 +1367,15 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
     a real `lock_timeout` need two sessions, and this harness runs one
     session inside `begin … rollback` (`supabase/tests/README.md`). They
     are covered by review of the SQL and the lease/token tests above.
+  - **Pre-existing caveat**: the test's `submit_request_cart` call runs
+    that function's existing cleanup,
+    `delete from public.request_submission_log where created_at < now() - interval '24 hours'`,
+    which is not filtered by company, so on the shared remote it locks
+    other companies' old submission-log rows until the rollback (and
+    production submissions that try the same delete wait on them). This
+    PR doesn't add it and can't filter it without changing the portal's
+    cleanup; the test keeps its transaction short. It goes away once #139
+    runs pgTAP on an empty CI database.
 - **Unit** (`src/server/request-alert-email.test.ts`, faked `fetch`): fixed
   URL, sender, one recipient, timeout signal, idempotency key, the
   `List-Unsubscribe` header's exact value `<https://…/requests?org=…&alerts=1>`
@@ -1241,10 +1391,15 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
   `/%2Fevil.example`, `/%5cevil.example`, `/requests/../x`,
   `/requests/%2e%2e/x`, `/./x`, a path with whitespace or a control
   character, an empty string, a non-string and a 2049-character path;
-  accepts `/accounting` as an ordinary path; `signInTarget` falls back to
-  `/dashboard`. The `_authed` guard (a story or a hook test) adds
-  `redirect` when the session ends on its own and leaves it out when
-  `signedOutDeliberately` is true.
+  accepts `/accounting` as an ordinary path; `signInTarget` runs
+  `safeRedirectPath` first, returns an ordinary safe path, and falls back
+  to `/dashboard` for an unsafe value and (until customer-accounts adds
+  `accountRedirect`) for `/account` and `/account/x`. The `_authed` guard
+  (a story or a hook test) adds `redirect` when the session ends on its
+  own and leaves it out when `signedOutDeliberately` is true. The auth
+  context test: `signedOutDeliberately` is true before the
+  `supabase.auth.signOut()` promise settles, and back to false when it
+  rejects.
 - **Trusted drain** (`src/server/trusted/request-alerts.test.ts`, fake
   admin client, faked `fetch`, fake timers, `vi.stubEnv`): with
   `NODE_ENV` not `production` and no `REQUEST_ALERTS_TEST_ORG`, or with
@@ -1255,15 +1410,29 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
   `NODE_ENV=production`; with the sender role but no email config,
   `take_request_alert_errors` still runs (before the config check) and
   nothing is claimed or timed; claims, sends and records with the claim
-  token, passing a `claimed_at` of `2026-12-11T14:15:16.123456+00:00`
-  back byte for byte; lookup
+  token, passing a `claimed_at` of `2026-12-11T14:15:16.123456+00:00`,
+  and a trimmed one, `2026-12-11T14:15:16.12+00:00`, back byte for byte;
+  lookup
   failure records `retry`/`lookup`; unconfirmed login records
   `not_confirmed`; `in_flight` records nothing; error rows go to
-  `Sentry.captureMessage`; the timer is armed from `next_request_alert_at`
-  and fires a drain; `ensureRequestAlertTimer` drains once per process,
-  and after a first drain that fails it drains again on the next call; a
-  second `kickRequestAlerts()` during a drain causes exactly one more
-  round; a thrown error goes to `Sentry.captureException` and `settled()`
+  `Sentry.captureMessage`, or to `console.warn` (codes and counts only)
+  when Sentry has no client; the timer is armed from
+  `next_request_alert_at` and fires a drain; `ensureRequestAlertTimer`
+  drains once per process. Fallback timer (criterion 16): when
+  `next_request_alert_at` errors, in the first drain **and** in a later
+  drain after earlier successful ones, a 60 s timer is armed and fires a
+  drain; consecutive failures arm 60, 120, 240, 480 s, then 900 s and stay
+  there; a clean drain resets the next failure to 60 s; a claim or record
+  error with a successful read waits at least the backoff (not 5 s);
+  `ensureRequestAlertTimer` starts no extra drain while a fallback timer
+  is armed, and does start one when `nextDueKnown` is false with no timer
+  and no drain; no fallback timer without the sender role or email
+  config. Test-org mode: the check passes for an org owned by the
+  `E2E_EMAIL` user, and refuses (no database call touching alerts, one
+  warning) for `absolute-demo`, for an org another user owns, without
+  `E2E_EMAIL`, and when the check's lookup errors. A second
+  `kickRequestAlerts()` during a drain causes exactly one more round; a
+  thrown error goes to `Sentry.captureException` and `settled()`
   resolves.
 - **Procedures** (`src/integrations/trpc/requests.alerts.test.ts`):
   cross-tenant (org A's member can't read or set org B's), multi-org (a
@@ -1281,33 +1450,40 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
   other keys.
 - **Stories** with `play` tests for `RequestAlertsControl` (off, on, saving,
   company off as dispatcher, company off as owner with the Settings link,
-  not configured, error) and `RequestAlertsCard` (off, on, saving, not
+  not configured while off (can't turn on), not configured while on (can
+  turn off), error) and `RequestAlertsCard` (off, on, saving, not
   configured, opted-in count).
 - **Running app**: only in the dedicated test org (never
-  `absolute-demo` or a real company). As the seeded user, turn on the
-  company switch and the member switch, and submit a portal request. With
-  plain `pnpm dev` (no sender variables) the switches show "not set up"
-  and the row stays `pending` for production to send; check the queued row
-  with a read-only `select … where organization_id = <test org>`. To check
-  an actual send, restart the dev server with `REQUEST_ALERTS_TEST_ORG` set
-  to the test org's id (Q10), and see the alert in the Resend dashboard
-  only if the seeded user's login email is a real inbox the user controls,
-  or Resend's test address `delivered@resend.dev`, and only with the
-  user's yes. Never send to an `@test.local` address (it bounces and hurts
-  the sender domain), and never set `REQUEST_ALERTS_SENDER` on a dev
-  machine. Because a queued row in the shared database is sent by the
-  production sender if it is running (it may send the test org's row
-  before the dev process does; the check then reads that row's status),
-  the test org's company switch is turned on in the running app only when
-  the seeded login is a suitable recipient and the user said yes;
-  otherwise the switch stays off, the controls' states are checked, and
-  queueing is left to pgTAP. With the switch on, submit two more within
-  10 minutes and confirm the first is superseded and the trailing row is
-  scheduled. Both switches are turned off again after the check. Open the
-  emailed link (or the same URL typed by hand) signed out (lands on the
-  request after sign-in), after the header's Sign out (no `redirect`), and
-  with another company active. Shots of both controls go in the design
-  record.
+  `absolute-demo` or a real company), signed in as the seeded user.
+  - **Plain `pnpm dev`** (no sender variables) **never queues**: the test
+    org's company switch stays off, so no submission there creates a row
+    (a queued row in the shared database would be sent by the production
+    sender). Check the control states only: both switches show "Email
+    isn't set up on this server yet", the member toggle can't be turned
+    on, the Settings card's switch can be toggled and is turned back off,
+    and a portal submission succeeds. Queueing, superseding and the
+    trailing row are covered by pgTAP, not here.
+  - **Test-org mode is the only running-app path that queues**, and only
+    with the user's yes for that step and only if the seeded user's login
+    email is a real inbox the user controls, or Resend's test address
+    `delivered@resend.dev`. Never send to an `@test.local` address (it
+    bounces and hurts the sender domain), and never set
+    `REQUEST_ALERTS_SENDER` on a dev machine. Restart the dev server with
+    `REQUEST_ALERTS_TEST_ORG` set to the test org's id (Q10; the test-org
+    check must pass, A13), turn on the company switch and the member
+    switch, submit a portal request, and see the alert in the Resend
+    dashboard. The production sender, if running, may send the test org's
+    row before the dev process does; the check then reads that row's
+    status with a read-only `select … where organization_id = <test org>`.
+    Submit two more within 10 minutes and confirm the first is superseded
+    and the trailing row is scheduled. Both switches are turned off again
+    after the check. Without that yes, the running-app check stops at the
+    plain-dev states above.
+  - Either way: open a `/requests?org=…&id=…` link (the emailed one, or
+    the same URL typed by hand) signed out (lands on the request after
+    sign-in), after the header's Sign out (no `redirect`), and with
+    another company active. Shots of both controls go in the design
+    record.
 
 ## Audit log
 
@@ -1399,6 +1575,61 @@ organization_id = <test org>`. It covers criteria 1, 2, 5, 6, 9, 13 and
 - **Unresolved**: Q2 to Q11 await the user; confidence lowered to 65%.
 - **Pre-existing**: the header's Sign out can race the `_authed` guard
   today too (harmless while the guard adds no `redirect`).
+
+### Round 3 (`plan-auditor`): needs-changes (auditor confidence not relayed to the planner)
+
+| #   | Blocking finding (recurring?)                                                                                                                                                                                                                                                    | Resolution                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The timer-flag reset covered only the first drain. If any later drain can't read `next_request_alert_at` (a transient database error), no timer is armed and nothing re-arms one but the next portal submission, so trailing sends and retries can expire in a quiet period (no) | Fixed: every drain that gets past the email-config check re-arms in `finally`; if the next-due read fails, or any claim, record or error-take call failed, it arms a fallback timer of 60 s doubling to a 15-minute cap (reset by the next clean drain), and `nextDueKnown` is cleared so `ensureRequestAlertTimer` can kick a drain if neither a drain nor a timer exists (A6, Server code, criterion 16, Unhappy paths, trusted-drain tests for a failure in a later drain, the backoff steps and the reset) |
+
+- **Non-blocking, all adopted**:
+  - `claim_request_alerts`, `next_request_alert_at` and
+    `take_request_alert_errors: 'p_organization_id'` join
+    `record_request_alert` in `NullableArgs`, as `database-client.ts`
+    asks; the drain always passes the key (Schema 10, Types, commit 4).
+  - Running app: plain `pnpm dev` never queues (the test org's company
+    switch stays off; control states only), queueing is left to pgTAP,
+    and test-org mode, with the user's yes, is the only running-app path
+    that queues (Verification).
+  - "Email not configured" disables only turning the member toggle on;
+    turning it off still works (A10, Routes and UI, stories, Unhappy
+    paths).
+  - `docs/deploy.md`'s manual test-run section warns to leave
+    `REQUEST_ALERTS_SENDER` out of that env file (A13, commit 5, Unhappy
+    paths).
+  - Redirect composition: `signInTarget` applies `safeRedirectPath` first
+    to every path, then an `/account` path must also pass the
+    customer-accounts D15 `accountRedirect`, never falling back to an
+    ordinary path; written as four numbered steps the customer-accounts
+    plan can copy (A12, Routes and UI, criterion 12, unit tests).
+  - `signedOutDeliberately` is set before `supabase.auth.signOut()` is
+    awaited and reset if it throws (A12, criterion 12, Unhappy paths, auth
+    context test).
+  - Error rows: delete-and-return stays one statement (so two drains
+    can't double-report); the drain reports every returned group to
+    Sentry, or to the server log with `console.warn` (codes and counts
+    only) when Sentry has no client (Schema 12, Server code, tests).
+  - Test-org mode refuses unless the org is the seeded E2E user's org
+    (active owner whose login email is `E2E_EMAIL`, slug not
+    `absolute-demo`), checked once per process before any alert call;
+    picked over a slug check because the repo records no test org slug.
+    Added as an unconfirmed assumption (A13, Assumptions, Unhappy paths,
+    tests).
+  - Postgres trims trailing zero digits in `timestamptz` text, so the
+    claim token may have fewer than six fraction digits or none; the
+    drain passes it unchanged, and the pgTAP and unit tests use a fixed
+    microsecond value and a trimmed one (Schema 9, Assumptions,
+    Verification).
+- **Pre-existing**: the pgTAP test's `submit_request_cart` call runs the
+  portal's unfiltered `request_submission_log` cleanup, so on the shared
+  remote it locks other companies' old submission-log rows until
+  rollback. Noted in Verification; it goes away once #139 runs pgTAP on
+  an empty CI database.
+- **Unresolved**: Q2 to Q11 await the user; confidence stays at 65%.
+- **Escalation**: this is the third round, so under the workflow's loop
+  end ("up to 3 rounds; then escalate with the full history") the plan
+  now goes to the user with Rounds 1 to 3 above, rather than to a fourth
+  audit round without their say. No finding was marked recurring.
 
 ## Scope-change log
 
