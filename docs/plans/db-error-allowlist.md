@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `db-error-allowlist` / `fix/db-error-allowlist`
 - **Tier**: full. It changes `src/integrations/trpc/**`, a security-gated path, so the `security` agent gates the merge.
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 95%. The approach (an allowlist built from the migrations, checked by a test, no database change) is the user's decision. Every current `raise` in `supabase/migrations/` was read and parsed (276 `raise` statements: 273 `raise exception`, 2 `raise warning` and 1 bare `raise;`; 136 distinct messages), and a throwaway prototype of the new `dbError` passed every existing unit test. The prototype was reverted. The remaining choices are agent defaults (D1 to D9), and none of them changes the approach.
 - **Plan-mode file**: none; no native plan mode in this session.
 - **Issue**: #77 (the one item left: "replace the word match with an explicit marker for user-facing errors").
@@ -359,6 +359,15 @@ The Definition of done from the workflow, plus:
 - **Non-blocking**: adopted. (1) The generator throws on any `sqlerrm` outside a raise statement's argument list, not only on `get stacked diagnostics` (D5 and the Generator rules). (2) The argument counter tracks `[…]` depth as well as parentheses. (3) `E'…'` detection requires no identifier character immediately before the `E`. (4) The statement count now reads 276 `raise` statements (273 `raise exception`, 2 `raise warning`, 1 bare `raise;`). (5) Added the `Plan-mode file` line and the reason for dropping the Middleware section.
 - **Unresolved**: none.
 - **Pre-existing**: none noted.
+
+### Review (`reviewer` and `security`): pass, confidence high
+
+| #   | Blocking finding (recurring?) | Resolution |
+| --- | ----------------------------- | ---------- |
+| —   | none                          | —          |
+
+- **Non-blocking**: a later change could make the generator also refuse messages built from `pg_context` or `tg_table_name`, the way it refuses `sqlerrm`. None is raised today.
+- **Not done**: running it in the app. This session has no `.env.local`, so no dev server can sign in. The unit tests cover both halves (a listed message passes, an unlisted one shows the generic text); the PR asks Eric to try one in the app.
 
 ## Scope-change log
 
