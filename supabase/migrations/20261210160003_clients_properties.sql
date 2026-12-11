@@ -4,7 +4,7 @@
 --
 -- RLS: office staff (owner/admin/dispatcher) only. Workers read what they
 -- need through worker_* RPCs, and portal users through portal_* RPCs,
--- because RLS can't hide internal columns such as notes (ADR 0010).
+-- because RLS can't hide internal columns such as notes (ADR 0011).
 
 create type public.client_kind as enum ('individual', 'company');
 create type public.client_status as enum ('lead', 'active', 'inactive');

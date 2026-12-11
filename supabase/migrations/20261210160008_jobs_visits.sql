@@ -2,7 +2,7 @@
 -- concrete visits crews are routed to, and file attachments.
 -- See docs/database/tables/jobs-visits.md and ADR 0005.
 --
--- RLS: office staff only. Workers act through worker_* RPCs (ADR 0010), and
+-- RLS: office staff only. Workers act through worker_* RPCs (ADR 0011), and
 -- portal users read through portal_* RPCs.
 
 create type public.job_kind as enum ('one_off', 'recurring');

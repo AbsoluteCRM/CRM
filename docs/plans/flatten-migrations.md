@@ -4,7 +4,7 @@
 - **Tier**: full (every schema file, the hosted project's migration
   history, and the security-gated paths `supabase/migrations/**` and
   `src/server/**`)
-- **Status**: audited
+- **Status**: implemented
 - **Confidence**: 95%, because the user approved the flatten and the
   history-only rollout, the coordinator relayed the defaults the user
   accepted (later-added columns go inside `create table`), and the repo and
@@ -175,7 +175,8 @@ use), so any failed check rolls back everything:
    `20261211142218`, anything newer) are left alone. "Trailing" always means
    "not one of the 50", never a version range, because one of the 50
    (`20261210192112`) sorts after the new ones.
-2. Copy the 50 rows into `supabase_migrations.schema_migrations_flatten_backup`.
+2. Copy the 50 rows into `supabase_migrations.schema_migrations_flatten_backup`,
+   then `revoke all` on that table from `anon`, `authenticated` and `public`.
 3. Delete the 50 rows.
 4. Insert the 15 rows: `version`, `name`, `statements` = the file's text as
    one element (the shape 26 of the existing rows have), `created_by`,
@@ -322,6 +323,8 @@ so it doesn't void their passes (the reviewer re-checks the diff if asked).
   `supabase_migrations`): the block rolls back. Check
   `has_schema_privilege('supabase_migrations', 'CREATE')` read-only before
   asking Eric, and if it's false, keep the backup only as the exported file.
+  In the same read-only check, confirm `anon` and `authenticated` have no
+  `usage` on `supabase_migrations`.
 - **PR #140** generates a message allowlist from `supabase/migrations/` and
   tests it. Two of its messages come only from the prototype
   `create_service_region` that vanishes here. Whichever PR lands second runs
@@ -377,6 +380,37 @@ bash /mnt/project-files/flatten/prove.sh .
 - The advisors are not re-run against a fresh replay (no Supabase stack
   here); the hosted project's schema doesn't change, so its advisor findings
   can't either.
+
+## Review log
+
+### `reviewer`: pass, confidence high
+
+Reproduced the proof (rc 0; 1749 and 1783 objects equal, 625 and 26 tests
+on each side). No old file names left outside plans and the audit; column
+order can't change behaviour (every `select *` targets its own row type);
+cron jobs, grants and enum values are each set once and in order; doc
+provenance and ADR 0019's claims match the files.
+
+- **Non-blocking, adopted**: ADR 0019 is `Proposed` until the repair runs,
+  since D7 is still Eric's to veto; three header comments that cited ADR
+  0010 for worker RPCs now cite 0011 (comments outside bodies, fingerprint
+  unchanged). The 15 files are frozen from here: the repair stores their
+  text, so nothing after this commit touches `supabase/migrations/`.
+- **Still to come, by design**: acceptance criteria 6 (hosted fingerprint)
+  and 8 (`list_migrations` after the repair) wait for Eric's yes.
+
+### `security`: pass, confidence high
+
+Rebuilt both sets and compared RLS, table and column ACLs, policies,
+security definer flags, `search_path`, function ACLs, default and schema
+ACLs, buckets and cron jobs independently of the fingerprint: identical.
+Merged column grants match the old net result column for column. No
+secrets in the files.
+
+- **Non-blocking, adopted**: the repair revokes all on the backup table
+  and checks `anon`/`authenticated` have no `usage` on
+  `supabase_migrations` first; each file's text gets a quoting tag that
+  doesn't occur in it (already planned).
 
 ## Audit log
 

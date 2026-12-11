@@ -2,7 +2,7 @@
 -- ordered stops. See docs/database/tables/crews-routing.md and ADR 0006.
 --
 -- RLS: office staff only. Workers see their published routes through
--- worker_* RPCs (ADR 0010).
+-- worker_* RPCs (ADR 0011).
 
 create type public.route_status as enum ('draft', 'optimized', 'published', 'in_progress', 'completed');
 create type public.optimization_status as enum ('queued', 'running', 'succeeded', 'failed');
