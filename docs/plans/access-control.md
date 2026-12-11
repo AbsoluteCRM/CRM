@@ -8,16 +8,22 @@
 - **Tier**: full (schema, RLS, auth/tenancy, tRPC, UI)
 - **Status**: draft. This file moves to `audited` and `approved` with phase
   1's plan, whose audit covers it, and to `implemented` in the PR that ships
-  phase 4. Each phase's own status is in its plan file.
-- **Confidence**: 95%. The direction (fine-grained attributes grouped into
+  phase 4. Each phase's own status is in its plan file. A material edit to
+  this file while phases 2–4 are planned or built resets this file and every
+  phase plan that links the edited section to `draft`, and needs a new audit
+  round, as the workflow's [Approval](../process/feature-workflow.md#approval)
+  rule says.
+- **Confidence**: 85%. The direction (fine-grained attributes grouped into
   per-company role bundles, every role configurable, the three defaults) rests
   on the user's answers, and the user confirmed the recommended option for
   every [confirmed decision](#confirmed-decisions) (C1–C12) and agent default
-  (D1–D4) on 2026-12-11. One assumption is not confirmed: that "catalog
-  prices" means `services.default_price_cents` (see
-  [Assumptions](#assumptions)). It doesn't change what is built, because the
-  confirmed C11 fixes the Contractor's route-stop prices at today's value, but
-  the reading should be put to the user before phase 2 starts.
+  (D1–D4) on 2026-12-11. Not confirmed, and counted here (see
+  [Assumptions](#assumptions) and [Open questions](#open-questions)): the
+  order phase 1 builds in relative to PR #126 (U1), where the running-app
+  check gets a login for each role (U2), the catalog-price reading (before
+  phase 2), and the agent defaults D5–D9. U1 and U2 would change how phase 1
+  is built and verified, so confidence stays below 95% until the user answers
+  them.
 - **Plan-mode file**: none (written in a worktree session; the user approves
   this file in the PR review)
 
@@ -67,6 +73,13 @@ and on process: "As always, PLAN before implementing."
 On 2026-12-11 at 17:15 UTC, answering a post that listed the recommended
 options for C1–C12 and D1–D4: "Yes please run the things and get PRs open so I
 can merge".
+
+How that answer is used: it approves the listed defaults (C1–C12, D1–D4) and
+asks for the work to go ahead. It is read as the approval to build each phase
+once that phase's plan passes its audit, so no separate yes is needed to
+start building. It is not read as a yes to apply a migration to the live
+project: each phase's `apply_migration` waits for the user's own yes, asked
+when the migration is ready (see [Dependencies](#dependencies)).
 
 ## Goal
 
@@ -127,9 +140,47 @@ Agent defaults (minor), confirmed by the user in the same answer:
   load or on their next FORBIDDEN (the existing 30-second refresher); no
   realtime push.
 
+Agent defaults added after audit round 1 (minor; **not yet confirmed**; each
+reproduces today's behaviour, and the user may veto any of them):
+
+- **D5**: A key `quotes.record_phone_approval` for PR #141's
+  `requireOrgPermission('recordPhoneApproval')` (today `r !== 'worker'`).
+  Defaults: Manager and Dispatcher on, Contractor off, Owner always. Requires
+  `quotes.view`; not dangerous.
+- **D6**: The Settings link shows for the same members as today (every role
+  but Contractor), and also for any member whose bundle holds
+  `settings.manage` or `roles.manage`. The Settings page gates itself on
+  `settings.manage`, as it does today, so a default Dispatcher still sees the
+  link and then the page's "not allowed" state.
+- **D7**: In `client-history.history`, each visit's `priceCents` is a job
+  price, so it follows `jobs.price.view` (like the board), not
+  `billing.view`. Today the clients page shows it only with `viewRevenue`.
+- **D8**: Gate details the round-1 audit found unmapped: `availability.review`
+  → `time_off.manage`; `availability.setSchedule` → `members.manage` (it
+  writes `organization_members` work hours); `crews.archive`, `restore` and
+  `archived` → `crews.manage` (as today); `crews.delete` → `crews.delete`,
+  labelled "Delete crews permanently".
+- **D9**: No `organization.access` procedure. The client reads
+  `my_org_access` through the browser Supabase client, as it reads
+  memberships today, so a procedure would have no caller.
+
 ## Open questions
 
-- None that blocks phase 1. C1–C12 and D1–D4 are confirmed.
+- **U1** (blocks phase 1's build): phase 1 changes five files that PR #126
+  also changes. Build and merge phase 1 strictly after #126 merges
+  (recommended), or build now with a pending-types overlay as PR #141 does
+  and defer the `rls.md` and fake-Supabase edits (needs the user's waiver of
+  the workflow's "never hand-merge `database.ts`" and one-PR rules)? See
+  [Dependencies](#dependencies).
+- **U2** (blocks phase 1's verification): the running-app check needs a
+  login for Manager, Dispatcher and Contractor, but `.env.local` documents only
+  `E2E_EMAIL` / `E2E_PASSWORD`. Recommended: the user adds
+  `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`, `E2E_DISPATCHER_EMAIL` /
+  `E2E_DISPATCHER_PASSWORD` and `E2E_WORKER_EMAIL` / `E2E_WORKER_PASSWORD`
+  for the seeded `absolute-demo` logins (`docs/database/seed.md`
+  Prerequisites). Alternative: the owner login only, with the other roles
+  covered by procedure tests and checked by the user.
+- Confirm or veto the agent defaults D5–D9.
 - To ask before phase 2: does "catalog prices" mean the service catalog's
   prices only, as assumed below? If the user meant prices on a worker's route
   stops, the Contractor default for `jobs.price.view` flips to on, a change
@@ -141,7 +192,9 @@ Agent defaults (minor), confirmed by the user in the same answer:
 | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "No, yes" answers home locations (no) and catalog prices (yes), in the order asked                                                 | yes (as relayed in the brief)                                                                                                                                                                                                                        |
 | Dispatcher revenue default off                                                                                                     | yes (C5, 2026-12-11)                                                                                                                                                                                                                                 |
-| Building starts after PR #126 merges, or merges with it (see [Dependencies](#dependencies))                                        | no: not among the listed defaults. It is a sequencing rule taken from the workflow (types are regenerated after merging `main`, never hand-merged), so it doesn't change what is built                                                               |
+| Phase 1 builds and merges strictly after PRs #144 and #126 merge (see [Dependencies](#dependencies))                               | no: #144 follows from the workflow's migration rules; #126 is U1, a user question                                                                                                                                                                    |
+| The running-app check can sign in as each default role                                                                             | no: U2, a user question                                                                                                                                                                                                                              |
+| Agent defaults D5–D9                                                                                                               | no: each reproduces today's behaviour; listed for the user to confirm or veto                                                                                                                                                                        |
 | "Catalog prices" means `services.default_price_cents`; per-job prices on a worker's route stops are the separate `jobs.price.view` | no: not among the listed defaults. The confirmed C11 keeps route-stop prices for Contractors at today's value (off in all 5 orgs) and the catalog keeps `services.price.view` on for them, so what is built doesn't depend on it; ask before phase 2 |
 
 ## Verified facts (repo and remote, 2026-12-11)
@@ -152,8 +205,26 @@ Agent defaults (minor), confirmed by the user in the same answer:
   `src/server/trusted/optimization-runner.ts` checks `can.manageJobs` with the
   service-role client.
 - The client builds `Organization.permissions` from the role in
-  `organizations.ts` (`permissionsFor(role)`); `useRole()` gates 15 routes and
-  components; `routes/_authed/requests.tsx` reads `permissions.includes(…)`.
+  `organizations.ts` (`permissionsFor(role)`). `useRole()` has 22 call sites
+  in 13 files: 8 routes (`calendar`, `clients`, `dashboard`, `jobs`,
+  `route-builder`, `services`, `settings`, `teams`), 4 components
+  (`JobDrawer`, `Header`, `SidePanel`, `RouteBuilderLive`) and the hook
+  `src/integrations/services/services.ts`. `routes/_authed/requests.tsx`
+  reads `permissions.includes('manageRequests')`. Three client modules call
+  `can.*` directly with the role: `ServiceAreasSection.tsx:100`
+  (`can.manageServiceAreas`), `src/integrations/requests/requests.ts:33`
+  (`can.manageRequests`) and `src/integrations/service-areas/serviceAreas.ts:44`
+  (`can.viewServiceAreaCoverage`).
+- `canSee` (`permissions.ts:73-81`) is true for every section for any role
+  but worker, so a dispatcher sees the Settings link (`SidePanel.tsx:130`);
+  `routes/_authed/settings.tsx:114` then gates the page with
+  `can('manageSettings')`.
+- `pg_default_acl` on the remote gives `authenticated` `rdm` (select,
+  delete, maintain) on new `postgres`-owned tables in `public`, and execute on
+  new functions in `public` to `authenticated` and `service_role`.
+  `supabase/tests/audit_regressions_test.sql` asserts that no `private`
+  function is executable by PUBLIC and that `anon` can execute no `public`
+  function.
 - Remote `pg_policies`: every tenant policy uses `private.my_org_ids()` with a
   role literal (`{owner,admin,dispatcher}`, `{owner,admin}`) or none (all
   staff). 23 functions call `private.has_org_role` with a role literal
@@ -186,8 +257,19 @@ definer`, so narrowing billing RLS doesn't weaken them. Exception:
   withheld column is listed under Changes.
 - Remote data: 5 orgs; 43 members (7 owners, 3 admins, 3 dispatchers, 30
   workers); `workers_see_prices` is on in 0 orgs.
-- Remote migrations = `main` plus `20261210165505_visit_completion_photos`,
-  which belongs to open PR #126.
+- Remote migrations (`list_migrations`, 2026-12-11) are not `main`'s: they
+  are PR #144's 15 flattened files (`20261210160001_foundation` …
+  `20261210160015_uploads`), plus `20261210165505_visit_completion_photos`
+  (PR #126) and `20261211142218_invite_confirmed_email` (PR #137). #144
+  (`db/flatten-migrations`) is open and unmerged, so `main`'s
+  `supabase/migrations/` still holds the pre-flatten files. PR #141's
+  `20261211170000_quote_approval_guard` is not on the remote yet.
+- PR #141 (`feat/quote-approval-guard`, draft) adds `can.recordPhoneApproval`
+  (`r !== 'worker'`) and `requireOrgPermission('recordPhoneApproval')` on
+  `quotes.recordPhoneApproval`. Its migration adds role literals:
+  `send_quote_as` and `rotate_quote_token_as` check
+  `m.role in ('owner', 'admin', 'dispatcher')`, and `record_phone_approval`
+  calls `has_org_role(…, '{owner,admin,dispatcher}')`.
 
 ## Design refs
 
@@ -236,7 +318,7 @@ default reproduces.
 |               | `time_off.manage`              | Record, approve, clear time off for others                                                    | ✓   |     |     | `record/review/clear_time_off`                        |
 | Crews         | `crews.view`                   | Crews and who is on them                                                                      | ✓   | ✓   | ✓   | crews select                                          |
 |               | `crews.manage`                 | Build crews, assign members                                                                   | ✓   | ✓   |     | `manageCrews`                                         |
-|               | `crews.delete`                 | Delete or archive crews                                                                       | ✓   |     |     | `delete_crew`, `manageTeam`                           |
+|               | `crews.delete`                 | Delete crews permanently (archive and restore are `crews.manage`)                             | ✓   |     |     | `delete_crew`, `manageTeam`                           |
 | Clients       | `clients.view`                 | Clients, contacts, properties, service history                                                | ✓   | ✓   |     | `manageClients` (reads)                               |
 |               | `clients.manage`               | Create, edit, archive clients and properties; portal access                                   | ✓   | ✓   |     | `manageClients` (writes)                              |
 | Requests      | `requests.view`                | Online requests                                                                               | ✓   | ✓   |     | `manageRequests`                                      |
@@ -244,6 +326,7 @@ default reproduces.
 | Quotes        | `quotes.view`                  | Quotes and their conversation                                                                 | ✓   | ✓   |     | `manageRequests`                                      |
 |               | `quotes.manage`                | Create and edit drafts, post messages                                                         | ✓   | ✓   |     | `create_quote_draft`, `post_quote_message`            |
 |               | `quotes.send`                  | Send, pull back, rotate the client link                                                       | ✓   | ✓   |     | `send_quote`, `pull_back_quote`, `rotate_quote_token` |
+|               | `quotes.record_phone_approval` | Record a customer's approval given by phone (PR #141)                                         | ✓   | ✓   |     | `recordPhoneApproval` (D5)                            |
 | Jobs          | `jobs.view_all`                | The whole schedule (own routes are baseline)                                                  | ✓   | ✓   |     | `manageJobs` board branch                             |
 |               | `jobs.manage`                  | Create, edit, reschedule; start or complete any visit; attachments                            | ✓   | ✓   |     | `manageJobs`                                          |
 |               | `jobs.price.view`              | Job prices on the schedule, dashboard revenue, revenue per service, prices on own route stops | ✓   |     |     | `viewRevenue`; W from `workers_see_prices` (C11)      |
@@ -269,7 +352,8 @@ group's `*.view`; `members.contact.view`, `members.home_location.view`,
 `jobs.manage` and `routes.*` require `jobs.view_all`; `jobs.price.view`
 requires nothing, because a Contractor bundle may hold it alone (prices on
 their own route stops);
-`services.price.view` requires `services.view`; `billing.manage` requires
+`services.price.view` requires `services.view`;
+`quotes.record_phone_approval` requires `quotes.view`; `billing.manage` requires
 `billing.view`; `clients.manage` requires `clients.view`;
 `service_areas.coverage.view` requires `service_areas.view` and
 `clients.view` (it counts properties).
@@ -298,9 +382,15 @@ create table public.organization_roles (
 ```
 
 - RLS on `organization_roles`: select for `roles.manage` or `settings.manage`
-  holders (`private.my_org_ids_with(…)`); no insert, update or delete grants
-  to `authenticated` (writes only through the phase-4 RPCs). Members learn
-  their own set through `my_org_access()`.
+  holders (`private.my_org_ids_with(…)`); writes only through the phase-4
+  RPCs. Because `pg_default_acl` gives `authenticated` `rdm` on new `public`
+  tables (see [Verified facts](#verified-facts-repo-and-remote-2026-12-11)),
+  the migration states every grant explicitly:
+  `revoke all on public.organization_roles from public, anon, authenticated;`
+  then `grant select on public.organization_roles to authenticated;`
+  (`service_role` keeps its default, for the optimizer runner). Members learn
+  their own set through `my_org_access()`. `private.permission_catalog` gets
+  `revoke all … from public, anon, authenticated, service_role`.
 - Seed: one row per existing org × (admin, dispatcher, worker) from
   `default_roles`, plus `jobs.price.view` on the worker row where
   `settings.workers_see_prices` is true. A `security definer` trigger
@@ -312,13 +402,28 @@ create table public.organization_roles (
   matches every key. Policies use the array form
   `organization_id = any (array(select private.my_org_ids_with('billing.view')))`
   (one InitPlan per statement, index condition on `organization_id`, as
-  `rls.md` requires). Execute to `authenticated` only.
-- `public.my_org_access()`: `stable security definer`; returns
-  `(organization_id, organization_name, member_id, role, permissions
-permission_key[])` for each active membership; owner gets
-  `enum_range(null::permission_key)`. Revoked from `public`, `anon`,
-  `service_role`; granted to `authenticated`.
-- `public.permission_catalog()`: returns the catalog rows (no tenant data).
+  `rls.md` requires). Each is
+  `revoke execute … from public, anon, service_role` and
+  `grant execute … to authenticated`.
+- `public.my_org_access(p_org uuid default null)`: `stable security definer
+set search_path = ''`; returns `(organization_id, organization_name,
+member_id, role, permissions permission_key[])` for each active membership
+  of `auth.uid()`, or only the membership in `p_org` when it is given (no row
+  when the caller isn't an active member there); owner gets
+  `enum_range(null::permission_key)`; a missing role row gives `'{}'`.
+  `revoke execute … from public, anon, service_role`;
+  `grant execute … to authenticated`.
+- `public.permission_catalog()`: `stable security definer set search_path =
+''`, because the catalog table is closed to API roles; returns the catalog
+  rows (no tenant data, so no membership check; listed in `rls.md`'s accepted
+  definer functions); `revoke execute … from public,
+anon, service_role`; `grant execute … to authenticated` (the
+  `audit_regressions_test.sql` invariant that `anon` executes no `public`
+  function).
+- Private helpers the migration adds (the seed function and the new-org
+  trigger function `private.seed_organization_roles()`) get
+  `revoke execute … from public, anon, authenticated, service_role`, so the
+  invariant that no `private` function is executable by PUBLIC holds.
 - New enum values are added in their own migration before any use
   (`ALTER TYPE … ADD VALUE` can't be used in the transaction that adds it),
   together with a backfill of `organization_roles` from `default_roles`.
@@ -326,7 +431,8 @@ permission_key[])` for each active membership; owner gets
 ### Enforcement layer 1: tRPC
 
 - `organizationProcedure` calls `rpc('my_org_access', { p_org })` (the same
-  function filtered to one org) instead of its membership select, and adds `ctx.permissions: ReadonlySet<PermissionKey>`
+  function filtered to one org; no row → FORBIDDEN, as a missing membership is
+  today) instead of its membership select, and adds `ctx.permissions: ReadonlySet<PermissionKey>`
   next to `ctx.role` and `ctx.memberId`. The result is memoised per org on the
   request context, so a batched HTTP request resolves once.
 - `requireOrgPermission(...keys: PermissionKey[])` checks all keys against
@@ -335,30 +441,44 @@ permission_key[])` for each active membership; owner gets
   `jobs.board` branch → `jobs.view_all`; prices → `jobs.price.view`;
   `services.usage` revenue → `jobs.price.view`.
 - `optimization-runner.ts` (service role) resolves the caller's set with a
-  trusted helper `resolveMemberPermissions(admin, orgId, userId)` reading the
-  same tables, and requires `routes.manage`.
+  trusted helper `resolveMemberPermissions(admin, orgId, userId)` that reads
+  the caller's active `organization_members` row and the matching
+  `organization_roles` row (an owner gets every value of the generated
+  `permission_key` enum; a missing row gives an empty set), and requires
+  `routes.manage`.
 - Mapping of today's gates:
 
-| Today                     | Becomes                                                                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `viewRevenue`             | `billing.view` (client money, `client-history`), `billing.manage` (`recordPayment`), `jobs.price.view` (board, visit, usage) |
-| `manageJobs`              | `jobs.view_all` (board branch, `services.usage`), `jobs.manage` (mutations), `routes.manage` (`routes.ts`, optimizer)        |
-| `manageClients`           | `clients.view` (lists, `history`, `summaries` counts) / `clients.manage` (writes, `locate`, `setLocation`)                   |
-| `manageRequests`          | `requests.view` / `requests.manage`; quotes router → `quotes.view` / `quotes.manage` / `quotes.send`                         |
-| `manageCrews`             | `crews.manage`                                                                                                               |
-| `manageServices`          | `services.manage`                                                                                                            |
-| `manageServiceAreas`      | `service_areas.manage`                                                                                                       |
-| `viewServiceAreaCoverage` | `service_areas.coverage.view`                                                                                                |
-| `manageTeam`              | `members.manage` (teams), `time_off.manage` (availability record/clear), `crews.delete` (crews delete)                       |
-| `viewTeam`                | `members.performance.view` (`teams.performance`); Team page → `members.view`                                                 |
-| `manageSettings`          | `settings.manage`                                                                                                            |
-| `manageBilling`           | `billing.subscription.manage`                                                                                                |
+| Today                     | Becomes                                                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewRevenue`             | `billing.view` (client money, `client-history`), `billing.manage` (`recordPayment`), `jobs.price.view` (board, visit, usage)                        |
+| `manageJobs`              | `jobs.view_all` (board branch, `services.usage`), `jobs.manage` (mutations), `routes.manage` (`routes.ts`, optimizer)                               |
+| `manageClients`           | `clients.view` (lists, `history`, `summaries` counts) / `clients.manage` (writes, `locate`, `setLocation`)                                          |
+| `manageRequests`          | `requests.view` / `requests.manage`; quotes router → `quotes.view` / `quotes.manage` / `quotes.send`                                                |
+| `recordPhoneApproval`     | `quotes.record_phone_approval` (PR #141's `quotes.recordPhoneApproval`; D5)                                                                         |
+| `manageCrews`             | `crews.manage` (every crews procedure but `delete`, including `archive`, `archived`, `restore`)                                                     |
+| `manageServices`          | `services.manage`                                                                                                                                   |
+| `manageServiceAreas`      | `service_areas.manage`                                                                                                                              |
+| `viewServiceAreaCoverage` | `service_areas.coverage.view`                                                                                                                       |
+| `manageTeam`              | `members.manage` (teams, `availability.setSchedule`), `time_off.manage` (availability `record`, `clear`, `review`), `crews.delete` (`crews.delete`) |
+| `viewTeam`                | `members.performance.view` (`teams.performance`); Team page → `members.view`                                                                        |
+| `manageSettings`          | `settings.manage`                                                                                                                                   |
+| `manageBilling`           | `billing.subscription.manage`                                                                                                                       |
 
 - `client-history.summaries` and `history` return money fields
   (`lifetimeCents`, `balanceCents`, invoice `totalCents`/`balanceCents`,
   payments) only with `billing.view`; otherwise those fields are `null` and
   the invoices and payments lists are empty, so the UI shows "—" rather than
-  a misleading $0.
+  a misleading $0. Each visit's `priceCents` in `history` is a job price and
+  is `null` without `jobs.price.view` (D7); the clients page's
+  `access.can('viewRevenue')` around it becomes `jobs.price.view`.
+- Client code that calls `can.*` with the role moves to `useAccess().can`:
+  `ServiceAreasSection.tsx:100` → `service_areas.manage`,
+  `src/integrations/requests/requests.ts:33` → `requests.view`,
+  `src/integrations/service-areas/serviceAreas.ts:44` →
+  `service_areas.coverage.view`; `routes/_authed/requests.tsx`'s
+  `permissions.includes('manageRequests')` → `requests.view`. The
+  implementer re-greps for `can\.` and `permissions.includes` before deleting
+  the map; `tsc` fails on any it misses, since `can` is deleted.
 
 ### Enforcement layer 2: RLS and definer RPCs
 
@@ -391,6 +511,11 @@ permission_key[])` for each active membership; owner gets
   (e.g. `send_quote` → `quotes.send`, `create_invoice_for_visits` →
   `billing.manage`, `generate_draft_routes`/`optimizer_inputs` →
   `routes.manage`, `authorize_image_upload` logo branch → `settings.manage`).
+  Role literals written as `m.role in (…)` count too: PR #141's
+  `send_quote_as` and `rotate_quote_token_as` (service role, actor passed in)
+  check the actor's set for `quotes.send` through a variant that takes the
+  user id (`private.member_has_permission(p_org, p_user, p_perm)`), and its
+  `record_phone_approval` → `quotes.record_phone_approval`.
   `worker_*` RPCs keep their route-roster scoping (the baseline);
   `worker_route_stops` returns `price_cents` only with `jobs.price.view`
   instead of reading `workers_see_prices`.
@@ -441,8 +566,10 @@ for everyone.
   `{ role, can(key), canSee(section) }`; `canSee` derives sections from keys
   (Clients → `clients.view`; Requests → `requests.view`; Services →
   `services.manage` or `jobs.view_all`; Route builder → `routes.manage`;
-  Settings → `settings.manage` or `roles.manage`; Team page → `members.view`,
-  otherwise "My availability").
+  Settings → any role but worker, or `settings.manage` or `roles.manage`,
+  so a default Dispatcher keeps the link and the page gates itself on
+  `settings.manage` as today (D6); Team page → `members.view`, otherwise
+  "My availability").
 - The static `can` map and `permissionsFor` are deleted; TypeScript keeps
   `PERMISSION_LABELS: Record<PermissionKey, {group, label, description}>`.
 - After `roles.update` succeeds the editor reloads memberships; other users
@@ -483,16 +610,23 @@ condition) without marking the later ones: phase 1 is
    trigger, `has_permission`, `my_org_ids_with`, `my_org_access`,
    `permission_catalog`). tRPC context and `requireOrgPermission` on resolved
    sets; every gate mapped; client on `my_org_access`; optimizer runner.
-   Behaviour identical to today except `client-history` money for dispatchers
-   (already hidden in the UI). No policy changes.
+   Behaviour identical to today except `client-history` money (billing fields
+   and visit prices) for dispatchers (already hidden in the UI). No policy
+   changes.
 2. **Sensitive data (L1, L2, L3, L6).** Migration `access_control_data`:
    column revokes and `member_directory` / `service_catalog`; billing-table
    policies on `billing.view` / `billing.manage`; `invoice_visits` on
    `jobs.view_all`; `guard_member_change` peer and escalation rules plus the
    invitation trigger; `worker_route_stops` on `jobs.price.view`; retire
-   `workers_see_prices` (docs and settings schema comment).
+   `workers_see_prices` (docs and settings schema comment). Because a company
+   could change `workers_see_prices` between phase 1's seed and phase 2, the
+   retirement migration copies the setting into each Contractor row again
+   (adding `jobs.price.view` where it is true) in the same migration that
+   stops reading it (C11).
 3. **All remaining policies and RPC checks** on permissions (the table in
-   layer 2, including storage and PR #126's photo policy and functions).
+   layer 2, including storage, PR #126's photo policy and functions, and PR
+   #141's `send_quote_as`, `rotate_quote_token_as` and
+   `record_phone_approval` if it has merged).
    After this, every key is enforced in the database.
 4. **Settings UI and audit.** Migration `access_control_admin`:
    `organization_access_log`, `update_role_permissions`,
@@ -555,13 +689,13 @@ p_expected_updated_at, p_confirm_dangerous)`, definer, lock the org row;
   generated enum, `PERMISSION_LABELS`, `PERMISSION_GROUPS`, `canSee` from
   keys; delete `can`, `roleCan`, `permissionsFor`.
 - `src/integrations/organization/{context.tsx,organizations.ts,refresh.ts,use-role.ts}`:
-  load through `my_org_access`.
+  load through `my_org_access` with the browser Supabase client (no tRPC
+  procedure; D9).
 
 ### Procedures
 
 | Procedure                 | Input                                                                                                                | Output                                                                | Allowed                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
-| `organization.access`     | none                                                                                                                 | memberships with `permissions`                                        | signed-in user (own memberships)    |
 | every existing procedure  | unchanged                                                                                                            | unchanged, money fields nullable where noted                          | per the mapping table               |
 | `teams.directory` (new)   | `organizationId`                                                                                                     | members with masked contact, home, performance                        | any member (masking per key)        |
 | `services.list`           | unchanged                                                                                                            | `default_price_cents: number \| null`                                 | any member (price per key)          |
@@ -591,7 +725,9 @@ p_expected_updated_at, p_confirm_dangerous)`, definer, lock the org row;
 ### Acceptance criteria
 
 1. After phase 1, every procedure's allow/deny result per default role equals
-   today's, except dispatchers get `null` money from `client-history`.
+   today's, except dispatchers get `null` money (billing fields and visit
+   `priceCents`) from `client-history`; and `canSee` per default role equals
+   today's for every section, Settings included.
 2. A worker calling PostgREST directly with their JWT gets `42501` selecting
    `organization_members.home_location`, `email`, `phone`, `rating`; through
    `member_directory` those fields are null for coworkers and present for
@@ -657,26 +793,62 @@ record).
 
 ## Dependencies
 
+Open PRs this work depends on or must line up with, read on 2026-12-11:
+
+- **PR #144 (`db/flatten-migrations`, open, not draft)** replaces `main`'s
+  migration files with 15 domain files, and those 15 versions are already the
+  remote's history (see [Verified facts](#verified-facts-repo-and-remote-2026-12-11)).
+  It also edits `docs/database/tables/tenancy.md`, which phase 1 edits.
+  Phase 1 builds after #144 merges: merge `main` in, then compare
+  `list_migrations` with `supabase/migrations/` by name (expected extra
+  remote entries: only those of other open PRs, such as #126 and #137 until
+  they merge); stop and tell the user about any other difference.
 - **PR #126 (Nick, `feat/appointment-completion-photos`, draft)** changes
-  `CLAUDE.md`, `docs/process/feature-workflow.md`, `docs/database/rls.md`,
-  `src/integrations/trpc/jobs.ts`, `src/integrations/trpc/test/fake-supabase.ts`,
-  `src/types/database.ts`, and adds migration
-  `20261210165505_visit_completion_photos` (already on the remote) with the
-  policy "Office staff can view visit completion photos" and functions
-  `private.visit_completion_photo_uploader` (invoker, reads
+  five files phase 1 also changes: `src/types/database.ts`,
+  `docs/database/rls.md`, `src/integrations/trpc/test/fake-supabase.ts`,
+  `src/integrations/trpc/jobs.ts` and `src/components/crm/JobDrawer.tsx`
+  (plus `CLAUDE.md`, whose `requireOrgPermission` line phase 1 makes stale).
+  It adds migration `20261210165505_visit_completion_photos` (already on the
+  remote) with the policy "Office staff can view visit completion photos" and
+  functions `private.visit_completion_photo_uploader` (invoker, reads
   `organization_members` and `invoice_visits`) and
-  `worker_visit_completion_photos` (`has_org_role(…,'{worker}')`). Build
-  phase 1 after #126 merges, or merge `main` in once it has; regenerate types
-  after the merge, never hand-merge `database.ts`. Phase 3 converts #126's
-  policy and checks; phase 2 keeps `invoice_visits` readable to schedule
-  viewers so #126's uploader check is unaffected.
+  `worker_visit_completion_photos` (`has_org_role(…,'{worker}')`).
+  **Merge prerequisite (recommended, U1):** phase 1 builds and merges strictly
+  after #126 merges, because it touches five of #126's files; regenerate types
+  after merging `main`, never hand-merge `database.ts`. The alternative (build
+  now with a pending-types overlay like #141's `src/types/database-pending.ts`,
+  and leave the `rls.md` and fake-Supabase edits until #126 merges) needs the
+  user's waiver and is asked as U1. Phase 3 converts #126's policy and
+  checks; phase 2 keeps `invoice_visits` readable to schedule viewers so
+  #126's uploader check is unaffected. Phase 1's PR never edits #126's
+  branch.
+- **PR #141 (`feat/quote-approval-guard`, draft)** adds
+  `can.recordPhoneApproval` and `requireOrgPermission('recordPhoneApproval')`,
+  which commits this work to the key `quotes.record_phone_approval` (D5), and
+  adds role literals in `send_quote_as`, `rotate_quote_token_as` and
+  `record_phone_approval`. Phase 1 adds the key and its catalog row either
+  way. If #141 merges first, phase 1 maps its gate when it merges `main` in;
+  if phase 1 merges first, #141 switches its gate to the key when it merges
+  `main` in. Phase 3 rewires its three functions.
+- **Plan-only PRs #146–#149** (`feat/reusable-route-deployments`,
+  `feat/request-alerts`, `feat/customer-accounts`, `feat/bulk-routing`) write
+  gates as `requireOrgPermission('manageJobs')`, `manageRequests`,
+  `manageSettings`, `manageClients`, and #148 proposes new permissions
+  (`manageCustomerAccounts`, `managePortalAccess`). Whichever of them builds
+  after phase 1 merges uses permission keys, and any new permission becomes
+  an enum value in its own migration with a catalog row. Whichever builds
+  before phase 3 adds its role literals to phase 3's conversion list (#147
+  names four such spots; #148's D22 expects phase 3's actor-taking
+  `private.member_has_permission`).
 - **Other open PRs that touch the same gates**: #136
   (`fix/request-status-guard`, `requests.setStatus`), #137
-  (`db/invite-confirmed-email`, `accept_invitation`; phase 2's invitation
-  trigger must sit alongside it), #112 (`feat/mobile-ui`, page gates). Merge
-  `main` before each phase's review.
+  (`db/invite-confirmed-email`, `accept_invitation`, migration
+  `20261211142218_invite_confirmed_email` already on the remote; phase 2's
+  invitation trigger must sit alongside it), #112 (`feat/mobile-ui`, page
+  gates). Merge `main` before each phase's review.
 - Before each phase's `apply_migration`, compare `list_migrations` with
-  `main` plus the branch plus open PRs, per the workflow.
+  `main` plus the branch plus open PRs by name, per the workflow, and apply
+  only after the user says yes to applying that migration.
 
 ## Dependencies not to add
 
@@ -720,20 +892,35 @@ The Definition of done from the workflow, plus:
   procedure per default role equals today's `can` results (generated from the
   old map before it is deleted).
 - **Unit**: `PERMISSION_LABELS` covers every key (type and runtime); `canSee`
-  per default bundle equals today's `canSee`.
+  per default bundle equals today's `canSee` for every section, including
+  `settings` (true for owner, admin and dispatcher; false for worker; D6).
 - **Stories with play tests** (phase 4): `PermissionGrid` default, read-only,
   dependency auto-tick and untick, dangerous confirm, owner column locked,
   conflict error, reset preview; `AccessLog` empty and populated.
 - **Running app**: signed in as the seeded owner, admin, dispatcher and crew
-  lead in `absolute-demo`: dispatcher sees no money anywhere; worker's
+  lead in `absolute-demo` (logins: `E2E_EMAIL` / `E2E_PASSWORD` for the
+  owner; the other three as the user answers U2): dispatcher sees no money
+  anywhere and still sees the Settings link, which opens the page's "not
+  allowed" state; worker's
   "My availability" works; toggle `billing.view` for Dispatcher, reload as
   dispatcher, see invoices; shots for `docs/settings/ui.md`.
 - **Advisors**: no new warnings beyond the listed definer RPCs.
 
 ## Audit log
 
-_No rounds yet. Audit and review rounds are recorded in each phase's plan
-file; phase 1's audit covers this design._
+Audit and review rounds are recorded in each phase's plan file; phase 1's
+audit covers this design, and its log in
+[access-control-phase-1.md](access-control-phase-1.md#audit-log) is the one
+that counts.
+
+### Round 1 (`plan-auditor`, via phase 1): needs-changes
+
+Five blocking findings, all fixed in this file and the phase-1 file: the
+remote migration history (PR #144) and Dependencies; the files PR #126 shares
+with phase 1 and the merge prerequisite (U1); PR #141's
+`quotes.record_phone_approval` key and role literals (D5); the Settings link
+for dispatchers (D6); `my_org_access(p_org uuid default null)`. Every
+non-blocking note was adopted; see the phase-1 log for each resolution.
 
 ## Scope-change log
 
