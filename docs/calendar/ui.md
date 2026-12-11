@@ -47,11 +47,13 @@ states.
 - The map pans and zooms (buttons, drag, wheel); it frames the yard and stops
   whenever the day or crew changes.
 
-**Data**: The route reads the demo tenant store (`useTenant()`); each stop
-carries its property's `location` (lon/lat), and the org yard comes from
-`depotLonLat(org.city)`. Storybook uses `getMockWeekRoutes(anchor)` from
+**Data**: The route reads the week's visits with `useJobBoard`; each stop
+carries its property's `location` (lon/lat), and the yard is the first crew
+yard on the board. Saving an update reschedules the visit, edits its notes or
+starts or completes it through the jobs procedures. Storybook uses
+`getMockWeekRoutes(anchor)` from
 `src/components/calendar/mock-routes.ts`, whose addresses carry approximate
-Calgary coordinates. No server procedure is called.
+Calgary coordinates.
 
 **Origin**: Built without a mock.
 
