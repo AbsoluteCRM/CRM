@@ -227,6 +227,8 @@ name). Steps:
 
 When test files are passed as arguments, only those run (step 6 still runs).
 
+Each `fail_*` fixture names the reason it must fail with on a `-- expect-reason:` line, and the self-check compares the start of the runner's reason with it. `fail_not_ok.sql` and `fail_plan_mismatch.sql` call `finish()`, which also prints `# Looks like`, so without the reason check, removing the `not ok` or planned-versus-ran check would still leave the fixture failing (review round 1).
+
 ### Runner fixtures: `scripts/db-test-fixtures/` (new)
 
 Each file is `begin; set local search_path = extensions, public; … rollback;`

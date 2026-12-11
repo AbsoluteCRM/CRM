@@ -1,5 +1,6 @@
 -- Runner self-check: no finish(), so no plan line is printed. Must fail with
 -- "missing plan line".
+-- expect-reason: missing plan line
 begin;
 set local search_path = extensions, public;
 

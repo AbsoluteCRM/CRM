@@ -1,5 +1,6 @@
 -- Runner self-check: three tests planned, two run. Must fail with
 -- "planned 3, ran 2".
+-- expect-reason: planned 3, ran 2
 begin;
 set local search_path = extensions, public;
 

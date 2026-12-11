@@ -144,7 +144,18 @@ for fixture in scripts/db-test-fixtures/*.sql; do
     fail_*) expected=fail ;;
     *) expected=unknown ;;
   esac
-  if [ "$outcome" = "$expected" ]; then
+  # A fail_* fixture names the reason it must fail with, so a runner check
+  # that stops working can't hide behind another check that still fails it.
+  expected_reason=$(sed -n 's/^-- expect-reason: //p' "$fixture" | head -n 1)
+  if [ "$expected" = fail ] && [ -z "$expected_reason" ]; then
+    expected=unknown
+  fi
+  if [ "$outcome" = fail ] && [ -n "$expected_reason" ] &&
+    [ "${REASON#"$expected_reason"}" = "$REASON" ]; then
+    echo "runner self-check failed: $fixture (expected reason '$expected_reason', got '$REASON')"
+    sed 's/^/    /' "$OUT"
+    self_check_failed=1
+  elif [ "$outcome" = "$expected" ]; then
     if [ "$outcome" = pass ]; then
       echo "self-check: $name passed as expected ($TESTS tests)"
     else

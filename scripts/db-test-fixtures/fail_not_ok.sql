@@ -1,4 +1,5 @@
 -- Runner self-check: one failing assertion. Must fail with "not ok".
+-- expect-reason: not ok:
 begin;
 set local search_path = extensions, public;
 

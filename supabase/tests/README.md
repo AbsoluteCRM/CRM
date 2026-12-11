@@ -34,8 +34,9 @@ The runner (`scripts/db-test.sh`):
    there is exactly one plan line `1..N` with N above 0, no line starts with
    `not ok`, exactly N tests ran, and no line starts with `# Looks like`;
 5. runs the fixtures in `scripts/db-test-fixtures/`, which must pass
-   (`pass_*.sql`) or fail (`fail_*.sql`), so a runner that stops catching
-   failures fails too.
+   (`pass_*.sql`) or fail (`fail_*.sql`) with the reason named on their
+   `-- expect-reason:` line, so a runner that stops catching a failure fails
+   too.
 
 ### On the hosted project
 
