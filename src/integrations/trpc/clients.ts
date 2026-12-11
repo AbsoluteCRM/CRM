@@ -1,8 +1,8 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
+import { blankToNull, hasChanges } from './patch'
 import { clientHistoryRouter } from './client-history'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { getGeocoder } from '#/server/geo'
@@ -100,9 +100,6 @@ const phoneField = z
   .transform((v) => (v ? fmtPhone(v) : v))
   .optional()
 
-const blankToNull = (v: string | null | undefined) =>
-  v === undefined ? undefined : v || null
-
 // Trimmed + lowercased to match the DB's `email = lower(email)` check; blank normalizes to null.
 const emailField = z
   .string()
@@ -150,18 +147,16 @@ function billingColumns(a: ClientAddress | null) {
 export const clientsRouter = {
   ...clientHistoryRouter,
   // Membership is verified; RLS further limits rows to office staff.
-  list: organizationProcedure.query(({ ctx }) =>
-    Sentry.startSpan({ name: 'clients.list' }, async () => {
-      const { data, error } = await ctx.supabase
-        .from('clients')
-        .select(CLIENT_COLUMNS)
-        .eq('organization_id', ctx.organizationId)
-        .is('archived_at', null)
-        .order('display_name', { ascending: true })
-      if (error) throw dbError(error)
-      return data
-    }),
-  ),
+  list: organizationProcedure.query(async ({ ctx }) => {
+    const { data, error } = await ctx.supabase
+      .from('clients')
+      .select(CLIENT_COLUMNS)
+      .eq('organization_id', ctx.organizationId)
+      .is('archived_at', null)
+      .order('display_name', { ascending: true })
+    if (error) throw dbError(error)
+    return data
+  }),
 
   create: manageClients
     .input(
@@ -174,28 +169,26 @@ export const clientsRouter = {
         address: clientAddressInput.optional(),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'clients.create' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('clients')
-          .insert({
-            organization_id: ctx.organizationId,
-            display_name: input.display_name,
-            kind: input.kind,
-            email: input.email || null,
-            phone: input.phone || null,
-            company_name:
-              input.kind === 'company'
-                ? (input.company_name ?? input.display_name)
-                : null,
-            ...(input.address && billingColumns(input.address)),
-          })
-          .select(CLIENT_COLUMNS)
-          .single()
-        if (error) throw dbError(error)
-        return data
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('clients')
+        .insert({
+          organization_id: ctx.organizationId,
+          display_name: input.display_name,
+          kind: input.kind,
+          email: input.email || null,
+          phone: input.phone || null,
+          company_name:
+            input.kind === 'company'
+              ? (input.company_name ?? input.display_name)
+              : null,
+          ...(input.address && billingColumns(input.address)),
+        })
+        .select(CLIENT_COLUMNS)
+        .single()
+      if (error) throw dbError(error)
+      return data
+    }),
 
   update: manageClients
     .input(
@@ -212,69 +205,45 @@ export const clientsRouter = {
           /** Null removes the address. */
           address: clientAddressInput.nullable().optional(),
         })
-        .refine(
-          (v) =>
-            v.display_name !== undefined ||
-            v.kind !== undefined ||
-            v.status !== undefined ||
-            v.email !== undefined ||
-            v.phone !== undefined ||
-            v.notes !== undefined ||
-            v.company_name !== undefined ||
-            v.address !== undefined,
-          { message: 'Nothing to update' },
-        ),
+        .refine(hasChanges('clientId'), { message: 'Nothing to update' }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'clients.update' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('clients')
-          .update({
-            ...(input.display_name !== undefined && {
-              display_name: input.display_name,
-            }),
-            ...(input.kind !== undefined && { kind: input.kind }),
-            ...(input.status !== undefined && { status: input.status }),
-            ...(input.email !== undefined && { email: input.email || null }),
-            ...(input.phone !== undefined && { phone: input.phone || null }),
-            ...(input.notes !== undefined && {
-              notes: input.notes || null,
-            }),
-            ...(input.company_name !== undefined && {
-              company_name: input.company_name || null,
-            }),
-            ...(input.address !== undefined && billingColumns(input.address)),
-          })
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.clientId)
-          .select('id')
-        if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Client not found',
-          })
-        }
-        return { id: input.clientId }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('clients')
+        .update({
+          display_name: input.display_name,
+          kind: input.kind,
+          status: input.status,
+          email: blankToNull(input.email),
+          phone: blankToNull(input.phone),
+          notes: blankToNull(input.notes),
+          company_name: blankToNull(input.company_name),
+          ...(input.address !== undefined && billingColumns(input.address)),
+        })
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.clientId)
+        .select('id')
+      if (error) throw dbError(error)
+      if (data.length === 0) {
+        throw notFound('Client')
+      }
+      return { id: input.clientId }
+    }),
 
   properties: {
     list: manageClients
       .input(z.object({ clientId: z.uuid() }))
-      .query(({ ctx, input }) =>
-        Sentry.startSpan({ name: 'clients.properties.list' }, async () => {
-          const { data, error } = await ctx.supabase
-            .from('properties')
-            .select(PROPERTY_COLUMNS)
-            .eq('organization_id', ctx.organizationId)
-            .eq('client_id', input.clientId)
-            .is('archived_at', null)
-            .order('created_at', { ascending: true })
-          if (error) throw dbError(error)
-          return data.map(withLocationStatus)
-        }),
-      ),
+      .query(async ({ ctx, input }) => {
+        const { data, error } = await ctx.supabase
+          .from('properties')
+          .select(PROPERTY_COLUMNS)
+          .eq('organization_id', ctx.organizationId)
+          .eq('client_id', input.clientId)
+          .is('archived_at', null)
+          .order('created_at', { ascending: true })
+        if (error) throw dbError(error)
+        return data.map(withLocationStatus)
+      }),
 
     create: manageClients
       .input(
@@ -284,34 +253,32 @@ export const clientsRouter = {
           country: propertyFields.country.default('CA'),
         }),
       )
-      .mutation(({ ctx, input }) =>
-        Sentry.startSpan({ name: 'clients.properties.create' }, async () => {
-          const fields = {
-            name: blankToNull(input.name) ?? null,
-            address_line1: input.address_line1,
-            address_line2: blankToNull(input.address_line2) ?? null,
-            city: input.city,
-            region: blankToNull(input.region) ?? null,
-            postal_code: blankToNull(input.postal_code) ?? null,
-            country: input.country,
-            access_notes: blankToNull(input.access_notes) ?? null,
-            lot_size_sqft: input.lot_size_sqft ?? null,
-          }
-          const geocoded = await geocodeForSave(toAddress(fields))
-          const { data, error } = await ctx.supabase
-            .from('properties')
-            .insert({
-              organization_id: ctx.organizationId,
-              client_id: input.clientId,
-              ...fields,
-              ...locationColumns(geocoded),
-            })
-            .select(PROPERTY_COLUMNS)
-            .single()
-          if (error) throw dbError(error)
-          return withLocationStatus(data)
-        }),
-      ),
+      .mutation(async ({ ctx, input }) => {
+        const fields = {
+          name: input.name || null,
+          address_line1: input.address_line1,
+          address_line2: input.address_line2 || null,
+          city: input.city,
+          region: input.region || null,
+          postal_code: input.postal_code || null,
+          country: input.country,
+          access_notes: input.access_notes || null,
+          lot_size_sqft: input.lot_size_sqft ?? null,
+        }
+        const geocoded = await geocodeForSave(toAddress(fields))
+        const { data, error } = await ctx.supabase
+          .from('properties')
+          .insert({
+            organization_id: ctx.organizationId,
+            client_id: input.clientId,
+            ...fields,
+            ...locationColumns(geocoded),
+          })
+          .select(PROPERTY_COLUMNS)
+          .single()
+        if (error) throw dbError(error)
+        return withLocationStatus(data)
+      }),
 
     update: manageClients
       .input(
@@ -323,161 +290,139 @@ export const clientsRouter = {
             city: propertyFields.city.optional(),
             country: propertyFields.country.optional(),
           })
-          .refine(
-            ({ propertyId: _id, ...rest }) =>
-              Object.values(rest as Record<string, unknown>).some(
-                (v) => v !== undefined,
-              ),
-            { message: 'Nothing to update' },
-          ),
+          .refine(hasChanges('propertyId'), { message: 'Nothing to update' }),
       )
-      .mutation(({ ctx, input }) =>
-        Sentry.startSpan({ name: 'clients.properties.update' }, async () => {
-          const current = await ctx.supabase
+      .mutation(async ({ ctx, input }) => {
+        const current = await ctx.supabase
+          .from('properties')
+          .select(
+            'address_line1, address_line2, city, region, postal_code, country, latitude, geocode_source',
+          )
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.propertyId)
+          .maybeSingle()
+        if (current.error) throw dbError(current.error)
+        if (!current.data) {
+          throw notFound('Property')
+        }
+        const before = current.data
+        const changes = {
+          ...(input.name !== undefined && { name: blankToNull(input.name) }),
+          ...(input.address_line1 !== undefined && {
+            address_line1: input.address_line1,
+          }),
+          ...(input.address_line2 !== undefined && {
+            address_line2: blankToNull(input.address_line2),
+          }),
+          ...(input.city !== undefined && { city: input.city }),
+          ...(input.region !== undefined && {
+            region: blankToNull(input.region),
+          }),
+          ...(input.postal_code !== undefined && {
+            postal_code: blankToNull(input.postal_code),
+          }),
+          ...(input.country !== undefined && { country: input.country }),
+          ...(input.access_notes !== undefined && {
+            access_notes: blankToNull(input.access_notes),
+          }),
+          ...(input.lot_size_sqft !== undefined && {
+            lot_size_sqft: input.lot_size_sqft,
+          }),
+        }
+        const after = toAddress({ ...before, ...changes })
+        const addressChanged = geocodeKeyChanged(toAddress(before), after)
+        // A manual pin stands until the address changes. A row with no
+        // point (a past failure) retries on any save.
+        const retry =
+          before.latitude === null && before.geocode_source !== 'manual'
+        let location = {}
+        let retryLocation: ReturnType<typeof locationColumns> | null = null
+        if (addressChanged || retry) {
+          const geocoded = await geocodeForSave(after)
+          if (addressChanged) {
+            // The address text changed, so the old point (even a pin) is stale.
+            location = locationColumns(geocoded)
+          } else if (geocoded) {
+            // Retry only: written separately below with a guard, so a pin
+            // dropped since the read can't be overwritten.
+            retryLocation = locationColumns(geocoded)
+          }
+        }
+        const { data, error } = await ctx.supabase
+          .from('properties')
+          .update({ ...changes, ...location })
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.propertyId)
+          .select(PROPERTY_COLUMNS)
+        if (error) throw dbError(error)
+        if (data.length === 0) {
+          throw notFound('Property')
+        }
+        if (retryLocation) {
+          // A manual pin always has a location, so `location is null`
+          // rejects the write if one was set meanwhile.
+          const guarded = await ctx.supabase
             .from('properties')
-            .select(
-              'address_line1, address_line2, city, region, postal_code, country, latitude, geocode_source',
-            )
+            .update(retryLocation)
             .eq('organization_id', ctx.organizationId)
             .eq('id', input.propertyId)
-            .maybeSingle()
-          if (current.error) throw dbError(current.error)
-          if (!current.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Property not found',
-            })
-          }
-          const before = current.data
-          const changes = {
-            ...(input.name !== undefined && { name: blankToNull(input.name) }),
-            ...(input.address_line1 !== undefined && {
-              address_line1: input.address_line1,
-            }),
-            ...(input.address_line2 !== undefined && {
-              address_line2: blankToNull(input.address_line2),
-            }),
-            ...(input.city !== undefined && { city: input.city }),
-            ...(input.region !== undefined && {
-              region: blankToNull(input.region),
-            }),
-            ...(input.postal_code !== undefined && {
-              postal_code: blankToNull(input.postal_code),
-            }),
-            ...(input.country !== undefined && { country: input.country }),
-            ...(input.access_notes !== undefined && {
-              access_notes: blankToNull(input.access_notes),
-            }),
-            ...(input.lot_size_sqft !== undefined && {
-              lot_size_sqft: input.lot_size_sqft,
-            }),
-          }
-          const after = toAddress({ ...before, ...changes })
-          const addressChanged = geocodeKeyChanged(toAddress(before), after)
-          // A manual pin stands until the address changes. A row with no
-          // point (a past failure) retries on any save.
-          const retry =
-            before.latitude === null && before.geocode_source !== 'manual'
-          let location = {}
-          let retryLocation: ReturnType<typeof locationColumns> | null = null
-          if (addressChanged || retry) {
-            const geocoded = await geocodeForSave(after)
-            if (addressChanged) {
-              // The address text changed, so the old point (even a pin) is stale.
-              location = locationColumns(geocoded)
-            } else if (geocoded) {
-              // Retry only: written separately below with a guard, so a pin
-              // dropped since the read can't be overwritten.
-              retryLocation = locationColumns(geocoded)
-            }
-          }
-          const { data, error } = await ctx.supabase
-            .from('properties')
-            .update({ ...changes, ...location })
-            .eq('organization_id', ctx.organizationId)
-            .eq('id', input.propertyId)
+            .is('location', null)
             .select(PROPERTY_COLUMNS)
-          if (error) throw dbError(error)
-          if (data.length === 0) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Property not found',
-            })
+          if (guarded.error) throw dbError(guarded.error)
+          if (guarded.data.length > 0) {
+            return withLocationStatus(guarded.data[0])
           }
-          if (retryLocation) {
-            // A manual pin always has a location, so `location is null`
-            // rejects the write if one was set meanwhile.
-            const guarded = await ctx.supabase
-              .from('properties')
-              .update(retryLocation)
-              .eq('organization_id', ctx.organizationId)
-              .eq('id', input.propertyId)
-              .is('location', null)
-              .select(PROPERTY_COLUMNS)
-            if (guarded.error) throw dbError(guarded.error)
-            if (guarded.data.length > 0) {
-              return withLocationStatus(guarded.data[0])
-            }
-            const reread = await ctx.supabase
-              .from('properties')
-              .select(PROPERTY_COLUMNS)
-              .eq('organization_id', ctx.organizationId)
-              .eq('id', input.propertyId)
-            if (reread.error) throw dbError(reread.error)
-            if (reread.data.length > 0) {
-              return withLocationStatus(reread.data[0])
-            }
+          const reread = await ctx.supabase
+            .from('properties')
+            .select(PROPERTY_COLUMNS)
+            .eq('organization_id', ctx.organizationId)
+            .eq('id', input.propertyId)
+          if (reread.error) throw dbError(reread.error)
+          if (reread.data.length > 0) {
+            return withLocationStatus(reread.data[0])
           }
-          return withLocationStatus(data[0])
-        }),
-      ),
+        }
+        return withLocationStatus(data[0])
+      }),
 
     // Geocodes the property's address now, replacing any earlier point (an
     // approximate one included). Asked for by a person, so it also replaces
     // a dropped pin.
     locate: manageClients
       .input(z.object({ propertyId: z.uuid() }))
-      .mutation(({ ctx, input }) =>
-        Sentry.startSpan({ name: 'clients.properties.locate' }, async () => {
-          const current = await ctx.supabase
-            .from('properties')
-            .select(
-              'address_line1, address_line2, city, region, postal_code, country',
-            )
-            .eq('organization_id', ctx.organizationId)
-            .eq('id', input.propertyId)
-            .maybeSingle()
-          if (current.error) throw dbError(current.error)
-          if (!current.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Property not found',
-            })
-          }
-          const geocoded = await geocodeForSave(toAddress(current.data))
-          if (!geocoded) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message:
-                'We couldn’t find this address on the map. Drop a pin instead.',
-            })
-          }
-          const { data, error } = await ctx.supabase
-            .from('properties')
-            .update(locationColumns(geocoded))
-            .eq('organization_id', ctx.organizationId)
-            .eq('id', input.propertyId)
-            .select(PROPERTY_COLUMNS)
-          if (error) throw dbError(error)
-          if (data.length === 0) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Property not found',
-            })
-          }
-          return withLocationStatus(data[0])
-        }),
-      ),
+      .mutation(async ({ ctx, input }) => {
+        const current = await ctx.supabase
+          .from('properties')
+          .select(
+            'address_line1, address_line2, city, region, postal_code, country',
+          )
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.propertyId)
+          .maybeSingle()
+        if (current.error) throw dbError(current.error)
+        if (!current.data) {
+          throw notFound('Property')
+        }
+        const geocoded = await geocodeForSave(toAddress(current.data))
+        if (!geocoded) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message:
+              'We couldn’t find this address on the map. Drop a pin instead.',
+          })
+        }
+        const { data, error } = await ctx.supabase
+          .from('properties')
+          .update(locationColumns(geocoded))
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.propertyId)
+          .select(PROPERTY_COLUMNS)
+        if (error) throw dbError(error)
+        if (data.length === 0) {
+          throw notFound('Property')
+        }
+        return withLocationStatus(data[0])
+      }),
 
     // A dropped pin. Wins over geocoding until the address text changes.
     setLocation: manageClients
@@ -492,33 +437,25 @@ export const clientsRouter = {
             message: 'Invalid coordinates',
           }),
       )
-      .mutation(({ ctx, input }) =>
-        Sentry.startSpan(
-          { name: 'clients.properties.setLocation' },
-          async () => {
-            const { data, error } = await ctx.supabase
-              .from('properties')
-              .update(
-                locationColumns({
-                  lon: input.lon,
-                  lat: input.lat,
-                  accuracy: 'rooftop',
-                  source: 'manual',
-                }),
-              )
-              .eq('organization_id', ctx.organizationId)
-              .eq('id', input.propertyId)
-              .select(PROPERTY_COLUMNS)
-            if (error) throw dbError(error)
-            if (data.length === 0) {
-              throw new TRPCError({
-                code: 'NOT_FOUND',
-                message: 'Property not found',
-              })
-            }
-            return withLocationStatus(data[0])
-          },
-        ),
-      ),
+      .mutation(async ({ ctx, input }) => {
+        const { data, error } = await ctx.supabase
+          .from('properties')
+          .update(
+            locationColumns({
+              lon: input.lon,
+              lat: input.lat,
+              accuracy: 'rooftop',
+              source: 'manual',
+            }),
+          )
+          .eq('organization_id', ctx.organizationId)
+          .eq('id', input.propertyId)
+          .select(PROPERTY_COLUMNS)
+        if (error) throw dbError(error)
+        if (data.length === 0) {
+          throw notFound('Property')
+        }
+        return withLocationStatus(data[0])
+      }),
   },
 } satisfies TRPCRouterRecord

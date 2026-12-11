@@ -1,8 +1,9 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
+import { blankToNull, hasChanges } from './patch'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { assertInOrg } from './scope'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -13,8 +14,6 @@ const manageCrews = requireOrgPermission('manageCrews')
 // Permanent deletes are for owners and managers; delete_crew checks the same.
 const deleteCrews = requireOrgPermission('manageTeam')
 const crewInput = z.object({ crewId: z.uuid() })
-const notFound = () =>
-  new TRPCError({ code: 'NOT_FOUND', message: 'Crew not found' })
 
 export const crewsRouter = {
   // Membership is verified; RLS also limits rows to the caller's orgs.
@@ -61,25 +60,21 @@ export const crewsRouter = {
           name: z.string().trim().min(1).max(100).optional(),
           vehicle: z.string().trim().max(200).nullable().optional(),
         })
-        .refine((v) => v.name !== undefined || v.vehicle !== undefined, {
-          message: 'Nothing to update',
-        }),
+        .refine(hasChanges('crewId'), { message: 'Nothing to update' }),
     )
     .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase
         .from('crews')
         .update({
-          ...(input.name !== undefined && { name: input.name }),
-          ...(input.vehicle !== undefined && {
-            vehicle: input.vehicle || null,
-          }),
+          name: input.name,
+          vehicle: blankToNull(input.vehicle),
         })
         .eq('organization_id', ctx.organizationId)
         .eq('id', input.crewId)
         .select('id')
       if (error) throw dbError(error)
       if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Crew not found' })
+        throw notFound('Crew')
       }
       return { id: input.crewId }
     }),
@@ -99,7 +94,7 @@ export const crewsRouter = {
         .is('archived_at', null)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) throw notFound()
+      if (data.length === 0) throw notFound('Crew')
       return { id: input.crewId }
     }),
 
@@ -122,7 +117,7 @@ export const crewsRouter = {
       .is('archived_at', null)
       .select('id')
     if (error) throw dbError(error)
-    if (data.length === 0) throw notFound()
+    if (data.length === 0) throw notFound('Crew')
     return { id: input.crewId }
   }),
 
@@ -151,20 +146,13 @@ export const crewsRouter = {
         CONFLICT: 'Another crew already has this name. Rename it first.',
       })
     }
-    if (data.length === 0) throw notFound()
+    if (data.length === 0) throw notFound('Crew')
     return { id: input.crewId }
   }),
 
   /** What a crew has done, so the UI can suggest archiving over deleting. */
   history: manageCrews.input(crewInput).query(async ({ ctx, input }) => {
-    const crew = await ctx.supabase
-      .from('crews')
-      .select('id')
-      .eq('organization_id', ctx.organizationId)
-      .eq('id', input.crewId)
-      .maybeSingle()
-    if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound()
+    await assertInOrg(ctx, 'crews', input.crewId, 'Crew')
     const { data, error } = await ctx.supabase.rpc('crew_history', {
       p_crew_id: input.crewId,
     })
@@ -183,15 +171,7 @@ export const crewsRouter = {
    * worker's time entries, shifts and completed visits are kept.
    */
   delete: deleteCrews.input(crewInput).mutation(async ({ ctx, input }) => {
-    // Scope the id to the verified org before the security-definer RPC.
-    const crew = await ctx.supabase
-      .from('crews')
-      .select('id')
-      .eq('organization_id', ctx.organizationId)
-      .eq('id', input.crewId)
-      .maybeSingle()
-    if (crew.error) throw dbError(crew.error)
-    if (!crew.data) throw notFound()
+    await assertInOrg(ctx, 'crews', input.crewId, 'Crew')
     const { data, error } = await ctx.supabase.rpc('delete_crew', {
       p_crew_id: input.crewId,
     })

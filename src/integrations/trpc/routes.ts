@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -13,7 +12,8 @@ import {
   RunnerError,
   startOptimization,
 } from '#/server/trusted/optimization-runner'
-import { dbError } from './errors'
+import type { RunRow } from '#/server/trusted/optimization-runner'
+import { dbError, notFound } from './errors'
 import { requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -64,8 +64,11 @@ type VisitRow = {
   } | null
 }
 
+// The types say a joined row always exists; RLS could still hide it.
+const mayBeHidden = <T>(row: T): T | null => row
+
 /** The display fields of a visit, flat. Null where RLS or a join hid a row. */
-export function summarizeVisit(v: VisitRow) {
+function summarizeVisit(v: VisitRow) {
   return {
     visitId: v.id,
     durationMinutes: v.duration_minutes,
@@ -89,32 +92,6 @@ export function summarizeVisit(v: VisitRow) {
   }
 }
 
-type CrewRow = {
-  id: string
-  name: string
-  color: string | null
-  vehicle: string | null
-}
-
-// The types say these joins always exist; RLS could still hide a row, so the
-// parameters are widened to allow null.
-function withVisit<T>(visit: VisitRow | null, use: (v: VisitRow) => Array<T>) {
-  return visit ? use(visit) : []
-}
-
-function summarizeCrew(crew: CrewRow | null) {
-  return crew
-    ? {
-        id: crew.id,
-        name: crew.name,
-        color: crew.color,
-        vehicle: crew.vehicle,
-      }
-    : null
-}
-
-export type VisitSummary = ReturnType<typeof summarizeVisit>
-
 // What generate_draft_routes returns (jsonb). Parsed, so a change in the
 // function shows up as an error here instead of a blank summary in the UI.
 const draftResult = z.object({
@@ -128,21 +105,7 @@ const draftResult = z.object({
  * A run for the client. A run that is still queued or running long after it
  * should have finished (the server restarted mid-run) is shown as failed.
  */
-export function summarizeRun(
-  row: {
-    id: string
-    route_date: string
-    status: 'queued' | 'running' | 'succeeded' | 'failed'
-    provider: string
-    error: string | null
-    crew_ids: Array<string>
-    unassigned_visit_ids: Array<string>
-    started_at: string | null
-    finished_at: string | null
-    created_at: string
-  },
-  now: number = Date.now(),
-) {
+function summarizeRun(row: RunRow, now = Date.now()) {
   const active = row.status === 'queued' || row.status === 'running'
   const dead = active && now - Date.parse(row.created_at) > RUN_TIMEOUT_MS
   return {
@@ -158,7 +121,6 @@ export function summarizeRun(
     createdAt: row.created_at,
   }
 }
-export type RunSummary = ReturnType<typeof summarizeRun>
 
 const RUNNER_CODES = {
   FORBIDDEN: 'FORBIDDEN',
@@ -193,29 +155,31 @@ export const routesRouter = {
       const stops = [...route.route_stops]
         .sort((a, b) => a.sequence - b.sequence)
         .flatMap((stop) => {
-          // The types say a stop always has its visit; RLS could still hide it.
-          return withVisit(stop.visits, (visit) => [
-            {
-              id: stop.id,
-              sequence: stop.sequence,
-              isLocked: stop.is_locked,
-              plannedArrival: stop.planned_arrival ?? null,
-              plannedDeparture: stop.planned_departure ?? null,
-              travelDistanceM: stop.travel_distance_m ?? null,
-              travelDurationS: stop.travel_duration_s ?? null,
-              ...summarizeVisit(visit),
-            },
-          ])
+          const visit = mayBeHidden(stop.visits)
+          return visit
+            ? [
+                {
+                  id: stop.id,
+                  sequence: stop.sequence,
+                  isLocked: stop.is_locked,
+                  plannedArrival: stop.planned_arrival,
+                  plannedDeparture: stop.planned_departure,
+                  travelDistanceM: stop.travel_distance_m,
+                  travelDurationS: stop.travel_duration_s,
+                  ...summarizeVisit(visit),
+                },
+              ]
+            : []
         })
-      const run = route.optimization_runs ?? null
+      const run = route.optimization_runs
       return {
         id: route.id,
         date: route.route_date,
         status: route.status,
         editable: EDITABLE.has(route.status),
         plannedStart: route.planned_start,
-        plannedEnd: route.planned_end ?? null,
-        crew: summarizeCrew(route.crews),
+        plannedEnd: route.planned_end,
+        crew: mayBeHidden(route.crews),
         stops,
         totals: {
           stops: stops.length,
@@ -225,13 +189,13 @@ export const routesRouter = {
         road:
           route.status !== 'draft' && route.total_duration_s != null
             ? {
-                distanceM: route.total_distance_m ?? null,
+                distanceM: route.total_distance_m,
                 durationS: route.total_duration_s,
-                polyline: route.polyline ?? null,
+                polyline: route.polyline,
                 provider: run?.provider ?? null,
                 optimizedAt: run?.finished_at ?? null,
                 stale: isOptimizationStale({
-                  optimizedStopCount: route.optimized_stop_count ?? null,
+                  optimizedStopCount: route.optimized_stop_count,
                   updatedAt: route.updated_at,
                   publishedAt: route.published_at,
                   run: run
@@ -243,7 +207,7 @@ export const routesRouter = {
                   stops: route.route_stops.map((s) => ({
                     visitId: s.visit_id,
                     sequence: s.sequence,
-                    plannedArrival: s.planned_arrival ?? null,
+                    plannedArrival: s.planned_arrival,
                     updatedAt: s.updated_at,
                   })),
                 }),
@@ -373,32 +337,30 @@ export const routesRouter = {
   // per-call cap.
   generateDrafts: manageRoutes
     .input(z.object({ date }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'routes.generateDrafts' }, async () => {
-        const { data, error } = await ctx.supabase.rpc(
-          'generate_draft_routes',
-          { p_organization_id: ctx.organizationId, p_date: input.date },
-        )
-        if (error) throw dbError(error)
-        const parsed = draftResult.safeParse(data)
-        if (!parsed.success) {
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: 'Database error',
-            cause: parsed.error,
-          })
-        }
-        return {
-          assigned: parsed.data.assigned,
-          routesCreated: parsed.data.routes_created,
-          remaining: parsed.data.remaining,
-          unassigned: parsed.data.unassigned.map((u) => ({
-            visitId: u.visit_id,
-            reason: u.reason,
-          })),
-        }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('generate_draft_routes', {
+        p_organization_id: ctx.organizationId,
+        p_date: input.date,
+      })
+      if (error) throw dbError(error)
+      const parsed = draftResult.safeParse(data)
+      if (!parsed.success) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Database error',
+          cause: parsed.error,
+        })
+      }
+      return {
+        assigned: parsed.data.assigned,
+        routesCreated: parsed.data.routes_created,
+        remaining: parsed.data.remaining,
+        unassigned: parsed.data.unassigned.map((u) => ({
+          visitId: u.visit_id,
+          reason: u.reason,
+        })),
+      }
+    }),
 
   // Whether an optimizer is set up, and if not why. No URLs or secrets.
   optimizerInfo: manageRoutes.query(() => describeOptimizer()),
@@ -417,42 +379,40 @@ export const routesRouter = {
         routeIds: z.array(z.uuid()).min(1).max(200).optional(),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'routes.optimize' }, async () => {
-        const { data, error } = await ctx.supabase.rpc('optimizer_inputs', {
-          p_organization_id: ctx.organizationId,
-          p_date: input.date,
-          p_route_ids: input.routeIds,
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('optimizer_inputs', {
+        p_organization_id: ctx.organizationId,
+        p_date: input.date,
+        p_route_ids: input.routeIds,
+      })
+      if (error) throw dbError(error)
+      try {
+        const started = await startOptimization({
+          organizationId: ctx.organizationId,
+          userId: ctx.user.id,
+          date: input.date,
+          inputs: data,
+          info: describeOptimizer(),
+          optimizer: getOptimizer(),
         })
-        if (error) throw dbError(error)
-        try {
-          const started = await startOptimization({
-            organizationId: ctx.organizationId,
-            userId: ctx.user.id,
-            date: input.date,
-            inputs: data,
-            info: describeOptimizer(),
-            optimizer: getOptimizer(),
-          })
-          return {
-            run: summarizeRun(started.run),
-            skipped: started.skipped.map((s) => ({
-              routeId: s.route_id,
-              reason: s.reason,
-            })),
-          }
-        } catch (e) {
-          if (e instanceof RunnerError) {
-            throw new TRPCError({
-              code: RUNNER_CODES[e.code],
-              message: e.message,
-              cause: e,
-            })
-          }
-          throw e
+        return {
+          run: summarizeRun(started.run),
+          skipped: started.skipped.map((s) => ({
+            routeId: s.route_id,
+            reason: s.reason,
+          })),
         }
-      }),
-    ),
+      } catch (e) {
+        if (e instanceof RunnerError) {
+          throw new TRPCError({
+            code: RUNNER_CODES[e.code],
+            message: e.message,
+            cause: e,
+          })
+        }
+        throw e
+      }
+    }),
 
   // The date's most recent optimization run, or null.
   lastRun: manageRoutes
@@ -482,10 +442,7 @@ export const routesRouter = {
         .maybeSingle()
       if (error) throw dbError(error)
       if (!data) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Optimization run not found',
-        })
+        throw notFound('Optimization run')
       }
       return summarizeRun(data)
     }),

@@ -1,8 +1,7 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -76,18 +75,16 @@ const detailsInput = {
 
 export const propertiesRouter = {
   // Every active property in the org. RLS limits rows to office staff.
-  list: organizationProcedure.query(({ ctx }) =>
-    Sentry.startSpan({ name: 'properties.list' }, async () => {
-      const { data, error } = await ctx.supabase
-        .from('properties')
-        .select(PROPERTY_COLUMNS)
-        .eq('organization_id', ctx.organizationId)
-        .is('archived_at', null)
-        .order('created_at', { ascending: true })
-      if (error) throw dbError(error)
-      return data
-    }),
-  ),
+  list: organizationProcedure.query(async ({ ctx }) => {
+    const { data, error } = await ctx.supabase
+      .from('properties')
+      .select(PROPERTY_COLUMNS)
+      .eq('organization_id', ctx.organizationId)
+      .is('archived_at', null)
+      .order('created_at', { ascending: true })
+    if (error) throw dbError(error)
+    return data
+  }),
 
   create: manageClients
     .input(
@@ -97,25 +94,23 @@ export const propertiesRouter = {
         ...detailsInput,
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'properties.create' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('properties')
-          .insert({
-            organization_id: ctx.organizationId,
-            client_id: input.clientId,
-            name: input.name || null,
-            access_notes: input.access_notes || null,
-            lot_size_sqft: input.lot_size_sqft ?? null,
-            ...addressColumns(input.address),
-          })
-          .select(PROPERTY_COLUMNS)
-          .single()
-        // A client id from another org fails the composite foreign key.
-        if (error) throw dbError(error)
-        return data
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('properties')
+        .insert({
+          organization_id: ctx.organizationId,
+          client_id: input.clientId,
+          name: input.name || null,
+          access_notes: input.access_notes || null,
+          lot_size_sqft: input.lot_size_sqft ?? null,
+          ...addressColumns(input.address),
+        })
+        .select(PROPERTY_COLUMNS)
+        .single()
+      // A client id from another org fails the composite foreign key.
+      if (error) throw dbError(error)
+      return data
+    }),
 
   update: manageClients
     .input(
@@ -125,62 +120,52 @@ export const propertiesRouter = {
         ...detailsInput,
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'properties.update' }, async () => {
-        const patch = {
-          ...(input.address && addressColumns(input.address)),
-          ...(input.name !== undefined && { name: input.name || null }),
-          ...(input.access_notes !== undefined && {
-            access_notes: input.access_notes || null,
-          }),
-          ...(input.lot_size_sqft !== undefined && {
-            lot_size_sqft: input.lot_size_sqft,
-          }),
-        }
-        if (Object.keys(patch).length === 0) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: 'Nothing to update',
-          })
-        }
-        const { data, error } = await ctx.supabase
-          .from('properties')
-          .update(patch)
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.propertyId)
-          .is('archived_at', null)
-          .select(PROPERTY_COLUMNS)
-        if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
-        }
-        return data[0]
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const patch = {
+        ...(input.address && addressColumns(input.address)),
+        ...(input.name !== undefined && { name: input.name || null }),
+        ...(input.access_notes !== undefined && {
+          access_notes: input.access_notes || null,
+        }),
+        ...(input.lot_size_sqft !== undefined && {
+          lot_size_sqft: input.lot_size_sqft,
+        }),
+      }
+      if (Object.keys(patch).length === 0) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Nothing to update',
+        })
+      }
+      const { data, error } = await ctx.supabase
+        .from('properties')
+        .update(patch)
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.propertyId)
+        .is('archived_at', null)
+        .select(PROPERTY_COLUMNS)
+      if (error) throw dbError(error)
+      if (data.length === 0) {
+        throw notFound('Property')
+      }
+      return data[0]
+    }),
 
   // Archived, not deleted: past jobs and quotes still point at it.
   archive: manageClients
     .input(z.object({ propertyId: z.uuid() }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'properties.archive' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('properties')
-          .update({ archived_at: new Date().toISOString() })
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.propertyId)
-          .is('archived_at', null)
-          .select('id')
-        if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Property not found',
-          })
-        }
-        return { id: input.propertyId }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('properties')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.propertyId)
+        .is('archived_at', null)
+        .select('id')
+      if (error) throw dbError(error)
+      if (data.length === 0) {
+        throw notFound('Property')
+      }
+      return { id: input.propertyId }
+    }),
 } satisfies TRPCRouterRecord

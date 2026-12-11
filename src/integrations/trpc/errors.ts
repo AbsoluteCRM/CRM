@@ -53,3 +53,6 @@ export function dbError(
         : error.message)
   return new TRPCError({ code, message, cause: error })
 }
+
+export const notFound = (what: string) =>
+  new TRPCError({ code: 'NOT_FOUND', message: `${what} not found` })

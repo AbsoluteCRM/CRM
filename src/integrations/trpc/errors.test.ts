@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
 
 describe('dbError', () => {
   it.each([
@@ -64,5 +64,14 @@ describe('dbError', () => {
         { INTERNAL_SERVER_ERROR: 'Try again' },
       ),
     ).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'Try again' })
+  })
+})
+
+describe('notFound', () => {
+  it('names the missing thing', () => {
+    expect(notFound('Crew')).toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Crew not found',
+    })
   })
 })
