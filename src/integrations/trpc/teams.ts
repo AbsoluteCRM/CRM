@@ -59,13 +59,13 @@ export const teamsRouter = {
         .gte('scheduled_date', since)
         .lte('scheduled_date', today),
     ])
-    for (const r of [members, crews, visits]) {
-      if (r.error) throw dbError(r.error)
-    }
+    if (members.error) throw dbError(members.error)
+    if (crews.error) throw dbError(crews.error)
+    if (visits.error) throw dbError(visits.error)
 
     // Visits and minutes per crew; actual times when recorded.
     const byCrew = new Map<string, { jobs: number; minutes: number }>()
-    for (const v of visits.data ?? []) {
+    for (const v of visits.data) {
       const crewId = v.jobs.preferred_crew_id
       if (!crewId) continue
       const minutes =
@@ -79,7 +79,7 @@ export const teamsRouter = {
     }
     // A member is in at most one crew.
     const crewOf = new Map<string, { id: string; name: string }>()
-    for (const c of crews.data ?? []) {
+    for (const c of crews.data) {
       for (const cm of c.crew_members) {
         crewOf.set(cm.member_id, { id: c.id, name: c.name })
       }
@@ -88,7 +88,7 @@ export const teamsRouter = {
     return {
       since,
       days: PERFORMANCE_DAYS,
-      members: (members.data ?? []).map((m) => {
+      members: members.data.map((m) => {
         const crew = crewOf.get(m.id) ?? null
         const work = (crew && byCrew.get(crew.id)) ?? { jobs: 0, minutes: 0 }
         return {

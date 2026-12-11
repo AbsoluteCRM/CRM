@@ -146,10 +146,11 @@ export const clientHistoryRouter = {
           .eq('client_id', input.clientId),
         orgTimezone(ctx.supabase, org),
       ])
-      for (const r of [jobs, invoices, payments, requests]) {
-        if (r.error) throw dbError(r.error)
-      }
-      const jobRows = jobs.data ?? []
+      if (jobs.error) throw dbError(jobs.error)
+      if (invoices.error) throw dbError(invoices.error)
+      if (payments.error) throw dbError(payments.error)
+      if (requests.error) throw dbError(requests.error)
+      const jobRows = jobs.data
       const jobIds = jobRows.map((j) => j.id)
       const crewIds = [
         ...new Set(
@@ -176,20 +177,17 @@ export const clientHistoryRouter = {
               .in('id', crewIds)
           : Promise.resolve({ data: [], error: null }),
       ])
-      for (const r of [visits, crews]) {
-        if (r.error) throw dbError(r.error)
-      }
+      if (visits.error) throw dbError(visits.error)
+      if (crews.error) throw dbError(crews.error)
 
       const today = localToday(timezone)
       const jobById = new Map(jobRows.map((j) => [j.id, j]))
-      const crewName = new Map(
-        (crews.data ?? []).map((c) => [c.id, c.name] as const),
-      )
+      const crewName = new Map(crews.data.map((c) => [c.id, c.name] as const))
       const invoiceNumber = new Map(
-        (invoices.data ?? []).map((i) => [i.id, i.number] as const),
+        invoices.data.map((i) => [i.id, i.number] as const),
       )
 
-      const visitRows = (visits.data ?? [])
+      const visitRows = visits.data
         .filter((v) => v.scheduled_date !== null)
         .map((v) => {
           const job = jobById.get(v.job_id)
@@ -211,7 +209,7 @@ export const clientHistoryRouter = {
           }
         })
 
-      const invoiceRows = (invoices.data ?? []).map((i) => ({
+      const invoiceRows = invoices.data.map((i) => ({
         id: i.id,
         number: i.number,
         status: i.status,
@@ -226,7 +224,7 @@ export const clientHistoryRouter = {
           i.due_date < today,
       }))
 
-      const paymentRows = (payments.data ?? []).map((p) => ({
+      const paymentRows = payments.data.map((p) => ({
         id: p.id,
         invoiceNumber: invoiceNumber.get(p.invoice_id) ?? '',
         amountCents: netPaid(p),
@@ -250,7 +248,7 @@ export const clientHistoryRouter = {
           ),
         invoices: invoiceRows,
         payments: paymentRows,
-        requests: (requests.data ?? []).map((r) => {
+        requests: requests.data.map((r) => {
           const services = requestedServices(r).map((service) => service.name)
           return {
             id: r.id,
