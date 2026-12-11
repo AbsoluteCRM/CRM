@@ -1126,3 +1126,84 @@ describe('quotes.send and retryDelivery', () => {
     },
   )
 })
+
+describe('quotes.recordPhoneApproval', () => {
+  const input = {
+    organizationId: ORG,
+    quoteId: QUOTE,
+    note: '  Jane Doe, call on Dec 11 at 2 pm  ',
+  }
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'lets %s record it for the active organization with the trimmed note',
+    async (role) => {
+      state.role = role
+      state.rpc = { data: QUOTE, error: null }
+      await expect(caller().quotes.recordPhoneApproval(input)).resolves.toEqual(
+        { id: QUOTE },
+      )
+      expect(state.rpcCalls).toEqual([
+        [
+          'record_phone_approval',
+          {
+            p_organization_id: ORG,
+            p_quote_id: QUOTE,
+            p_note: 'Jane Doe, call on Dec 11 at 2 pm',
+          },
+        ],
+      ])
+      expect(state.adminRpcCalls).toEqual([])
+    },
+  )
+
+  it.each(['worker', 'portal', null])(
+    'forbids %s before any database call',
+    async (role) => {
+      state.role = role
+      await expect(
+        caller().quotes.recordPhoneApproval(input),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(state.rpcCalls).toEqual([])
+    },
+  )
+
+  it('rejects signed-out callers', async () => {
+    state.user = null
+    await expect(
+      caller().quotes.recordPhoneApproval(input),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(state.rpcCalls).toEqual([])
+  })
+
+  it('passes only the active organization of a multi-org member', async () => {
+    const ORG_B = '0198f0a0-0000-7000-8000-0000000000b2'
+    await caller().quotes.recordPhoneApproval({
+      ...input,
+      organizationId: ORG_B,
+    })
+    expect(state.rpcCalls[0]?.[1].p_organization_id).toBe(ORG_B)
+    expect(JSON.stringify(state.rpcCalls)).not.toContain(ORG)
+  })
+
+  it.each([
+    ['P0002', 'quote not found', 'NOT_FOUND'],
+    ['55000', 'this quote is no longer waiting for approval', 'CONFLICT'],
+    ['55000', 'this quote has expired', 'CONFLICT'],
+    ['23514', 'add a note of 1 to 500 characters', 'BAD_REQUEST'],
+  ])('maps %s (%s) to %s', async (code, message, trpcCode) => {
+    state.rpc = { data: null, error: { code, message } }
+    await expect(
+      caller().quotes.recordPhoneApproval(input),
+    ).rejects.toMatchObject({ code: trpcCode, message })
+  })
+
+  it.each(['', '   ', 'x'.repeat(501)])(
+    'rejects a blank or overlong note before the database',
+    async (note) => {
+      await expect(
+        caller().quotes.recordPhoneApproval({ ...input, note }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+      expect(state.rpcCalls).toEqual([])
+    },
+  )
+})

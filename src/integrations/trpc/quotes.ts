@@ -527,4 +527,23 @@ export const quotesRouter = {
       if (error) throw dbError(error)
       return { id: input.quoteId }
     }),
+  // Staff record that the customer approved by phone or in person. The
+  // function takes the org explicitly and re-checks the role, so no
+  // ID-only pre-check is needed.
+  recordPhoneApproval: requireOrgPermission('recordPhoneApproval')
+    .input(
+      z.object({
+        quoteId: z.uuid(),
+        note: z.string().trim().min(1).max(500),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { error } = await ctx.supabase.rpc('record_phone_approval', {
+        p_organization_id: ctx.organizationId,
+        p_quote_id: input.quoteId,
+        p_note: input.note,
+      })
+      if (error) throw dbError(error)
+      return { id: input.quoteId }
+    }),
 } satisfies TRPCRouterRecord

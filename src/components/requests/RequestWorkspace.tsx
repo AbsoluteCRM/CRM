@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarPlus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, PhoneCall } from 'lucide-react'
 import type { inferRouterOutputs } from '@trpc/server'
 
+import { money } from '#/components/crm/format'
 import { Alert, Btn, btnClass } from '#/components/crm/ui'
+import ApprovalSource from '#/components/quotes/ApprovalSource'
+import PhoneApprovalDialog from '#/components/quotes/PhoneApprovalDialog'
 import QuoteConversation from '#/components/quotes/QuoteConversation'
 import QuoteEditor, { QuoteHeaderBadges } from '#/components/quotes/QuoteEditor'
 import { useQuoteBuilder, useRequestQuotes } from '#/integrations/quotes/quotes'
@@ -21,9 +24,12 @@ type RequestRow = inferRouterOutputs<TRPCRouter>['requests']['list'][number]
 export default function RequestWorkspace({
   request,
   organizationId,
+  canRecordPhoneApproval = false,
 }: {
   request: RequestRow
   organizationId: string
+  /** The role may record a phone approval (`recordPhoneApproval`). */
+  canRecordPhoneApproval?: boolean
 }) {
   const [quoteId, setQuoteId] = useState<string | null>(null)
   const detail = useRequestQuotes(organizationId, request.id)
@@ -49,6 +55,7 @@ export default function RequestWorkspace({
         key={`${organizationId}:${quoteId}`}
         organizationId={organizationId}
         quoteId={quoteId}
+        canRecordPhoneApproval={canRecordPhoneApproval}
         onBack={() => setQuoteId(null)}
         onScheduleVisit={
           request.status === 'approved' ? setScheduling : undefined
@@ -235,15 +242,18 @@ function ScheduleVisit({
 function BuilderView({
   organizationId,
   quoteId,
+  canRecordPhoneApproval,
   onBack,
   onScheduleVisit,
 }: {
   organizationId: string
   quoteId: string
+  canRecordPhoneApproval: boolean
   onBack: () => void
   onScheduleVisit?: (quote: QuoteSummary) => void
 }) {
   const builder = useQuoteBuilder(organizationId, quoteId)
+  const [phoneApproval, setPhoneApproval] = useState(false)
   const { quote, taxRates, services, clients } = builder.queries
 
   const back = (
@@ -310,6 +320,18 @@ function BuilderView({
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-(--ink-2)">
         <QuoteHeaderBadges quote={quote.data.quote} />
         <div className="flex flex-wrap gap-2">
+          {quote.data.quote.status === 'sent' && canRecordPhoneApproval && (
+            <Btn
+              variant="outline"
+              icon={PhoneCall}
+              onClick={() => {
+                builder.phoneApproval.reset()
+                setPhoneApproval(true)
+              }}
+            >
+              Mark approved by phone
+            </Btn>
+          )}
           {quote.data.quote.status === 'approved' && onScheduleVisit && (
             <Btn
               icon={CalendarPlus}
@@ -321,9 +343,19 @@ function BuilderView({
           {back}
         </div>
       </div>
+      {quote.data.approval && <ApprovalSource approval={quote.data.approval} />}
       {quote.data.quote.status === 'converted' && (
         <LinkedJob organizationId={organizationId} quoteId={quoteId} />
       )}
+      <PhoneApprovalDialog
+        open={phoneApproval}
+        onOpenChange={setPhoneApproval}
+        number={quote.data.quote.number}
+        total={money(quote.data.quote.total_cents ?? 0, true)}
+        pending={builder.phoneApproval.pending}
+        error={builder.phoneApproval.error}
+        onConfirm={builder.recordPhoneApproval}
+      />
       <QuoteEditor
         key={`${organizationId}:${quoteId}`}
         recipient={quote.data.recipient.email}

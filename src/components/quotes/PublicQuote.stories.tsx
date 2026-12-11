@@ -106,3 +106,54 @@ export const Declined: Story = {
 export const Loading: Story = { args: { loading: true } }
 export const Unavailable: Story = { args: { unavailable: true } }
 export const Error: Story = { args: { data: null } }
+export const TeamAccountViewer: Story = {
+  args: { data: { ...data, viewer_is_staff: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(/signed in to Green Yard's team account/),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: 'Accept quote' }),
+    ).toBeNull()
+    await expect(
+      canvas.queryByRole('button', { name: 'Decline quote' }),
+    ).toBeNull()
+  },
+}
+export const ApprovedByPhone: Story = {
+  args: {
+    data: {
+      ...data,
+      status: 'approved',
+      approved_via: 'staff_phone',
+      approved_at: '2026-12-11T18:00:00Z',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        /Approved by phone: Green Yard recorded your approval on/,
+      ),
+    ).toBeVisible()
+  },
+}
+export const TeamAccountRefused: Story = {
+  args: {
+    onApprove: fn(async () => false),
+    error:
+      "You're signed in to this company's team account. Customers accept or decline from their own link. To record a phone approval, open the quote and choose Mark approved by phone.",
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Accept quote' }))
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Confirm acceptance' }),
+    )
+    await expect(args.onApprove).toHaveBeenCalled()
+    await expect(canvas.getByRole('alert')).toHaveTextContent(/team account/)
+    await expect(
+      canvas.queryByText('Your decision was not confirmed. Please try again.'),
+    ).toBeNull()
+  },
+}
