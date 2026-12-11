@@ -14,6 +14,9 @@ import { REQUEST_SERVICES, requestedServices } from './request-services'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
+// The request statuses staff set by hand. The rest follow the request's quotes.
+export const STAFF_REQUEST_STATUSES = ['rejected', 'scheduled'] as const
+
 const slug = z
   .string()
   .min(1)
@@ -191,15 +194,9 @@ export const requestsRouter = {
     .input(
       z.object({
         id: z.uuid(),
-        status: z.enum([
-          'submitted',
-          'reviewing',
-          'estimated',
-          'approved',
-          'rejected',
-          'scheduled',
-          'converted',
-        ]),
+        // Staff own only these two. The quote sync sets reviewing,
+        // estimated, approved and converted (docs/database/tables/requests.md).
+        status: z.enum(STAFF_REQUEST_STATUSES),
       }),
     )
     .mutation(async ({ ctx, input }) => {
