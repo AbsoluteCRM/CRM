@@ -150,6 +150,15 @@ Plus, through the Supabase MCP `execute_sql` tool on the linked project, each wh
 
 - **Non-blocking**: adopted. The advisors run after applying, Verification names both test files, and the PR says `list_migrations` was compared and the types are unchanged.
 
+### Review (`reviewer` and `security`): pass, confidence high
+
+| #   | Blocking finding (recurring?) | Resolution |
+| --- | ----------------------------- | ---------- |
+| –   | none                          | –          |
+
+- **Reviewer**: pass. Non-blocking: criterion 3's `23505` (already a member) has no pgTAP assertion. It rests on the body diff, which shows that path is byte-identical.
+- **Security**: pass. Pre-existing, out of scope: `supabase/config.toml` sets `enable_confirmations = false` for the local stack, so a `supabase config push` from it would turn confirmation off on the hosted project; `service_role` keeps execute, but its null `auth.uid()` hits `42501` first. Could not verify the hosted "Confirm email" setting with a tool; the live data (24 of 25 users confirmed) points to it being on.
+
 ## Scope-change log
 
 _None._
