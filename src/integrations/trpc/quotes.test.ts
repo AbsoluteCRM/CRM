@@ -392,6 +392,7 @@ describe('quotes access', () => {
 
   it.each(['owner', 'admin', 'dispatcher'])('allows %s', async (role) => {
     state.role = role
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     await expect(
       caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
     ).resolves.toEqual({ id: QUOTE })
@@ -539,6 +540,7 @@ describe('quotes writes', () => {
     ['23514', 'BAD_REQUEST'],
     [undefined, 'INTERNAL_SERVER_ERROR'],
   ])('maps database error %s to %s', async (code, trpcCode) => {
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     state.rpc = { data: null, error: { message: 'boom', code } }
     await expect(
       caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
@@ -696,6 +698,12 @@ describe('quotes writes', () => {
       caller().quotes.upsertLine({ ...lineInput, unitPriceCents: -1 }),
     ).rejects.toThrow()
     await expect(
+      caller().quotes.upsertLine({ ...lineInput, quantity: 1.005 }),
+    ).rejects.toThrow()
+    await expect(
+      caller().quotes.upsertLine({ ...lineInput, unitPriceCents: 2 ** 31 }),
+    ).rejects.toThrow()
+    await expect(
       caller().quotes.upsertLine({ ...lineInput, seasonStartMonth: 5 }),
     ).rejects.toThrow()
     await expect(
@@ -731,7 +739,17 @@ describe('quotes writes', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
+  it('pullBack 404s on a quote outside the active org without calling the RPC', async () => {
+    state.results.quotes = [{ data: null, error: null }]
+    await expect(
+      caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(state.calls).toContainEqual(['quotes.eq', 'organization_id', ORG])
+    expect(state.rpcCalls).toHaveLength(0)
+  })
+
   it('pullBack calls pull_back_quote', async () => {
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     await caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE })
     expect(state.rpcCalls[0]).toEqual([
       'pull_back_quote',

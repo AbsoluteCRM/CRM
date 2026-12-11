@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { dbError } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
 
+import type { createSupabaseServerClient } from '#/lib/supabase/server'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 export const TIME_OFF_COLUMNS =
@@ -15,6 +16,25 @@ const date = z.iso.date()
 const kind = z.enum(['sick', 'vacation', 'personal'])
 const note = z.string().trim().max(500).nullable()
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/)
+
+async function scopedTimeOff(
+  ctx: {
+    supabase: ReturnType<typeof createSupabaseServerClient>
+    organizationId: string
+  },
+  id: string,
+) {
+  const { data, error } = await ctx.supabase
+    .from('time_off')
+    .select('id')
+    .eq('organization_id', ctx.organizationId)
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw dbError(error)
+  if (!data) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Time off not found' })
+  }
+}
 
 const range = z
   .object({ start: date, end: date })
@@ -128,6 +148,7 @@ export const availabilityRouter = {
     .input(z.object({ id: z.uuid(), approve: z.boolean(), note }))
     .mutation(({ ctx, input }) =>
       Sentry.startSpan({ name: 'availability.review' }, async () => {
+        await scopedTimeOff(ctx, input.id)
         const { error } = await ctx.supabase.rpc('review_time_off', {
           p_id: input.id,
           p_approve: input.approve,
@@ -143,6 +164,7 @@ export const availabilityRouter = {
     .input(z.object({ id: z.uuid() }))
     .mutation(({ ctx, input }) =>
       Sentry.startSpan({ name: 'availability.cancel' }, async () => {
+        await scopedTimeOff(ctx, input.id)
         const { error } = await ctx.supabase.rpc('cancel_time_off', {
           p_id: input.id,
         })

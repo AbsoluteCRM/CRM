@@ -1,4 +1,7 @@
-import { resolveLogoUrl } from '#/integrations/settings/logo'
+import {
+  resolveLogoUrl,
+  validLogoReference,
+} from '#/integrations/settings/logo'
 import { createHmac } from 'node:crypto'
 
 import { TRPCError } from '@trpc/server'
@@ -100,7 +103,11 @@ export async function getPortal(slug: string): Promise<Portal> {
     ).map((s) => (online.show_prices ? s : { ...s, default_price_cents: null }))
   }
 
-  const logoUrl = await resolveLogoUrl(org.logo_path, async (path) => {
+  const logoPath =
+    org.logo_path && validLogoReference(org.logo_path, org.id)
+      ? org.logo_path
+      : null
+  const logoUrl = await resolveLogoUrl(logoPath, async (path) => {
     const signed = await admin.storage
       .from('org-files')
       .createSignedUrl(path, LOGO_URL_TTL_SECONDS)

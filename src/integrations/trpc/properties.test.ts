@@ -114,6 +114,27 @@ describe('properties: access', () => {
 })
 
 describe('properties.list', () => {
+  it('stops non-members', async () => {
+    state.role = null
+    await expect(
+      caller().properties.list({ organizationId: ORG }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(call('properties.select')).toBeUndefined()
+  })
+
+  it('hides raw database messages', async () => {
+    state.result = {
+      data: null,
+      error: { message: 'connection to 10.0.0.1 refused', code: 'XX000' },
+    }
+    await expect(
+      caller().properties.list({ organizationId: ORG }),
+    ).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Database error',
+    })
+  })
+
   it('reads active properties in the org', async () => {
     state.result = { data: [], error: null }
     await caller().properties.list({ organizationId: ORG })

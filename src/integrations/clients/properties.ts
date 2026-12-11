@@ -40,19 +40,21 @@ export function usePropertyMutations() {
 
   const create = useMutation(
     trpc.properties.create.mutationOptions({
-      onError: (e) => toast(`Couldn't add the address: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't add the address: ${e.message}`, 'warning'),
       onSettled: refresh,
     }),
   )
   const update = useMutation(
     trpc.properties.update.mutationOptions({
-      onError: (e) => toast(`Couldn't save: ${e.message}`),
+      onError: (e) => toast(`Couldn't save: ${e.message}`, 'warning'),
       onSettled: refresh,
     }),
   )
   const archive = useMutation(
     trpc.properties.archive.mutationOptions({
-      onError: (e) => toast(`Couldn't remove the property: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't remove the property: ${e.message}`, 'warning'),
       onSettled: refresh,
     }),
   )

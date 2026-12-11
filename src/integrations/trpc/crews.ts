@@ -157,6 +157,14 @@ export const crewsRouter = {
 
   /** What a crew has done, so the UI can suggest archiving over deleting. */
   history: manageCrews.input(crewInput).query(async ({ ctx, input }) => {
+    const crew = await ctx.supabase
+      .from('crews')
+      .select('id')
+      .eq('organization_id', ctx.organizationId)
+      .eq('id', input.crewId)
+      .maybeSingle()
+    if (crew.error) throw dbError(crew.error)
+    if (!crew.data) throw notFound()
     const { data, error } = await ctx.supabase.rpc('crew_history', {
       p_crew_id: input.crewId,
     })

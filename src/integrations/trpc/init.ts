@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError, initTRPC } from '@trpc/server'
 import superjson from 'superjson'
-import { z } from 'zod'
+import { ZodError, z } from 'zod'
 
 import { can, isOrgRole } from '#/integrations/organization/permissions'
 import { createSupabaseServerClient } from '#/lib/supabase/server'
@@ -17,6 +17,28 @@ export function createTRPCContext(opts?: { req?: Request }) {
 
 const t = initTRPC.context<ReturnType<typeof createTRPCContext>>().create({
   transformer: superjson,
+  errorFormatter({ shape, error }) {
+    const cause = error.cause
+    // Input validation: show the first issue, not the JSON issue list.
+    if (cause instanceof ZodError) {
+      return {
+        ...shape,
+        message: cause.issues[0]?.message ?? 'Some of the values are not valid',
+      }
+    }
+    // tRPC wraps a plain thrown Error as INTERNAL_SERVER_ERROR with the same
+    // message. Those can carry config or driver text, so clients get a
+    // generic message (Sentry still captures the original). Deliberate
+    // TRPCErrors, including dbError's, have their own message and are kept.
+    if (
+      error.code === 'INTERNAL_SERVER_ERROR' &&
+      cause instanceof Error &&
+      error.message === cause.message
+    ) {
+      return { ...shape, message: 'Something went wrong. Please try again.' }
+    }
+    return shape
+  },
 })
 
 export const createTRPCRouter = t.router
@@ -93,7 +115,7 @@ export function requireOrgPermission(permission: keyof typeof can) {
     if (!can[permission](ctx.role)) {
       throw new TRPCError({
         code: 'FORBIDDEN',
-        message: `You do not have permission to ${permission}`,
+        message: 'You do not have permission to do that',
       })
     }
 

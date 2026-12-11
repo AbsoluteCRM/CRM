@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { dbError } from './errors'
+import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
 import {
   messagePage,
@@ -311,8 +312,8 @@ export const quotesRouter = {
             .transform((id) => id.toLowerCase())
             .nullable(),
           description: z.string().trim().min(1).max(500),
-          quantity: z.number().positive().max(99999999),
-          unitPriceCents: z.number().int().min(0),
+          quantity: z.number().positive().max(99999999).multipleOf(0.01),
+          unitPriceCents: z.number().int().min(0).max(MAX_CENTS),
           isOptional: z.boolean(),
           frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
           seasonStartMonth: z.number().int().min(1).max(12).nullable(),
@@ -481,6 +482,7 @@ export const quotesRouter = {
   pullBack: manageQuotes
     .input(z.object({ quoteId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
+      await scopedQuote(ctx, input.quoteId)
       const { error } = await ctx.supabase.rpc('pull_back_quote', {
         p_quote_id: input.quoteId,
       })

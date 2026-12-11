@@ -41,7 +41,8 @@ export function useAvailabilityMutations() {
   const opts = (failure: string) => ({
     scope: { id: 'availability' },
     onSettled: refresh,
-    onError: (e: { message: string }) => toast(`${failure}: ${e.message}`),
+    onError: (e: { message: string }) =>
+      toast(`${failure}: ${e.message}`, 'warning'),
   })
 
   const request = useMutation(

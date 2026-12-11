@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/tanstackstart-react'
 
 import { localToday, orgTimezone } from './client-history'
 import { dbError } from './errors'
+import { MAX_CENTS } from './limits'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { can } from '#/integrations/organization/permissions'
 
@@ -49,8 +50,8 @@ const fields = {
     'yard',
     'bag',
   ]),
-  default_price_cents: z.number().int().min(0),
-  default_duration_minutes: z.number().int().min(1).nullable(),
+  default_price_cents: z.number().int().min(0).max(MAX_CENTS),
+  default_duration_minutes: z.number().int().min(1).max(1440).nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   equipment: z.array(z.string().trim().min(1)),
   frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
