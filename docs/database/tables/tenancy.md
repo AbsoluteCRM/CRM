@@ -133,12 +133,11 @@ Constraints and indexes:
 - `my_memberships()` returns the caller's memberships in every status; table
   policies show only active ones.
 
-The hosted member schema also contains `certifications text[]` (default empty),
-`jobs_completed integer` and `hours_worked numeric(8,1)` (both nonnegative,
-default zero), and nullable `rating numeric(2,1)` (1–5). The preserving
-`reconcile_hosted_member_metrics` migration records these pre-existing fields
-for clean replay; only `certifications` has an authenticated column UPDATE
-grant, still constrained by the existing member RLS policies.
+Members also have `certifications text[]` (default empty), `jobs_completed
+integer` and `hours_worked numeric(8,1)` (both nonnegative, default zero), and
+nullable `rating numeric(2,1)` (1–5). Only `certifications` has an
+authenticated column UPDATE grant, still constrained by the member RLS
+policies.
 
 ## `organization_invitations`
 
@@ -215,7 +214,7 @@ direct access through the API.
 
 ## `time_off`
 
-Sick days, vacation and personal time (`20261029190000_team_availability`).
+Sick days, vacation and personal time (migration `tenancy_identity`).
 Only `approved` rows make someone unavailable; the Team → Availability board
 combines them with each member's `work_days` and the company's
 `settings.business_hours` (a closed day is closed for everyone).

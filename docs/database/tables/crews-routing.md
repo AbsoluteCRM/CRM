@@ -34,7 +34,7 @@ re-optimization unless someone first moves it back to `draft`.
 | `disabled_at`            | `timestamptz`           | yes  |           | Set: inactive. Stays on the board, takes no new routes |
 | `archived_at`            | `timestamptz`           | yes  |           |                                                        |
 
-**Lifecycle** (migration `crew_lifecycle`): a crew is active, **disabled**
+**Lifecycle** (migrations `crews` and `routing`): a crew is active, **disabled**
 (`disabled_at` set: keeps its roster and history, but a `before insert`
 trigger on `routes` rejects new routes for it with `55000`), **archived**
 (`archived_at` set: hidden from the board, members moved to Unassigned,
@@ -242,7 +242,7 @@ route locks: the loser raises `55000` ("that stop changed; reload"). Tests:
 unrouted visits on draft routes by service area. It is `security invoker`
 (RLS decides access) and also requires an office role (`owner`, `admin`,
 `dispatcher`; `42501` otherwise). Execute is granted to `authenticated` only.
-Migration `generate_draft_routes`; tests:
+Migration `route_planning`; tests:
 `supabase/tests/generate_draft_routes_test.sql`.
 
 **Owning crew**, first match wins:
@@ -294,8 +294,9 @@ makes the run fail with `23505` and change nothing; retrying works.
 
 ## Route optimizer
 
-[ADR 0016](../decisions/0016-optimizer-integration.md). Migration
-`optimizer_apply_results`; tests `supabase/tests/optimizer_apply_results_test.sql`.
+[ADR 0016](../decisions/0016-optimizer-integration.md). Migrations `routing`
+(the column and index) and `route_planning` (the functions); tests
+`supabase/tests/optimizer_apply_results_test.sql`.
 The solver call is made by server code (`src/server/optimizer/`), never by
 SQL. The database provides the inputs and takes the result.
 

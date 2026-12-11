@@ -1,5 +1,6 @@
--- pgTAP tests for the optimizer_apply_results migration. Hermetic: its own
--- orgs ('pgtap-opt-a', 'pgtap-opt-b') and users. See supabase/tests/README.md.
+-- pgTAP tests for optimizer_inputs and apply_optimization_results. Hermetic:
+-- its own orgs ('pgtap-opt-a', 'pgtap-opt-b') and users. See
+-- supabase/tests/README.md.
 --
 -- route_stops.sequence is deferrable initially deferred; the test rolls back,
 -- so `set constraints all immediate` forces the check before asserting.
