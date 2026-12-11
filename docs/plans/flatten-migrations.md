@@ -9,8 +9,10 @@
   history-only rollout, the coordinator relayed the defaults the user
   accepted (later-added columns go inside `create table`), and the repo and
   hosted-project facts below were checked on 2026-12-11. What is still
-  assumed: that nothing merges into `supabase/migrations/` on `main` between
-  this plan and the merge (checked again before the live step).
+  assumed: that nothing else merges into `supabase/migrations/` on `main`
+  first (checked again before the live step; Unhappy paths say what happens
+  if it does). There is no plan-mode file: this session runs without plan
+  mode, so the plan was approved in the thread and lives only here.
 
 ## Original request
 
@@ -42,7 +44,7 @@ objects and Vault secrets on the hosted project are untouched.
 | Q1  | Flatten the migrations?                               | "8: yes" (Eric, 2026-12-11 13:31 UTC)                                                                                                                                                          |
 | Q2  | Columns added after a table was created               | Written into `create table` (the suggested default, accepted with "Plans look good. Begin working" and relayed by the coordinator)                                                             |
 | Q3  | Reset the hosted project, or repair its history only? | History only: rewrite `supabase_migrations.schema_migrations`, no DDL. The plan Eric approved said so. The live step still waits for his own explicit yes in the thread, asked when it's ready |
-| Q4  | Merge?                                                | No. Open the PR for review; Eric or Nick merges                                                                                                                                                |
+| Q4  | Merge?                                                | No. Open the PR for review; Eric or Nick merges. The PR stays a draft until the hosted history repair has run, so it can't be merged before it                                                 |
 
 Agent defaults (minor; the user may veto them):
 
@@ -59,16 +61,29 @@ Agent defaults (minor; the user may veto them):
   `create or replace` go. "Why" comments stay, taken from the final
   definition. Function bodies are otherwise copied byte for byte from their
   final definition, so no behaviour can change.
-- **D4**: Five pgTAP files named after migrations that vanish are renamed
+- **D4**: Five pgTAP files named after fix migrations (rather than a
+  feature) are renamed
   (`git mv`; contents unchanged except comments that cite file names):
   `review_fixes` → `billing_scheduling`, `followup_hardening` →
   `cross_row_guards`, `hosted_member_metrics` → `member_metrics`,
   `monthly_service_unit` → `service_units`, `quote_send_merge` →
   `quote_send`. `audit_regressions` and `crew_lifecycle` keep their names:
-  they name an audit and a feature, not a migration.
+  they name an audit and a feature, not a fix. The feature-named files
+  (`geocoding`, `service_areas`, `route_builder_rpcs`, …) keep their names.
+  `supabase/tests/README.md`'s "one file per migration domain" becomes "one
+  file per feature or domain".
 - **D5**: The equivalence harness (bootstrap stub, replay script, catalog
-  fingerprint) lives in the project's shared files, not in the repo. It is a
-  one-off proof; the repo keeps only its result in this plan and the PR.
+  fingerprint, `prove.sh`) lives in the project's shared files
+  (`/mnt/project-files/flatten/`), not in the repo. It is a one-off proof; the
+  repo keeps its result in this plan and the PR. It replays on Postgres
+  16.16 with stubs for `auth`, `storage` and `vault`; the hosted project runs
+  17.6 (and `config.toml` says 17). Nothing in the migrations uses a 17-only
+  feature, and the hosted comparison (criterion 6) covers the real platform.
+  If PR #139 (local Supabase database tests in CI) lands first, its replay
+  on real Supabase 17 runs too.
+- **D6**: ADR number 0019. Open PRs #140 and #139 already take 0017 and
+  0018; the number is checked again when the PR opens. The ADR index
+  (`docs/database/decisions/README.md`) gets its row.
 
 ## Open questions
 
@@ -77,12 +92,13 @@ Agent defaults (minor; the user may veto them):
 
 ## Assumptions
 
-| Assumption                                                                                                   | User-confirmed?                                 |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| The hosted project must keep its data, storage objects and Vault secrets                                     | yes (history-only repair was the approved plan) |
-| Nick's `20261210165505` stays a trailing migration and his branch is not touched                             | yes (coordinator rule, 2026-12-10)              |
-| Column order (`attnum`) may differ between a fresh replay and the hosted project                             | yes (Q2 accepted that trade)                    |
-| No other migration lands on `main` before this PR merges; if one does, it stays a trailing file after the 15 | no (checked at step 8)                          |
+| Assumption                                                                                                                    | User-confirmed?                                               |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| The hosted project must keep its data, storage objects and Vault secrets                                                      | yes (history-only repair was the approved plan)               |
+| Nick's `20261210165505` stays a trailing migration and his branch is not touched                                              | yes (coordinator rule, 2026-12-10)                            |
+| Column order (`attnum`) may differ between a fresh replay and the hosted project                                              | yes (Q2 accepted that trade)                                  |
+| No other migration lands on `main` before this PR merges; if one does, it stays a trailing file after the 15                  | no (checked at step 8)                                        |
+| `20261211142218_invite_confirmed_email` (PR #137) is on the hosted project already and stays a trailing migration like Nick's | no (fact checked 2026-12-11; the PR is the security thread's) |
 
 ## Design refs
 
@@ -145,19 +161,31 @@ value, the grant-then-revoke column grants) never appear.
 One `execute_sql` call, in one transaction, touching only
 `supabase_migrations.schema_migrations`:
 
-1. Fail unless the table holds exactly the 50 versions from `main` plus
-   `20261210165505` (and any trailing version that landed since, which is
-   left alone).
+It is a single `do $repair$ … $repair$` block (a tag none of the files
+use), so any failed check rolls back everything:
+
+1. Raise unless the table holds all 50 old versions, listed explicitly in
+   the block (not read from `main`), and none of the 15 new ones. Versions
+   after `20261210160015` (Nick's `20261210165505`, the security thread's
+   `20261211142218`, anything newer) are left alone.
 2. Copy the 50 rows into `supabase_migrations.schema_migrations_flatten_backup`.
 3. Delete the 50 rows.
-4. Insert the 15 rows (`version`, `name`, `statements` = the file's text as
-   one element, `created_by` = the same value the existing rows use).
-5. Fail unless the table now holds the 15 plus the trailing versions.
+4. Insert the 15 rows: `version`, `name`, `statements` = the file's text as
+   one element (the shape 26 of the existing rows have), `created_by`,
+   `idempotency_key` and `rollback` null, as on the rows a history repair
+   wrote before.
+5. Raise unless the table now holds the 15 plus the same trailing versions
+   as before.
 
-No DDL runs on `public`, `private`, `storage` or `cron`. Undo is the same
-transaction in reverse from the backup table, kept until the PR merges.
-Before the step: export the 50 rows to the project's shared files as a
-second backup.
+No DDL runs on `public`, `private`, `storage` or `cron`; creating the backup
+table in `supabase_migrations` is the only DDL. Before the step, the 50 rows
+are also exported to the project's shared files. Undo is the same block in
+reverse from the backup table. The backup table is dropped a week after the
+merge, by the main agent, with Eric's yes (it's DDL on the hosted project).
+
+The repair goes before the merge, and the PR stays a draft until it has
+run. After the repair, the PR's 15 files no longer change; if they had to,
+the stored `statements` would be rewritten in the same way.
 
 ### Docs
 
@@ -167,7 +195,8 @@ second backup.
   (E-02), since they sit in the replaced text.
 - `docs/database/tables/*.md`: provenance lines that cite vanished files now
   cite the domain file (E-08).
-- New `docs/database/decisions/0017-second-flatten.md`, amending ADR 0001 and
+- New `docs/database/decisions/0019-second-flatten.md` and its index row,
+  amending ADR 0001 and
   ADR 0010: why, the history-only rollout, the column-order difference, and
   when the never-edit rule takes over for good (from the first real tenant).
 - Not touched here, because Nick's #126 changes them: `CLAUDE.md` ("rebaselined
@@ -178,10 +207,10 @@ second backup.
 
 ### Code comments
 
-`src/server/optimizer/inputs.ts:4`, `src/integrations/routes/routes.ts:78`,
-`src/mocks/README.md:34`, `src/types/database-client.ts:6` and
-`supabase/tests/crew_lifecycle_test.sql` cite migration file names; they cite
-the domain file instead.
+`src/server/optimizer/inputs.ts:3-4`, `src/integrations/routes/routes.ts:78`,
+`src/mocks/README.md:34`, `supabase/tests/crew_lifecycle_test.sql` and
+`docs/database/tables/billing.md:166` (which cites a renamed test) cite
+migration or test file names; they cite the domain file instead.
 
 ### Acceptance criteria
 
@@ -201,21 +230,27 @@ the domain file instead.
    own functions, so it exercises them end to end; its counts vary run to run
    because it picks some values at random), and `supabase/seed/teardown.sql`
    then runs clean.
-5. Nick's `20261210165505_visit_completion_photos.sql` (read from his branch,
-   not committed) applies on top of both and the fingerprints still match.
+5. Nick's `20261210165505_visit_completion_photos.sql` (read from his
+   branch at `c3e371d`, not committed) applies on top of both, his
+   `visit_completion_photos_test.sql` passes on both, and the fingerprints
+   still match.
 6. The hosted project's fingerprint (read-only) equals the new replay's,
    apart from the differences that already exist today between the old
-   replay and the hosted project: Nick's objects, Postgres 17's `MAINTAIN`
-   privilege and the platform's grants, the `rls_auto_enable` platform
-   function, and comments and line endings in 26 function bodies.
-7. `src/types/database.ts` needs no change.
-8. After step 8, `list_migrations` shows the 15 versions plus
-   `20261210165505`, and the Supabase Preview check on the PR does not fail
-   for a reason this PR adds.
+   replay and the hosted project: Nick's objects, `accept_invitation` (PR
+   #137's trailing migration), Postgres 17's `MAINTAIN` privilege and the
+   platform's grants, the `rls_auto_enable` platform function, and comments
+   and line endings in 26 function bodies.
+7. `src/types/database.ts` needs no change. This is implied by 2, not
+   tested separately: the types are generated from the hosted project,
+   whose schema doesn't change, and they list columns alphabetically, so
+   column position can't reach them.
+8. After step 8, `list_migrations` shows the 15 versions plus the trailing
+   ones, and nothing else.
 
 ## Commits
 
-1. `Add the migration flatten plan` (main agent): this file.
+1. `Add the migration flatten plan` (main agent): this file, and later its
+   audit rounds.
 2. `Flatten the migrations into 15 domain files` (main agent): the 15 new
    files, the 50 deletions. Builds and replays on its own.
 3. `Rename pgTAP files after their domains` (main agent): the five `git mv`s
@@ -228,12 +263,18 @@ the domain file instead.
 
 Steps outside commits:
 
-7. Open the PR as a draft, then ready for review once reviewer and security
-   pass.
-8. Hosted history repair: only after Eric says yes in the thread, and only
-   once the PR is approved and about to merge, so `main` and the hosted
-   history differ for minutes, not days. Re-run `list_migrations` first. If
-   the PR then doesn't merge, undo from the backup.
+7. Open the PR as a draft. Its body opens with "Draft on purpose: the
+   hosted history repair runs first, on Eric's yes. Review it as normal."
+8. Once reviewer and security pass and the PR is approved, ask Eric in the
+   thread for his yes to the hosted history repair (separately from the
+   approval, and quote his yes in this plan). Then re-run `list_migrations`,
+   export the 50 rows, run the repair, check `list_migrations`, and mark the
+   PR ready for review so it can merge. If it then doesn't merge, undo from
+   the backup.
+
+Recording the repair in this plan after reviewer and security pass is a
+docs-only commit to this file; it doesn't change the files they reviewed,
+so it doesn't void their passes (the reviewer re-checks the diff if asked).
 
 ## Unhappy paths
 
@@ -249,12 +290,31 @@ Steps outside commits:
   raises and rolls back; stop and tell Eric.
 - **The PR doesn't merge after the repair**: run the undo from the backup
   table; the hosted history is then exactly as before.
-- **Supabase Preview** replays the 15 files on a preview branch. If it fails
-  only because the hosted project has Nick's remote-only version (as it does
-  on every PR today), that's the existing failure, not this PR's.
-- **Concurrency on the hosted project**: none of the CI or deploy jobs write
-  `schema_migrations` except the Supabase integration, which only reads it
-  on PRs.
+- **The PR merges before the repair** (it shouldn't, as a draft): run the
+  repair at once. Its check 1 lists the 50 old versions explicitly, so it
+  doesn't depend on what `main` holds. Until it runs, other agents' database
+  work stops at the workflow's `list_migrations` comparison, which is the
+  safe outcome.
+- **The Supabase GitHub integration**: preview branches are off for PRs
+  (the check reports "skipped"), so it doesn't replay these files. On pushes
+  to `main` it compares the hosted history with `supabase/migrations/` and
+  today fails with "Remote migration versions not found in local migrations
+  directory" (Nick's version). After the repair and merge it reports the
+  same thing, for the same trailing versions, until #126 and #137 merge. It
+  never applies the 15 files, because the hosted history already has them.
+- **Concurrency on the hosted project**: no CI or deploy job writes
+  `schema_migrations`. The other session that applies migrations (the
+  security thread) is told before the repair runs.
+- **PR #140** generates a message allowlist from `supabase/migrations/` and
+  tests it. Two of its messages come only from the prototype
+  `create_service_region` that vanishes here. Whichever PR lands second runs
+  `pnpm db:messages` and commits the result.
+- **PR #139** edits `docs/database/README.md`, ADR 0001's status line and
+  `supabase/tests/README.md`. Whichever lands second resolves the conflicts.
+- **Old branches** `features/public-request` and `features/teams` carry a
+  `20261030220000_member_performance.sql` that was never applied (the hosted
+  history doesn't have it). They are abandoned; nothing here changes for
+  them.
 
 ## Out of scope
 
@@ -275,10 +335,11 @@ Steps outside commits:
 pnpm lint && pnpm check && pnpm exec vitest run --project unit && pnpm exec tsc --noEmit
 ```
 
-plus, for the schema (harness in the project's shared files, `flatten/`):
+plus, for the schema, from the repo root (it exits non-zero on any failed
+file, pgTAP check, seed or teardown, or fingerprint difference):
 
 ```
-bash flatten/replay.sh <old-dir> out-old supabase/tests && bash flatten/replay.sh supabase/migrations out-new supabase/tests && diff out-old/fingerprint.txt out-new/fingerprint.txt
+bash /mnt/project-files/flatten/prove.sh . e7d38fb
 ```
 
 ## Verification
@@ -292,7 +353,33 @@ bash flatten/replay.sh <old-dir> out-old supabase/tests && bash flatten/replay.s
 
 ## Audit log
 
-_Not yet audited._
+### Round 1 (`plan-auditor`): needs-changes, confidence high
+
+| #   | Blocking finding (recurring?)                                                                                                                      | Resolution                                                                                                                                                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The verify command had a placeholder, mixed working directories, read scripts from a scratch folder, and passed when pgTAP or the seed failed (no) | Fixed: `prove.sh` is self-contained, reads its own folder, runs old/new with and without Nick's migration and test, and exits non-zero on any failure or difference. The command is now exact |
+| 2   | The fingerprint skipped the `on_auth_user_created` trigger on `auth.users` (no)                                                                    | Fixed: triggers on `auth.users` are fingerprinted                                                                                                                                             |
+| 3   | The plan said the Supabase integration replays the files on PRs; it doesn't (no)                                                                   | Fixed: Unhappy paths describe what it does (skipped on PRs, history check on `main`); criterion 8 now checks `list_migrations`                                                                |
+| 4   | Nothing stopped a merge before the repair (no)                                                                                                     | Fixed: the PR stays a draft until the repair runs; a merged-first path is added, and the repair's guard lists the 50 versions explicitly                                                      |
+| 5   | ADR 0017 (and 0018) are taken by open PRs, and the index wasn't updated (no)                                                                       | Fixed: ADR 0019 plus its index row, re-checked at PR time                                                                                                                                     |
+
+- **Non-blocking, adopted**: one `do` block for atomicity; row shape copied
+  from existing rows (read on the hosted project: `created_by`,
+  `idempotency_key` and `rollback` null on repaired rows, one-element
+  `statements` on 26 rows); backup-table cleanup owner; #140 messages and
+  #139 conflicts; PG16 vs 17 noted (D5); factual slips (`database-client.ts`
+  cites no migration, `inputs.ts:3-4`, `billing.md:166`); D4 criterion
+  reworded and tests README; Nick's test added to criterion 5; criterion 7
+  marked as implied; old member-performance branches recorded; plan-mode
+  line explained; a repair-record commit doesn't void the passes.
+- **Process**: Eric approved the summary of this plan before the audit.
+  The round 1 fixes tighten the proof and the merge gate without changing
+  what ships or what runs on the hosted project, so they don't need a new
+  approval; Eric's yes to the hosted step is still asked separately.
+- **Unresolved**: the row shape question was settled by a read-only query
+  (above).
+- **Pre-existing**: Supabase Preview fails on `main` because of Nick's
+  remote-only version.
 
 ## Scope-change log
 
