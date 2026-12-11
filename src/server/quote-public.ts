@@ -5,6 +5,7 @@ import {
   getRequestHeaders,
   setResponseHeader,
 } from '@tanstack/react-start/server'
+import { isAuthSessionMissingError } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { quoteTokenSchema } from '#/integrations/quotes/public.schemas'
 import { createSupabaseServerClient } from '#/lib/supabase/server'
@@ -18,23 +19,29 @@ const TEAM_DECISION_MESSAGE =
 const TEAM_POST_MESSAGE =
   "You're signed in to this company's team account. Only the customer can post here; reply from the quote in the CRM."
 
-// The signed-in user on /q, if any. getUser() runs only when a Supabase auth
-// cookie is present; a failed or invalid session counts as none (like a
-// private window, and still audited) and is reported.
+// A Supabase session cookie, whole (sb-<ref>-auth-token) or chunked
+// (sb-<ref>-auth-token.0). The PKCE sb-<ref>-auth-token-code-verifier cookie
+// holds no session, so it doesn't count.
+const SESSION_COOKIE = /^sb-.+-auth-token(?:\.\d+)?$/
+
+// The signed-in user on /q, if any. getUser() runs only when a Supabase
+// session cookie is present; a failed or invalid session counts as none (like
+// a private window, and still audited). Failures are reported, except a
+// missing session, which is just a signed-out viewer.
 async function sessionUserId() {
-  const hasSession = Object.keys(getCookies()).some(
-    (name) => name.startsWith('sb-') && name.includes('-auth-token'),
+  const hasSession = Object.keys(getCookies()).some((name) =>
+    SESSION_COOKIE.test(name),
   )
   if (!hasSession) return null
   try {
     const { data, error } = await createSupabaseServerClient().auth.getUser()
     if (error) {
-      Sentry.captureException(error)
+      if (!isAuthSessionMissingError(error)) Sentry.captureException(error)
       return null
     }
     return data.user.id
   } catch (error) {
-    Sentry.captureException(error)
+    if (!isAuthSessionMissingError(error)) Sentry.captureException(error)
     return null
   }
 }

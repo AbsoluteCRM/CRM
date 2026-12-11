@@ -1,3 +1,4 @@
+import { AuthSessionMissingError } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -119,6 +120,13 @@ describe('requestAudit', () => {
     })
     expect(state.getUser).not.toHaveBeenCalled()
   })
+  it('does not count the PKCE code-verifier cookie as a session', async () => {
+    state.cookies = { 'sb-project-auth-token-code-verifier': 'verifier' }
+    await expect(requestAudit()).resolves.toMatchObject({
+      sessionUserId: null,
+    })
+    expect(state.getUser).not.toHaveBeenCalled()
+  })
   it('returns the signed-in user when an auth cookie is present', async () => {
     state.cookies = { 'sb-project-auth-token': 'session' }
     state.getUser.mockResolvedValue({
@@ -144,5 +152,18 @@ describe('requestAudit', () => {
       sessionUserId: null,
     })
     expect(state.capture).toHaveBeenCalledTimes(2)
+  })
+  it('treats a missing session as signed out without reporting it', async () => {
+    state.cookies = { 'sb-project-auth-token': 'session' }
+    const missing = new AuthSessionMissingError()
+    state.getUser.mockResolvedValue({ data: { user: null }, error: missing })
+    await expect(requestAudit()).resolves.toMatchObject({
+      sessionUserId: null,
+    })
+    state.getUser.mockRejectedValue(missing)
+    await expect(requestAudit()).resolves.toMatchObject({
+      sessionUserId: null,
+    })
+    expect(state.capture).not.toHaveBeenCalled()
   })
 })
