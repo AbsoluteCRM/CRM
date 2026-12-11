@@ -15,6 +15,9 @@ const data = {
   currency: 'CAD',
   organization_name: 'Green Yard',
   client_name: 'Alex Rivera',
+  viewer_is_staff: false,
+  approved_via: null,
+  approved_at: null,
   lines: [
     {
       id: '0198f0a0-0000-7000-8000-000000000001',

@@ -31,6 +31,12 @@ export const publicQuoteSchema = z.object({
   currency: z.string().length(3),
   organization_name: z.string(),
   client_name: z.string(),
+  /** The viewer is signed in to an active member of the quote's company. */
+  viewer_is_staff: z.boolean(),
+  approved_via: z
+    .enum(['customer_link', 'customer_account', 'staff_phone'])
+    .nullable(),
+  approved_at: z.string().nullable(),
   lines: z.array(
     z.object({
       id: z.uuid(),

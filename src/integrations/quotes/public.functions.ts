@@ -4,7 +4,7 @@ import {
   quoteMessageBodySchema,
   quoteMessageCursorSchema,
 } from './public.schemas'
-import { bearer, publicQuoteRequest } from '#/server/quote-public'
+import { bearer, publicQuoteRequest, requestAudit } from '#/server/quote-public'
 import {
   decidePublicQuote,
   getPublicQuote,
@@ -17,8 +17,8 @@ const identity = (data: unknown) => data
 export const getQuote = createServerFn({ method: 'POST' })
   .validator(identity)
   .handler(({ data }) =>
-    publicQuoteRequest('quote.public.get', data, bearer, (input) =>
-      getPublicQuote(input.token),
+    publicQuoteRequest('quote.public.get', data, bearer, async (input) =>
+      getPublicQuote(input.token, (await requestAudit()).sessionUserId),
     ),
   )
 export const listMessages = createServerFn({ method: 'POST' })
@@ -41,15 +41,20 @@ export const postMessage = createServerFn({ method: 'POST' })
         body: quoteMessageBodySchema,
         clientMessageId: z.uuid(),
       }),
-      (input) =>
-        postPublicMessage(input.token, input.body, input.clientMessageId),
+      async (input) =>
+        postPublicMessage(
+          input.token,
+          input.body,
+          input.clientMessageId,
+          (await requestAudit()).sessionUserId,
+        ),
     ),
   )
 export const approve = createServerFn({ method: 'POST' })
   .validator(identity)
   .handler(({ data }) =>
-    publicQuoteRequest('quote.public.approve', data, bearer, (input) =>
-      decidePublicQuote(input.token, 'approve'),
+    publicQuoteRequest('quote.public.approve', data, bearer, async (input) =>
+      decidePublicQuote(input.token, 'approve', null, await requestAudit()),
     ),
   )
 export const decline = createServerFn({ method: 'POST' })
@@ -59,6 +64,12 @@ export const decline = createServerFn({ method: 'POST' })
       'quote.public.decline',
       data,
       bearer.extend({ reason: z.string().trim().max(1000).nullish() }),
-      (input) => decidePublicQuote(input.token, 'decline', input.reason),
+      async (input) =>
+        decidePublicQuote(
+          input.token,
+          'decline',
+          input.reason,
+          await requestAudit(),
+        ),
     ),
   )
