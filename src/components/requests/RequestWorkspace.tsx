@@ -357,7 +357,6 @@ function BuilderView({
         onConfirm={builder.recordPhoneApproval}
       />
       <QuoteEditor
-        key={`${organizationId}:${quoteId}`}
         recipient={quote.data.recipient.email}
         onSend={builder.send}
         data={quote.data}
@@ -377,7 +376,6 @@ function BuilderView({
         </p>
       )}
       <QuoteConversation
-        key={`${organizationId}:${quoteId}`}
         messages={builder.history}
         disabled={!writable}
         loading={builder.messages.isPending}

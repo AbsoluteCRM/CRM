@@ -208,6 +208,12 @@ export const SentRecordPhoneApproval: Story = {
     await expect(
       canvas.queryByRole('button', { name: 'Mark approved by phone' }),
     ).toBeNull()
+    // The re-render after approval must not leave a stale editor or
+    // conversation beside the live one.
+    await expect(
+      canvas.getAllByRole('heading', { name: 'Totals' }),
+    ).toHaveLength(1)
+    await expect(canvas.getAllByLabelText('Quote messages')).toHaveLength(1)
   },
 }
 
