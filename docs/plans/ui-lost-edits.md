@@ -209,4 +209,6 @@ Definition of done per PR: the verify command on the PR head in the main checkou
 
 ## Scope-change log
 
-_None._
+- **2026-12-11, review follow-up (PR 1)**: no design-record screenshots were captured because the hosted database is unreachable from the implementation environment; the ui.md files say so.
+- **2026-12-11, tests not added** (acceptance 1): U-02 JobDrawer tab persistence and dirty-close, U-16 `key={date}`, U-18 object-URL release and input reset, U-15 demo toast and `?new` gating, and D4 role gating and lazy loading in `Header` all sit in components that call `useOrganization`, tRPC or the route, whose providers are not exported or storied (`OrganizationContext`/`AuthContext` are private to files outside PR 1's ownership; a `JobFormModal` story failed with "useOrganization must be used within an OrganizationProvider"). Covered instead: `ConfirmDiscard`, Escape-blur ordering, the settings dirty callback, `pickableCrews` (S-04), `searchResults` (D4 matching), `PageShell` (U-20). Worth a follow-up that exports a test provider.
+- **2026-12-11**: the JobDrawer no longer counts date and start time as unsaved drafts (they save on blur); only completion notes and photos do.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,6 +19,7 @@ import { useTRPC } from '#/integrations/trpc/react'
 import {
   detectConflicts,
   isOpen,
+  pickableCrews,
   rowEnd,
   useJobBoard,
   useJobMutations,
@@ -88,22 +89,15 @@ export default function JobDrawer({
   )
   const jobs = useJobMutations()
   // Unsaved edits in the mounted tab panels; closing with any asks first.
-  const [dirty, setDirty] = useState({ overview: false, completion: false })
+  const [completionDirty, setCompletionDirty] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
-  const anyDirty = dirty.overview || dirty.completion
+  // Date and start time save on blur, so only notes and photos can be lost.
+  const anyDirty = completionDirty
   const requestClose = () => {
     if (confirmingClose) return
     if (anyDirty) setConfirmingClose(true)
     else onClose()
   }
-  const setOverviewDirty = useCallback(
-    (overview: boolean) => setDirty((d) => ({ ...d, overview })),
-    [],
-  )
-  const setCompletionDirty = useCallback(
-    (completion: boolean) => setDirty((d) => ({ ...d, completion })),
-    [],
-  )
 
   if (!job) {
     const loading = visit.isLoading || day.isLoading
@@ -229,7 +223,6 @@ export default function JobDrawer({
           board={board}
           editable={editable}
           conflicts={conflicts.map((c) => c.message)}
-          onDirtyChange={setOverviewDirty}
         />
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Card className="p-4">
@@ -406,29 +399,17 @@ function Overview({
   board,
   editable,
   conflicts,
-  onDirtyChange,
 }: {
   job: JobRow
   board: JobBoard | undefined
   editable: boolean
   conflicts: Array<string>
-  onDirtyChange: (dirty: boolean) => void
 }) {
   const access = useRole()
   const jobs = useJobMutations()
   const [date, setDate] = useState(job.date)
   const [start, setStart] = useState(job.start)
-  const dirty = date !== job.date || start !== job.start
-  useEffect(() => {
-    onDirtyChange(dirty)
-    return () => onDirtyChange(false)
-  }, [dirty, onDirtyChange])
-  // Disabled crews take no new work, so they aren't offered. The visit's
-  // current crew stays listed so the select never goes blank.
-  const crews = (board?.crews ?? []).filter(
-    (c) =>
-      (c.memberIds.length > 0 && c.disabledAt === null) || c.id === job.crewId,
-  )
+  const crews = pickableCrews(board?.crews ?? [], job.crewId)
 
   const saveDate = async () => {
     if (!date || date === job.date) return
@@ -768,6 +749,8 @@ function CompletionTab({
             disabled={jobs.pending}
             onClick={async () => {
               if (await jobs.complete(job.id, notes)) {
+                // The server stores trimmed notes.
+                setNotes(notes.trim())
                 toast(`${job.number} completed`)
                 onDone()
               }

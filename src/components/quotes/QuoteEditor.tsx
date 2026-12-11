@@ -355,13 +355,14 @@ function DetailsCard({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const saved = await onSave({
-      title,
+      title: title.trim(),
       message: message.trim() || null,
       conditions: conditions.trim() || null,
       validUntil: validUntil || null,
     })
     // Reset the draft to what was stored, only once the save succeeded.
     if (saved) {
+      setTitle(title.trim())
       setMessage(message.trim())
       setConditions(conditions.trim())
     }

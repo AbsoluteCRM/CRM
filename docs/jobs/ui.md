@@ -98,8 +98,9 @@ already on the job).
 
 - The Overview and "Photos & completion" panels stay mounted, so a typed date,
   time, completion note or picked photo survives switching tabs. Closing the
-  drawer (X, backdrop or Escape) with unsaved edits asks "Discard unsaved
-  changes?". Escape first blurs the focused field so blur-saved fields save.
+  drawer (X, backdrop or Escape) with an unsaved completion note or picked
+  photos asks "Discard unsaved changes?". Date and start time save when the
+  field loses focus, so they never count as unsaved. Escape first blurs the focused field so blur-saved fields save.
 - The crew select hides disabled crews (they take no new work). The visit's
   current crew stays listed even if it is disabled, so the select never goes
   blank.

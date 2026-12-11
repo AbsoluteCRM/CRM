@@ -199,6 +199,39 @@ export const KeepsDetailsDraftWhenALineSaves: Story = {
   },
 }
 
+const savedTitles: Array<string> = []
+
+export const TrimmedTitleIsNotLeftUnsaved: Story = {
+  render: (args) => {
+    const [data, setData] = useState(args.data)
+    return (
+      <QuoteEditor
+        {...args}
+        data={data}
+        onSaveDetails={(input) => {
+          savedTitles.push(input.title)
+          // The server stores the trimmed title.
+          setData({ ...data, quote: { ...data.quote, title: input.title } })
+          return Promise.resolve(true)
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Fall cleanup ')
+    await userEvent.click(canvas.getByRole('button', { name: 'Save details' }))
+    await expect(savedTitles.at(-1)).toBe('Fall cleanup')
+    await expect(canvas.getByLabelText('Title')).toHaveValue('Fall cleanup')
+    // Not dirty any more, so sending is not blocked as "unsaved".
+    await expect(
+      canvas.getByRole('button', { name: 'Save details' }),
+    ).toBeDisabled()
+  },
+}
+
 export const Empty: Story = {
   args: {
     data: {

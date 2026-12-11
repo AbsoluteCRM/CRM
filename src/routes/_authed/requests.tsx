@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import PageShell from '#/components/crm/PageShell'
 import { Alert, Btn, EmptyState } from '#/components/crm/ui'
@@ -16,6 +16,7 @@ export const Route = createFileRoute('/_authed/requests')({
 
 function RequestsPage() {
   const { id: selectedId } = Route.useSearch()
+  const navigate = useNavigate()
   const { organization, permissions, isLoading, error } = useOrganization()
   const canView = permissions.includes('manageRequests')
   const { requests } = useRequests(
@@ -74,9 +75,16 @@ function RequestsPage() {
         </p>
       ) : (
         <RequestsPanel
-          key={`${organization.id}:${selectedId ?? ''}`}
+          key={organization.id}
           requests={requests.data}
           initialSelectedId={selectedId}
+          onSelectedChange={(id) =>
+            void navigate({
+              to: '/requests',
+              search: { id: id ?? undefined },
+              replace: true,
+            })
+          }
           renderWorkspace={(request) => (
             <RequestWorkspace
               key={`${organization.id}:${request.id}`}

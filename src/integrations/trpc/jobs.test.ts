@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORG, fake } from './test/fake-supabase'
 import {
   detectConflicts,
+  pickableCrews,
   localDateTime,
   parsePoint,
   uiStatus,
@@ -729,5 +730,29 @@ describe('jobs.updateNotes / reorderRoute', () => {
         planned_departure: '2026-11-30T15:50:00.000Z',
       },
     ])
+  })
+})
+
+describe('pickableCrews', () => {
+  const crew = (id: string, over: Partial<JobCrew> = {}): JobCrew => ({
+    id,
+    name: id,
+    color: null,
+    vehicle: null,
+    yard: null,
+    memberIds: ['m1'],
+    leadId: null,
+    disabledAt: null,
+    ...over,
+  })
+
+  it('hides disabled and empty crews but keeps the current one', () => {
+    const crews = [
+      crew('a'),
+      crew('off', { disabledAt: '2026-11-01T00:00:00Z' }),
+      crew('empty', { memberIds: [] }),
+    ]
+    expect(pickableCrews(crews, null).map((c) => c.id)).toEqual(['a'])
+    expect(pickableCrews(crews, 'off').map((c) => c.id)).toEqual(['a', 'off'])
   })
 })

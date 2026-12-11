@@ -133,8 +133,9 @@ independent of the service's visit frequency.
 
 `/requests?id=<request id>` opens that request's drawer. If the default "Open"
 filter would hide it (for example a rejected or converted request), the list
-switches to "All". Links from the header search, the notification menu and the
-dashboard use this.
+switches to "All". Links from the header search and the notification menu use this. Closing
+the drawer clears the id from the URL, so picking the same request again
+reopens it. The dashboard's Requests links open the list without an id.
 
 ## Header search
 

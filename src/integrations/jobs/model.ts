@@ -219,6 +219,22 @@ export function serviceNames(row: Pick<JobRow, 'services' | 'title'>) {
  * Same-crew visits on the same day whose time slots overlap. Keyed by visit
  * id; each message names the other job.
  */
+/**
+ * Crews a visit can be assigned to: crews with members that aren't disabled
+ * (they take no new work). The visit's current crew always stays listed so a
+ * select showing it never goes blank.
+ */
+export function pickableCrews(
+  crews: Array<JobCrew>,
+  currentCrewId: string | null,
+) {
+  return crews.filter(
+    (c) =>
+      c.id === currentCrewId ||
+      (c.memberIds.length > 0 && c.disabledAt === null),
+  )
+}
+
 export function detectConflicts(rows: Array<JobRow>, crews: Array<JobCrew>) {
   const out = new Map<string, Array<{ message: string }>>()
   const crewName = (id: string) =>

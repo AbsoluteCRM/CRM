@@ -64,11 +64,14 @@ const OPEN_STATUSES: Array<RequestStatus> = [
 export default function RequestsPanel({
   requests,
   initialSelectedId,
+  onSelectedChange,
   renderWorkspace,
 }: {
   requests: Array<RequestRow>
   /** Opens this request on first render (a link from the header or dashboard). */
   initialSelectedId?: string
+  /** Called with null when the drawer closes, so a link's id can be cleared. */
+  onSelectedChange?: (id: string | null) => void
   /** Rendered in the request drawer under the details, e.g. the quote builder. */
   renderWorkspace?: (request: RequestRow) => ReactNode
 }) {
@@ -81,6 +84,16 @@ export default function RequestsPanel({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSelectedId ?? null,
   )
+  // A new link target (e.g. from the header search) opens its request.
+  const [seenLink, setSeenLink] = useState(initialSelectedId)
+  if (seenLink !== initialSelectedId) {
+    setSeenLink(initialSelectedId)
+    if (initialSelectedId) {
+      setSelectedId(initialSelectedId)
+      const linked = requests.find((r) => r.id === initialSelectedId)
+      if (linked && !OPEN_STATUSES.includes(linked.status)) setFilter('all')
+    }
+  }
   const selected = requests.find((r) => r.id === selectedId) ?? null
   const counts = useMemo(() => {
     const result: Partial<Record<RequestStatus, number>> = {}
@@ -276,7 +289,10 @@ export default function RequestsPanel({
         <RequestDetails
           request={selected}
           workspace={renderWorkspace?.(selected)}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            setSelectedId(null)
+            onSelectedChange?.(null)
+          }}
         />
       )}
     </>
