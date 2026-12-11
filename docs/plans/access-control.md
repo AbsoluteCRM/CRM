@@ -483,7 +483,7 @@ review. Branches: `feat/access-control` (1), `feat/access-control-data` (2),
 - [x] Migration (`supabase/migrations/…`), phases 1–4
 - [x] RLS policies / pgTAP tests
 - [x] `docs/database` (`rls.md`, `tables/tenancy.md`, `tables/catalog-tax.md`,
-      `tables/billing.md`, ERD, new ADR 0017 "Permission-based access
+      `tables/billing.md`, ERD, new ADR 0020 "Permission-based access
       control")
 - [x] Types (`pnpm db:types`)
 - [x] Middleware (`organizationProcedure`, `requireOrgPermission`)
@@ -602,7 +602,7 @@ Phase 1 (this branch), in order:
 
 1. `Add access-control plan` (main agent): this file.
 2. `Add permission catalog and role bundles` (main agent): migration, apply,
-   rename, `pnpm db:types`, `docs/database` (ADR 0017, `rls.md` helpers,
+   rename, `pnpm db:types`, `docs/database` (ADR 0020, `rls.md` helpers,
    `tables/tenancy.md`).
 3. `Resolve permissions in tRPC context` (implementer): `init.ts`,
    `requireOrgPermission`, procedure gate mapping, optimizer runner, tests.
