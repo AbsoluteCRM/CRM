@@ -671,6 +671,10 @@ export const ChangeCrew: Story = {
 type Server = {
   board: Board
   failing: Set<string>
+  // Calls to these paths wait for `release`, so a story can see the
+  // optimistic state before the answer arrives, however slow the machine.
+  holding: Set<string>
+  held: Array<() => void>
   calls: Array<[string, unknown]>
   optimizer: OptimizerInfo
   run: OptimizationRun | null
@@ -680,6 +684,8 @@ function newServer(failing: Array<string> = []): Server {
   return {
     board: { routes: seedRoutes(), available: seedPool() },
     failing: new Set(failing),
+    holding: new Set(),
+    held: [],
     calls: [],
     optimizer: { available: true, provider: 'vroom', reason: null },
     run: null,
@@ -831,8 +837,7 @@ function ServerProviders({
         () =>
           ({ op }) =>
             observable((observer) => {
-              // A beat of latency, so optimistic state is observable.
-              const timer = setTimeout(() => {
+              const respond = () => {
                 try {
                   observer.next({
                     result: {
@@ -850,7 +855,18 @@ function ServerProviders({
                     ),
                   )
                 }
-              }, 30)
+              }
+              if (server.holding.has(op.path)) {
+                let cancelled = false
+                server.held.push(() => {
+                  if (!cancelled) respond()
+                })
+                return () => {
+                  cancelled = true
+                }
+              }
+              // A beat of latency, so optimistic state is observable.
+              const timer = setTimeout(respond, 30)
               return () => clearTimeout(timer)
             }),
       ],
@@ -890,6 +906,12 @@ function liveStory(
     ),
     play: (ctx) => play(ctx, server),
   }
+}
+
+// Answers every held call, in the order they were made.
+const release = (server: Server) => {
+  server.holding.clear()
+  for (const answer of server.held.splice(0)) answer()
 }
 
 const countOf = (server: Server, path: string) =>
@@ -1002,12 +1024,14 @@ export const LiveFailedMoveRollsBack = liveStory(
   async ({ canvasElement }, server) => {
     const c = within(canvasElement)
     await loaded(c)
+    server().holding.add('routes.moveStop')
     drop(canvasElement, 'South crew', { kind: 'stop', id: 'stop-1' })
     await expect(
       await region(canvasElement, 'South crew').findByRole('article', {
         name: 'Visit Eleanor Mitchell',
       }),
     ).toBeVisible()
+    release(server())
     // The server refuses; the board returns to what the server holds.
     await waitFor(() =>
       expect(
@@ -1668,12 +1692,14 @@ export const LiveFailedPublishedAddRollsBack = liveStory(
     await expect(await north.findByText('Published')).toBeVisible()
 
     const readsBeforeAdd = countOf(server(), 'routes.list')
+    server().holding.add('routes.addStop')
     await userEvent.click(
       c.getByRole('button', { name: 'Add Oliver Bennett to route' }),
     )
     await expect(
       await north.findByRole('article', { name: 'Visit Oliver Bennett' }),
     ).toBeVisible()
+    release(server())
 
     const pool = region(canvasElement, 'Available jobs')
     await expect(
