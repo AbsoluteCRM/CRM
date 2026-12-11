@@ -198,12 +198,20 @@ const CAPTCHA_FAILED = {
 }
 
 /**
- * Cloudflare Turnstile check. Skipped when TURNSTILE_SECRET_KEY isn't set
- * (local development); the honeypot and rate limit still apply.
+ * Cloudflare Turnstile check. Outside production it is skipped when
+ * TURNSTILE_SECRET_KEY isn't set (local development); the honeypot and rate
+ * limit still apply. In production a missing key refuses every submission,
+ * so a lost secret can't quietly switch the bot check off.
  */
 export async function verifyCaptcha(token: string | null, headers: Headers) {
   const secret = env.TURNSTILE_SECRET_KEY
-  if (!secret) return
+  if (!secret) {
+    if (process.env.NODE_ENV !== 'production') return
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Portal is not configured',
+    })
+  }
   if (!token) throw new TRPCError(CAPTCHA_FAILED)
   const body = new URLSearchParams({ secret, response: token })
   const ip = headers.get('x-real-ip')?.trim()
