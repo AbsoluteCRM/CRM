@@ -81,6 +81,10 @@ Agent defaults (minor; the user may veto them):
   feature, and the hosted comparison (criterion 6) covers the real platform.
   If PR #139 (local Supabase database tests in CI) lands first, its replay
   on real Supabase 17 runs too.
+- **D7**: ADR 0019 says the never-edit rule (ADR 0001) holds for good from
+  the first real tenant on, so there is no third flatten after launch. This
+  is a new standing rule, so it's put to Eric with the PR and dropped if he
+  says no.
 - **D6**: ADR number 0019. Open PRs #140 and #139 already take 0017 and
   0018; the number is checked again when the PR opens. The ADR index
   (`docs/database/decisions/README.md`) gets its row.
@@ -109,7 +113,7 @@ Agent defaults (minor; the user may veto them):
 
 - [x] Migration (`supabase/migrations/…`)
 - [x] RLS policies / pgTAP tests (renames only; policies unchanged)
-- [x] `docs/database` (README, tables provenance, ADR 0017)
+- [x] `docs/database` (README, tables provenance, ADR 0019)
 - [ ] Types (`pnpm db:types`): unchanged, checked (see Verification)
 - [ ] Middleware
 - [ ] tRPC procedures
@@ -166,8 +170,10 @@ use), so any failed check rolls back everything:
 
 1. Raise unless the table holds all 50 old versions, listed explicitly in
    the block (not read from `main`), and none of the 15 new ones. Versions
-   after `20261210160015` (Nick's `20261210165505`, the security thread's
-   `20261211142218`, anything newer) are left alone.
+   not in that list (Nick's `20261210165505`, the security thread's
+   `20261211142218`, anything newer) are left alone. "Trailing" always means
+   "not one of the 50", never a version range, because one of the 50
+   (`20261210192112`) sorts after the new ones.
 2. Copy the 50 rows into `supabase_migrations.schema_migrations_flatten_backup`.
 3. Delete the 50 rows.
 4. Insert the 15 rows: `version`, `name`, `statements` = the file's text as
@@ -201,7 +207,7 @@ the stored `statements` would be rewritten in the same way.
   when the never-edit rule takes over for good (from the first real tenant).
 - Not touched here, because Nick's #126 changes them: `CLAUDE.md` ("rebaselined
   2026-10-07"), `docs/process/feature-workflow.md`, `docs/database/rls.md`.
-  A follow-up after #126 merges updates those two mentions.
+  A follow-up after #126 merges updates the mentions in those three files.
 - Old plans in `docs/plans/` keep their file names: they are the record of
   what was done then.
 
@@ -223,8 +229,9 @@ migration or test file names; they cite the domain file instead.
    order, domain and composite type, policy (public, private, storage),
    trigger, comment, default privilege, schema ACL, extension, publication
    membership, storage bucket and cron job. Column position is the one
-   allowed difference, and a second check lists every column whose position
-   differs so the reviewer can see it is only the folded-in ones.
+   allowed difference; `prove.sh` prints the old and new column order of
+   each table where it differs, so the reviewer can see it is only the
+   folded-in columns that moved.
 3. All 18 pgTAP files pass on the new replay (625 checks today).
 4. `supabase/seed.sql` loads without error on both replays (it calls the app's
    own functions, so it exercises them end to end; its counts vary run to run
@@ -256,7 +263,7 @@ migration or test file names; they cite the domain file instead.
 3. `Rename pgTAP files after their domains` (main agent): the five `git mv`s
    and the comments in test files that cite migration names.
 4. `Point comments and docs at the domain files` (main agent): code
-   comments, `docs/database` README and tables, ADR 0017.
+   comments, `docs/database` README and tables, ADR 0019.
 5. `Record the flatten audit and review verdicts` (main agent).
 6. (After Eric's yes, before the merge) the hosted history repair, step 8
    below. It is not a commit; the PR body and this plan record when it ran.
@@ -265,7 +272,8 @@ Steps outside commits:
 
 7. Open the PR as a draft. Its body opens with "Draft on purpose: the
    hosted history repair runs first, on Eric's yes. Review it as normal."
-8. Once reviewer and security pass and the PR is approved, ask Eric in the
+8. Once reviewer and security pass and the PR is approved (a GitHub review
+   on the draft, or Eric's word in the thread), ask Eric in the
    thread for his yes to the hosted history repair (separately from the
    approval, and quote his yes in this plan). Then re-run `list_migrations`,
    export the 50 rows, run the repair, check `list_migrations`, and mark the
@@ -303,14 +311,24 @@ so it doesn't void their passes (the reviewer re-checks the diff if asked).
   same thing, for the same trailing versions, until #126 and #137 merge. It
   never applies the 15 files, because the hosted history already has them.
 - **Concurrency on the hosted project**: no CI or deploy job writes
-  `schema_migrations`. The other session that applies migrations (the
-  security thread) is told before the repair runs.
+  `schema_migrations`. Nick and the security thread (the others who apply
+  migrations) are told before the repair runs. Between the repair and the
+  merge, other branches' `list_migrations` comparison and the CLI's
+  `db push` see the 15 as unknown, so the repair runs only when Eric is
+  ready to merge straight after.
+- **The backup table can't be created** (the role lacks `create` on
+  `supabase_migrations`): the block rolls back. Check
+  `has_schema_privilege('supabase_migrations', 'CREATE')` read-only before
+  asking Eric, and if it's false, keep the backup only as the exported file.
 - **PR #140** generates a message allowlist from `supabase/migrations/` and
   tests it. Two of its messages come only from the prototype
   `create_service_region` that vanishes here. Whichever PR lands second runs
   `pnpm db:messages` and commits the result.
-- **PR #139** edits `docs/database/README.md`, ADR 0001's status line and
-  `supabase/tests/README.md`. Whichever lands second resolves the conflicts.
+- **PRs #139 and #140** edit the ADR index (`decisions/README.md`), and
+  #139 also edits ADR 0001's status line, `supabase/tests/README.md` and
+  `optimizer_apply_results_test.sql`. Whichever lands second resolves the
+  conflicts. #137 edits `review_fixes_test.sql`, which D4 renames; after a
+  merge, check its edit sits in `billing_scheduling_test.sql`.
 - **Old branches** `features/public-request` and `features/teams` carry a
   `20261030220000_member_performance.sql` that was never applied (the hosted
   history doesn't have it). They are abandoned; nothing here changes for
@@ -335,11 +353,14 @@ so it doesn't void their passes (the reviewer re-checks the diff if asked).
 pnpm lint && pnpm check && pnpm exec vitest run --project unit && pnpm exec tsc --noEmit
 ```
 
-plus, for the schema, from the repo root (it exits non-zero on any failed
-file, pgTAP check, seed or teardown, or fingerprint difference):
+plus, for the schema, from the repo root. It compares the working tree with
+the merge base of `HEAD` and `origin/main` (the last `main` merged in, which
+still has the old files and any trailing ones), adds Nick's photos migration
+and test only when neither side has them, and exits non-zero on any failed
+file, pgTAP check, seed or teardown, or fingerprint difference:
 
 ```
-bash /mnt/project-files/flatten/prove.sh . e7d38fb
+bash /mnt/project-files/flatten/prove.sh .
 ```
 
 ## Verification
@@ -380,6 +401,24 @@ bash /mnt/project-files/flatten/prove.sh . e7d38fb
   (above).
 - **Pre-existing**: Supabase Preview fails on `main` because of Nick's
   remote-only version.
+
+### Round 2 (`plan-auditor`): needs-changes, confidence high
+
+| #   | Blocking finding (recurring?)                                                                                                 | Resolution                                                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The proof was pinned to `e7d38fb` and always added Nick's file, so it would fail falsely once `main` gained #126 or #137 (no) | Fixed: `prove.sh` defaults to the merge base with `origin/main` and adds the photos files only when neither side has them; Verify command updated |
+| 2   | Two lines still said ADR 0017 (yes, residual of round 1 #5)                                                                   | Fixed: every mention is 0019                                                                                                                      |
+
+- **Non-blocking, adopted**: "trailing" defined as "not one of the 50" in
+  the repair; backup-table privilege check and fallback; Nick told before
+  the repair and the repair run only when a merge follows; D7 (never-edit
+  from the first tenant) listed as a default Eric can veto; #139/#140/#137
+  conflict notes corrected; column-order output now shows the columns;
+  "approved" on a draft defined; "three files".
+- **Process**: the auditor asked whether Eric's pre-audit approval stands.
+  The audit rounds changed how the result is proven and gated, not what
+  ships or what runs on the hosted project; logged here as relying on his
+  approval, and he sees this plan when asked for the hosted step.
 
 ## Scope-change log
 
