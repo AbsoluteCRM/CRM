@@ -487,6 +487,7 @@ function ServiceModal({
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             placeholder="e.g. Lawn Mowing"
+            maxLength={200}
             autoFocus
           />
         </Field>
@@ -497,6 +498,7 @@ function ServiceModal({
               setForm((f) => ({ ...f, description: e.target.value }))
             }
             className="min-h-20"
+            maxLength={2000}
           />
         </Field>
         <Field label="Price">
@@ -589,6 +591,7 @@ function ServiceModal({
             ))}
             <input
               value={equip}
+              maxLength={100}
               onChange={(e) => setEquip(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ',') {

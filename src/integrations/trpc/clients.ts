@@ -207,7 +207,7 @@ export const clientsRouter = {
           status: z.enum(['active', 'inactive', 'lead']).optional(),
           email: emailField,
           phone: phoneField,
-          notes: z.string().nullable().optional(),
+          notes: z.string().max(10_000).nullable().optional(),
           company_name: z.string().trim().max(200).optional(),
           /** Null removes the address. */
           address: clientAddressInput.nullable().optional(),
