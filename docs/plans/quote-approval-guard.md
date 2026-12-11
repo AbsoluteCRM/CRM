@@ -179,8 +179,9 @@ key)`, with a pgTAP test that no public function body keeps a role
   (`fix/db-error-allowlist`) shows clients only messages listed in a
   generated `messages.gen.ts`, regenerated with `pnpm db:messages`, and a
   staleness test fails CI until it is rerun after a new `raise`.
-- ADR numbers: 0016 is the last on `main`; the plans of PRs #139, #140 and
-  #142 each claim ADR 0017.
+- ADR numbers: 0016 is the last on `main`. PR #140 takes 0017 and PR #139
+  takes 0018 (both built), so this PR takes 0019, and PR #142's plan moves
+  to 0020.
 - Remote migrations = repo migrations plus `visit_completion_photos` (open
   PR #126), as expected.
 
@@ -301,6 +302,15 @@ agent defaults above.
   follow-up PR or an added commit here. Recommended: block it, because the
   same "acting as the customer" problem applies to what the customer is
   recorded as having said.
+- **The window until the contract PR**: until the contract PR drops them,
+  the old `send_quote(uuid, text)` and `rotate_quote_token(uuid, text)` stay
+  callable by signed-in staff, so a staff member who calls the database API
+  directly could still set a link token of their choosing for that time.
+  The app itself stops using them in this PR. The contract PR follows once
+  this one is merged and deployed (its preconditions). The user may prefer
+  to shorten the window by revoking `authenticated` on the old two in this
+  PR's migration, at the cost of breaking any not-yet-redeployed server
+  during the deploy; the plan's default keeps them until the contract PR.
 
 ## Assumptions
 
@@ -327,7 +337,7 @@ agent defaults above.
       contract PR adds `<ts>_quote_approval_guard_contract.sql`)
 - [x] RLS policies / grants / pgTAP tests
 - [x] `docs/database` (`README.md`, `tables/quotes.md`, `tables/clients.md`,
-      `erd.md`)
+      `erd.md`, ADR 0019 and the decisions index)
 - [x] Types (`pnpm db:types`; must be redone after PR #126 merges)
 - [ ] Middleware (none: existing `requireOrgPermission`)
 - [x] tRPC procedures (`quotes.send`, `quotes.retryDelivery`, `quotes.get`,
@@ -819,9 +829,17 @@ new fields, plus a sent-quote story with and without the permission.
   membership and role in SQL, because `auth.uid()` is null under the
   service role; the procedure still checks the permission first. First use:
   `send_quote_as` and `rotate_quote_token_as`. It is an exception to ADR
-  0009's per-request-client rule, recorded here rather than in a new ADR
-  because 0017 is already claimed by the plans of PRs #139, #140 and #142.
-  (PR #140 adds another Conventions bullet; keep both on merge.)
+  0009's per-request-client rule, so it is recorded in a new ADR (next
+  bullet) and the Conventions bullet links it. (PR #140 adds another
+  Conventions bullet; keep both on merge.)
+- `docs/database/decisions/0019-service-role-rpcs-behind-staff-procedures.md`
+  (new): amends ADR 0009 with the rule above, why the raw link token must
+  not reach the staff caller, the conditions (explicit actor id, membership
+  and role re-checked in SQL, permission checked first in the procedure,
+  `service_role` only), and the first use. Its row goes in
+  `docs/database/decisions/README.md`. ADR 0009's own status line is a
+  #126 file, so its "Amended by 0019" note waits for #126 to merge
+  (Out of scope).
 - `docs/database/tables/quotes.md`: channel enum, new columns and check,
   trigger rules, `quote_approval_networks`, the new functions and grants,
   the old signatures marked "deprecated, dropped by
@@ -925,9 +943,18 @@ that plan):
    commit succeeded with `DEPLOY_ENABLED = true`, or `DEPLOY_ENABLED` is off
    and no server runs an older build (ask the user if unsure).
 3. No open PR branch calls the old names:
-   `git grep -nE "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'|public\.(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)\(" origin/<branch> -- src supabase/tests supabase/seed.sql`
-   is empty for every open PR, after each has merged `main` in. A branch
-   that still calls them is asked to merge `main` first.
+   `git grep -nE "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'|public\.(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)\(" origin/<branch> -- src supabase/tests supabase/seed.sql ':!supabase/tests/quote_approval_guard_test.sql'`
+   is empty for every open PR, after each has merged `main` in. This PR's
+   own test file is excluded because it names the old signatures on
+   purpose (the expand guard that C3 flips). A branch that still calls
+   them is asked to merge `main` first.
+4. No open PR adds a migration that recreates or calls the old names:
+   for each open PR, the same pattern over the migration files it adds
+   (`git diff --name-only --diff-filter=A origin/main...origin/<branch> -- supabase/migrations`)
+   finds nothing. PR #142 in particular must define its rewired send and
+   rotate checks on the `_as` functions and must not recreate
+   `send_quote(uuid, text)` or `rotate_quote_token(uuid, text)`
+   ("Coordination with PR #142").
 
 **Steps**:
 
@@ -977,7 +1004,10 @@ opt-in) must, before any portal account can approve or decline:
   role-based and stays.
 - #142's plan names `send_quote` and `rotate_quote_token`; after this PR
   the live callers are the `_as` versions, and after the contract PR the
-  old names are gone.
+  old names are gone. #142 must rewire only the `_as` functions and must
+  not recreate `send_quote(uuid, text)` or `rotate_quote_token(uuid, text)`,
+  since the contract PR's precondition 4 checks its migrations for that.
+- ADR numbers: #142's plan moves from 0017 to 0020.
 
 ## Unhappy paths
 
@@ -1032,6 +1062,9 @@ opt-in) must, before any portal account can approve or decline:
 - Selecting optional lines in a phone approval (empty selection, as on the
   customer page today).
 - Any change to quote expiry, rotation, conversation or dispatch rules.
+- ADR 0009's "Amended by 0019" status line, and the `rls.md` definer list
+  entries for the new functions: both files are on PR #126's list, so a
+  docs follow-up adds them after #126 merges.
 
 ## Dependencies not to add
 
@@ -1066,9 +1099,14 @@ The workflow's Definition of done, plus:
 - Both return nothing (the app uses only the new names):
 
   ```
-  rg -n "generateQuoteToken|p_token_hash: tokenHash|p_new_token_hash" src
-  rg -n "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'" src
+  rg -n "generateQuoteToken|p_new_token_hash|rpc\('(send_quote|rotate_quote_token)'" src -g '!src/types/database.ts'
+  rg -n "'(send_quote|rotate_quote_token|portal_token_get_quote|portal_token_approve|portal_token_decline)'" src -g '!src/types/database.ts'
   ```
+
+  `p_token_hash: tokenHash` is not in the pattern: the kept message
+  functions in `src/server/trusted/quotes.ts` still pass it. The generated
+  types are excluded because they list the old signatures until the
+  contract PR drops them.
 
 ## Audit log
 
@@ -1104,6 +1142,17 @@ public.quotes set approved_at = …` keeps working, with a pgTAP
 - **Pre-existing**: the `client_portal_users` insert policy accepts any
   `user_id` and has no `granted_by`; left to issue #46 (harmless while D3
   holds).
+
+### Round 2 (`plan-auditor`): needs-changes
+
+| #   | Blocking finding (recurring?)                                                                                                                                                         | Resolution                                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B4  | The contract PR's precondition grep over `supabase/tests` matches this PR's own `quote_approval_guard_test.sql`, which names the old signatures on purpose, so it can never pass (no) | Fixed: the grep excludes that file with a `':!…'` pathspec, and the reason is written beside it.                                                                    |
+| B5  | The Verification `rg` for `p_token_hash: tokenHash` matches the kept message functions in `src/server/trusted/quotes.ts:48,66`, so it can never return nothing (no)                   | Fixed: the pattern is `generateQuoteToken\|p_new_token_hash\|rpc\('(send_quote\|rotate_quote_token)'`, the generated types are excluded, and the reason is written. |
+
+- **Non-blocking, adopted**: the service-role exception is ADR 0019 (now free, since #140 took 0017 and #139 took 0018), amending ADR 0009; the contract PR also scans the migrations open PRs add (precondition 4); PR #142 must not recreate the old signatures; the window until the contract PR is put to the user as an open question.
+- **Non-blocking, to settle in the build and record in a Scope-change entry if it changes the design**: record which token was used on a customer approval; the unhappy path where #142 merges before this PR; column grants on `member_directory`; the wording of the `quote_approval_networks` grants; what happens when a portal user later becomes a member (part of the #46 handover).
+- **Unresolved**: Q-E and the open window, both for the user.
 
 ## Scope-change log
 
