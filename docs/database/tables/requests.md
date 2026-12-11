@@ -33,9 +33,10 @@ sets `reviewing`, `estimated`, `approved` or `converted` from them (see
 
 ## `request_submission_log`
 
-One row per accepted public submission, used for rate limiting (5 per IP and
-50 per organization per hour). `ip_hash` is an HMAC-SHA256 of the visitor IP
-computed by the server with `PORTAL_IP_HMAC_KEY`, so raw IPs are never stored.
+One row per accepted public submission, used for rate limiting (5 per client
+and 50 per organization per hour). `ip_hash` is an HMAC-SHA256, computed by the
+server with `PORTAL_IP_HMAC_KEY`, of the visitor's IPv4 address or IPv6 /64
+prefix, so raw IPs are never stored.
 Rows older than 24 hours are deleted on each submit. RLS is on with no
 policies and no grants to `anon` or `authenticated`.
 

@@ -341,6 +341,7 @@ export const routesRouter = {
         stopIds: z
           .array(z.uuid())
           .min(1)
+          .max(500)
           .refine((ids) => new Set(ids).size === ids.length, {
             message: 'Each stop can appear once',
           }),

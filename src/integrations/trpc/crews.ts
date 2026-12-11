@@ -32,7 +32,7 @@ export const crewsRouter = {
   create: manageCrews
     .input(
       z.object({
-        name: z.string().trim().min(1),
+        name: z.string().trim().min(1).max(100),
         color: z
           .string()
           .regex(/^#[0-9a-fA-F]{6}$/)
@@ -58,8 +58,8 @@ export const crewsRouter = {
       z
         .object({
           crewId: z.uuid(),
-          name: z.string().trim().min(1).optional(),
-          vehicle: z.string().trim().nullable().optional(),
+          name: z.string().trim().min(1).max(100).optional(),
+          vehicle: z.string().trim().max(200).nullable().optional(),
         })
         .refine((v) => v.name !== undefined || v.vehicle !== undefined, {
           message: 'Nothing to update',

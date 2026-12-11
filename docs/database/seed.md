@@ -148,7 +148,7 @@ Some rows are written directly, because there is no function for them or
 the function doesn't fit:
 
 - **Requests** are inserted directly (as staff-entered requests), not through
-  `submit_request`, which allows 5 submissions per IP per hour.
+  `submit_request`, which allows 5 submissions per client (IPv4 address or IPv6 /64) per hour.
   `submitted_at` is backdated. The `reviewing`, `rejected` and `scheduled`
   statuses are set directly, as staff do.
 - **Quote lines, line taxes and messages** are inserted directly, as the
