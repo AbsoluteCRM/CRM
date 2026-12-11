@@ -90,8 +90,8 @@ function RouteComponent() {
   const access = useRole()
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const [creating, setCreating] = useState(!!search.new)
   const manage = access.can('manageJobs')
+  const [creating, setCreating] = useState(!!search.new && manage)
   const [week, setWeek] = useState(() => startOfWeek(todayISO()))
   const board = useJobBoard({ from: week, to: addDays(week, 6) })
   const jobs = useJobMutations()
@@ -173,7 +173,7 @@ function RouteComponent() {
         canEditNotes={manage}
         completeHint="Marking a job complete records it as done. Invoicing is separate."
       />
-      {creating && <JobFormModal open onClose={closeCreate} />}
+      {creating && manage && <JobFormModal open onClose={closeCreate} />}
     </PageShell>
   )
 }

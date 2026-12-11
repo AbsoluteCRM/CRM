@@ -423,7 +423,12 @@ function Overview({
     onDirtyChange(dirty)
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
-  const crews = (board?.crews ?? []).filter((c) => c.memberIds.length > 0)
+  // Disabled crews take no new work, so they aren't offered. The visit's
+  // current crew stays listed so the select never goes blank.
+  const crews = (board?.crews ?? []).filter(
+    (c) =>
+      (c.memberIds.length > 0 && c.disabledAt === null) || c.id === job.crewId,
+  )
 
   const saveDate = async () => {
     if (!date || date === job.date) return
@@ -703,7 +708,20 @@ function CompletionTab({
     }))
     setPhotos((p) => [...p, ...added])
   }
-  const remove = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id))
+  const remove = (id: string) => {
+    const gone = photos.find((x) => x.id === id)
+    if (gone?.url) URL.revokeObjectURL(gone.url)
+    setPhotos((p) => p.filter((x) => x.id !== id))
+  }
+  // Release every remaining object URL when the drawer closes.
+  const photosRef = useRef(photos)
+  photosRef.current = photos
+  useEffect(
+    () => () => {
+      photosRef.current.forEach((p) => p.url && URL.revokeObjectURL(p.url))
+    },
+    [],
+  )
 
   return (
     <div className="space-y-5">
@@ -827,7 +845,11 @@ function PhotoColumn({
         accept="image/*"
         multiple
         hidden
-        onChange={(e) => onAdd?.(e.target.files)}
+        onChange={(e) => {
+          onAdd?.(e.target.files)
+          // Clear it so picking the same photo again fires another change.
+          e.target.value = ''
+        }}
       />
     </div>
   )

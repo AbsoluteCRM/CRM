@@ -307,6 +307,7 @@ describe('jobs.board', () => {
             vehicle: 'F-150',
             default_start_location:
               '0101000020E61000000000000000605CC00000000000C04A40',
+            disabled_at: '2026-11-01T00:00:00Z',
             crew_members: [
               { member_id: 'm1', is_lead: false },
               { member_id: 'm2', is_lead: true },
@@ -335,6 +336,7 @@ describe('jobs.board', () => {
       memberIds: ['m1', 'm2'],
       leadId: 'm2',
       yard: { lon: -113.5, lat: 53.5 },
+      disabledAt: '2026-11-01T00:00:00Z',
     })
     // The signed-in member (m1 in the fake) is on this crew.
     expect(board.myCrewId).toBe(CREW)

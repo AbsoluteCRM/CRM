@@ -151,7 +151,7 @@ async function loadCrewsAndMembers(supabase: Supabase, org: string) {
     supabase
       .from('crews')
       .select(
-        'id, name, color, vehicle, default_start_location, crew_members(member_id, is_lead)',
+        'id, name, color, vehicle, default_start_location, disabled_at, crew_members(member_id, is_lead)',
       )
       .eq('organization_id', org)
       .is('archived_at', null)
@@ -172,6 +172,7 @@ async function loadCrewsAndMembers(supabase: Supabase, org: string) {
     yard: parsePoint(c.default_start_location),
     memberIds: c.crew_members.map((m) => m.member_id),
     leadId: c.crew_members.find((m) => m.is_lead)?.member_id ?? null,
+    disabledAt: c.disabled_at,
   }))
   const memberList: Array<JobMember> = members.data
     .filter((m) => m.status !== 'disabled')

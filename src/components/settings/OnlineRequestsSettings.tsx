@@ -76,7 +76,7 @@ async function copy(text: string, what: string) {
   } catch {
     toast(
       `Couldn’t copy. Select the ${what.toLowerCase()} and copy it.`,
-      'info',
+      'warning',
     )
   }
 }

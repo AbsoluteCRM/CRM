@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
-import { ConfirmDiscard, Modal, TextInput } from './ui'
+import { ConfirmDiscard, Modal, ShowMore, TextInput } from './ui'
 
 const meta = {
   title: 'CRM/Overlays',
@@ -62,5 +62,18 @@ export const ConfirmDiscardKeepsDraftOnCancel: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Keep editing' }))
     await expect(canvas.getByText('Editing')).toBeVisible()
     await expect(canvas.queryByRole('dialog')).toBeNull()
+  },
+}
+
+export const ShowMoreShowsCounts: Story = {
+  render: () => {
+    const [shown, setShown] = useState(40)
+    return <ShowMore shown={shown} total={95} onMore={() => setShown(95)} />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Showing 40 of 95')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Show more' }))
+    await expect(canvas.queryByText(/Showing/)).toBeNull()
   },
 }

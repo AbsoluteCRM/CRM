@@ -746,6 +746,29 @@ export function Modal({
   )
 }
 
+/** "Showing 40 of 95" with a button for the next page; nothing when all show. */
+export function ShowMore({
+  shown,
+  total,
+  onMore,
+}: {
+  shown: number
+  total: number
+  onMore: () => void
+}) {
+  if (shown >= total) return null
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 text-sm text-(--ink-3)">
+      <span>
+        Showing {shown} of {total}
+      </span>
+      <Btn variant="outline" size="sm" onClick={onMore}>
+        Show more
+      </Btn>
+    </div>
+  )
+}
+
 /** Asks before closing or leaving with unsaved edits; cancel keeps them. */
 export function ConfirmDiscard({
   open,

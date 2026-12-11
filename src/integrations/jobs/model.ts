@@ -86,6 +86,8 @@ export interface JobCrew {
   /** The default roster (`crew_members`). */
   memberIds: Array<string>
   leadId: string | null
+  /** When the crew was disabled: it takes no new work. */
+  disabledAt: string | null
 }
 
 export interface JobMember {

@@ -406,6 +406,20 @@ function ArchiveCrewModal({
   onClose: () => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [upcoming, setUpcoming] = useState(0)
+  // Fetched once per crew; `actions` is rebuilt on every parent render.
+  const load = useRef(actions.crewHistory)
+  useEffect(() => {
+    let live = true
+    // A failed lookup just means no warning; archiving is still allowed.
+    load.current?.(crew.id).then(
+      (h) => live && setUpcoming(h.upcomingRoutes),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [crew.id])
   return (
     <Modal
       open
@@ -432,6 +446,20 @@ function ArchiveCrewModal({
         </>
       }
     >
+      {upcoming > 0 && (
+        <div
+          role="alert"
+          className="mb-3 rounded-2xl border border-(--sun) bg-(--sun-100) p-4 text-[13px] text-(--ink)"
+        >
+          <p className="font-bold">
+            This crew has {plural(upcoming, 'upcoming route')}
+          </p>
+          <p className="mt-1">
+            Archiving takes the crew off the board. Check or move those routes
+            first so no visit is left without a crew.
+          </p>
+        </div>
+      )}
       <p className="text-sm text-(--ink-2)">
         {memberCount > 0 &&
           `${memberCount === 1 ? 'Its 1 member moves' : `Its ${memberCount} members move`} to Unassigned. `}

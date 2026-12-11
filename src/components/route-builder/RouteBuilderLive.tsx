@@ -72,6 +72,8 @@ export function RouteBoard({
 
   return (
     <RouteBuilder
+      // Remount per day so a draft from another day can't show its results.
+      key={date}
       date={date}
       onDateChange={onDateChange ?? setDate}
       focusVisitId={selectedDate === date ? visitId : undefined}
