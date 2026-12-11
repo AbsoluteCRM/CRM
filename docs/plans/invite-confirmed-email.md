@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `invite-confirmed-email` / `db/invite-confirmed-email`
 - **Tier**: full (a migration on a security-gated path, and it changes a `security definer` function)
-- **Status**: draft
+- **Status**: implemented
 - **Plan-mode file**: none; this session has no native plan mode, so the questions were asked in the project chat
 - **Confidence**: 96%, because the product choice (refuse unconfirmed accounts) and applying it to the live database are the user's answers, and the function body, grants, callers and tests were read from the live database and the repo. The one agent default is how the refusal reads (D1).
 
@@ -123,6 +123,16 @@ Plus, through the Supabase MCP `execute_sql` tool on the linked project, each wh
 - Before applying, in one `execute_sql` call: the test file with the migration's `create or replace function` statement inserted right after its `begin;` line, so the new body is created inside the test's own transaction and rolled back with it. The change is proven before it reaches the live database.
 - Apply with `apply_migration`, rename the file to the assigned version, compare `list_migrations` with `supabase/migrations/`.
 - After applying: run both test files again, and compare `pg_get_functiondef` with the file.
+- Run the Supabase security advisors after applying.
+
+### Results (11 December 2026)
+
+- Before applying: the test file with the new body inside its transaction printed `ok` 1 to 9 (`1..9`).
+- Applied as `invite_confirmed_email`; the tool assigned version `20261211142218`, and the file is renamed to match. `list_migrations` matches `supabase/migrations/` plus `20261210165505_visit_completion_photos`, which is on Nick's unmerged branch (expected).
+- After applying: the MD5 of the live `prosrc` equals the file's function body; `security definer`, `search_path=""` and the grants (`postgres`, `authenticated`, `service_role`) are unchanged.
+- After applying: `invite_confirmed_email_test.sql` printed `ok` 1 to 9, and `review_fixes_test.sql` printed `ok` 1 to 12.
+- Security advisors: no new finding. `accept_invitation` is listed under "authenticated can execute security definer", as before and as `rls.md` documents.
+- Types: the signature is unchanged, so `pnpm db:types` has nothing to change.
 
 ## Audit log
 
@@ -135,6 +145,10 @@ Plus, through the Supabase MCP `execute_sql` tool on the linked project, each wh
 
 - **Non-blocking**: adopted. The pre-apply test run is spelled out, D1 admits the message misleads in this case, the Goal names the session paths the check covers, the running-app and Stories rows say why they don't apply, and the plan-mode line says there's none.
 - **Pre-existing**: with confirmation off, email changes also apply at once. Covered by the same docs warning.
+
+### Round 2 (`plan-auditor`): pass, confidence high
+
+- **Non-blocking**: adopted. The advisors run after applying, Verification names both test files, and the PR says `list_migrations` was compared and the types are unchanged.
 
 ## Scope-change log
 
