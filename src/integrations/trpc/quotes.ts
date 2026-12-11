@@ -12,24 +12,29 @@ import {
   quoteMessageSchema,
 } from '#/integrations/quotes/public.schemas'
 import {
-  generateQuoteToken,
   quoteEmailConfig,
   quoteRecipient,
   sendQuoteEmail,
 } from '#/server/quote-email'
-import { recordQuoteDelivery } from '#/server/trusted/quotes'
+import { auditIpHash } from '#/server/trusted/portal'
+import { issueQuoteLink, recordQuoteDelivery } from '#/server/trusted/quotes'
 
 import type { TRPCRouterRecord } from '@trpc/server'
+import type { Database } from '#/types/database-client'
+
+type QuoteApprovalChannel =
+  Database['public']['Enums']['quote_approval_channel']
 
 const QUOTE_COLUMNS =
-  'id, organization_id, number, client_id, property_id, request_id, revision, status, title, message, conditions, valid_until, subtotal_cents, tax_cents, total_cents, sent_at, approved_at, declined_reason, created_at, updated_at'
+  'id, organization_id, number, client_id, property_id, request_id, revision, status, title, message, conditions, valid_until, subtotal_cents, tax_cents, total_cents, sent_at, approved_at, approved_by_user_id, approved_via, approval_note, approval_user_agent, approval_staff_session, approval_same_network, declined_reason, created_at, updated_at'
 
 const LINE_COLUMNS =
   'id, quote_id, service_id, position, description, quantity, unit_price_cents, amount_cents, is_optional, is_selected, frequency, season_start_month, season_end_month, quote_line_item_taxes(tax_rate_id, percentage, amount_cents)'
 
-// token_hash is never selected: staff only see delivery state.
+// token_hash and issued_ip_hash are never selected (nor readable by staff):
+// staff only see delivery state.
 const DELIVERY_COLUMNS =
-  'id, delivery_status, delivery_attempts, last_delivery_error, expires_at, revoked_at, viewed_at, created_at'
+  'id, delivery_status, delivery_attempts, last_delivery_error, expires_at, revoked_at, viewed_at, recipient_email, created_at'
 
 // Quote and line writes are office-staff only, the same set that manages requests.
 const manageQuotes = requireOrgPermission('manageRequests')
@@ -82,7 +87,11 @@ async function resolveQuoteRecipient(
   }
 }
 
-async function deliver(ctx: OrgCtx, quoteId: string, retry: boolean) {
+// send and retryDelivery pass their full context: user from
+// protectedProcedure, headers from createTRPCContext.
+type DeliverCtx = OrgCtx & { user: { id: string }; headers: Headers }
+
+async function deliver(ctx: DeliverCtx, quoteId: string, retry: boolean) {
   const quote = await scopedQuote(ctx, quoteId)
   const config = quoteEmailConfig()
   const [recipient, organization] = await Promise.all([
@@ -100,17 +109,17 @@ async function deliver(ctx: OrgCtx, quoteId: string, retry: boolean) {
       message: 'Client or organization is unavailable.',
     })
   const email = quoteRecipient(recipient.email)
-  const { token, tokenHash } = generateQuoteToken()
-  const result = retry
-    ? await ctx.supabase.rpc('rotate_quote_token', {
-        p_quote_id: quoteId,
-        p_new_token_hash: tokenHash,
-      })
-    : await ctx.supabase.rpc('send_quote', {
-        p_quote_id: quoteId,
-        p_token_hash: tokenHash,
-      })
+  // The database makes the link as this staff member (ADR 0019); the raw
+  // token goes only into the email, never back to the caller.
+  const result = await issueQuoteLink({
+    organizationId: ctx.organizationId,
+    quoteId,
+    actorUserId: ctx.user.id,
+    retry,
+    issuedIpHash: auditIpHash(ctx.headers),
+  })
   if (result.error) throw dbError(result.error)
+  const { token, tokenId } = result.data
   const outcome = await sendQuoteEmail(config, {
     organization: organization.data.name,
     organizationEmail: organization.data.email,
@@ -119,15 +128,54 @@ async function deliver(ctx: OrgCtx, quoteId: string, retry: boolean) {
     validUntil: quote.valid_until ?? '',
     email,
     token,
-    tokenId: result.data,
+    tokenId,
   })
   try {
-    await recordQuoteDelivery(result.data, outcome)
+    await recordQuoteDelivery(tokenId, outcome)
     return { id: quoteId, deliveryStatus: outcome.status }
   } catch {
     // Provider acceptance can precede a crash or recording failure. Pending is
     // deliberately recoverable by rotating the token, never automatic retry.
     return { id: quoteId, deliveryStatus: 'pending' as const }
+  }
+}
+
+/**
+ * How an approved quote was approved, for the approval source panel. Null
+ * before approval; `via` is null for approvals made before tracking began.
+ */
+async function approvalSource(
+  ctx: OrgCtx,
+  quote: {
+    approved_at: string | null
+    approved_by_user_id: string | null
+    approved_via: QuoteApprovalChannel | null
+    approval_note: string | null
+    approval_user_agent: string | null
+    approval_staff_session: boolean | null
+    approval_same_network: boolean | null
+  },
+) {
+  if (!quote.approved_at) return null
+  let by: string | null = null
+  if (quote.approved_by_user_id) {
+    const { data, error } = await ctx.supabase
+      .from('organization_members')
+      .select('display_name')
+      .eq('organization_id', ctx.organizationId)
+      .eq('user_id', quote.approved_by_user_id)
+      .maybeSingle()
+    if (error) throw dbError(error)
+    by = data?.display_name ?? null
+  }
+  return {
+    via: quote.approved_via,
+    at: quote.approved_at,
+    by,
+    note: quote.approval_note,
+    userAgent: quote.approval_user_agent,
+    staffSession: quote.approval_staff_session,
+    sameNetwork: quote.approval_same_network,
   }
 }
 
@@ -236,11 +284,15 @@ export const quotesRouter = {
       if (!quote.data) {
         throw notFound('Quote')
       }
-      const recipient = await resolveQuoteRecipient(ctx, quote.data)
+      const [recipient, approval] = await Promise.all([
+        resolveQuoteRecipient(ctx, quote.data),
+        approvalSource(ctx, quote.data),
+      ])
       return {
         quote: quote.data,
         lines: lines.data,
         delivery: delivery.data,
+        approval,
         recipient: {
           email: recipient.email,
           name: recipient.name,
@@ -474,6 +526,25 @@ export const quotesRouter = {
       await scopedQuote(ctx, input.quoteId)
       const { error } = await ctx.supabase.rpc('pull_back_quote', {
         p_quote_id: input.quoteId,
+      })
+      if (error) throw dbError(error)
+      return { id: input.quoteId }
+    }),
+  // Staff record that the customer approved by phone or in person. The
+  // function takes the org explicitly and re-checks the role, so no
+  // ID-only pre-check is needed.
+  recordPhoneApproval: requireOrgPermission('recordPhoneApproval')
+    .input(
+      z.object({
+        quoteId: z.uuid(),
+        note: z.string().trim().min(1).max(500),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { error } = await ctx.supabase.rpc('record_phone_approval', {
+        p_organization_id: ctx.organizationId,
+        p_quote_id: input.quoteId,
+        p_note: input.note,
       })
       if (error) throw dbError(error)
       return { id: input.quoteId }

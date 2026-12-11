@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as QuoteEmail from '#/server/quote-email'
+import type * as TrustedQuotes from '#/server/trusted/quotes'
+import type * as Portal from '#/server/trusted/portal'
 
 type Result = {
   data: unknown
@@ -13,6 +15,8 @@ type State = {
   rpcCalls: Array<[string, Record<string, unknown>]>
   calls: Array<[string, ...Array<unknown>]>
   adminRpcCalls: Array<[string, Record<string, unknown>]>
+  adminRpc: Result
+  memberName: string | null
 }
 
 const state = vi.hoisted<State>(() => ({
@@ -23,6 +27,8 @@ const state = vi.hoisted<State>(() => ({
   rpcCalls: [],
   calls: [],
   adminRpcCalls: [],
+  adminRpc: { data: null, error: null },
+  memberName: null,
 }))
 
 const delivery = vi.hoisted(() => ({
@@ -39,7 +45,9 @@ vi.mock('#/server/quote-email', async (original) => ({
   quoteEmailConfig: delivery.config,
   sendQuoteEmail: delivery.send,
 }))
-vi.mock('#/server/trusted/quotes', () => ({
+// issueQuoteLink stays real, so its admin RPC is checked below.
+vi.mock('#/server/trusted/quotes', async (original) => ({
+  ...(await original<typeof TrustedQuotes>()),
   recordQuoteDelivery: delivery.record,
 }))
 
@@ -51,7 +59,7 @@ vi.mock('#/server/trusted/supabase-admin', () => ({
   createSupabaseAdminClient: () => ({
     rpc: (name: string, args: Record<string, unknown>) => {
       state.adminRpcCalls.push([name, args])
-      return Promise.resolve({ data: null, error: null })
+      return Promise.resolve(state.adminRpc)
     },
   }),
 }))
@@ -89,9 +97,18 @@ vi.mock('#/lib/supabase/server', () => {
             data: state.role
               ? {
                   id: 'm1',
-                  organization_id: ORG,
+                  // The org the procedure asked about (multi-org members).
+                  organization_id:
+                    [...state.calls]
+                      .reverse()
+                      .find(
+                        ([k, column]) =>
+                          k === 'organization_members.eq' &&
+                          column === 'organization_id',
+                      )?.[2] ?? ORG,
                   role: state.role,
                   status: 'active',
+                  display_name: state.memberName,
                 }
               : null,
             error: null,
@@ -133,6 +150,8 @@ const QUOTE = '0198f0a0-0000-7000-8000-000000000004'
 const LINE = '0198f0a0-0000-7000-8000-000000000005'
 const TAX = '0198f0a0-0000-7000-8000-000000000006'
 const SERVICE = '0198f0a0-0000-7000-8000-000000000007'
+const TOKEN_ID = '0198f0a0-0000-7000-8000-000000000040'
+const USER = '0198f0a0-0000-7000-8000-0000000000a1'
 
 const caller = () => trpcRouter.createCaller(createTRPCContext())
 
@@ -151,12 +170,18 @@ const lineInput = {
 }
 
 beforeEach(() => {
-  state.user = { id: 'u1' }
+  state.user = { id: USER }
   state.role = 'admin'
   state.results = {}
   state.rpc = { data: QUOTE, error: null }
   state.rpcCalls = []
   state.calls = []
+  state.adminRpcCalls = []
+  state.adminRpc = {
+    data: [{ token_id: TOKEN_ID, token: 'c'.repeat(64) }],
+    error: null,
+  }
+  state.memberName = null
   delivery.config.mockReset().mockReturnValue({
     key: 'test',
     sender: 'office@example.com',
@@ -215,6 +240,7 @@ describe('quote delivery and conversation boundaries', () => {
         await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' })
       }
       expect(state.rpcCalls).toEqual([])
+      expect(state.adminRpcCalls).toEqual([])
     },
   )
   it.each(['owner', 'admin', 'dispatcher'])(
@@ -228,18 +254,42 @@ describe('quote delivery and conversation boundaries', () => {
       })
       expect(state.calls).toContainEqual(['quotes.eq', 'organization_id', ORG])
       expect(state.calls).toContainEqual(['quotes.eq', 'id', QUOTE])
-      expect(delivery.record).toHaveBeenCalledWith(QUOTE, {
+      expect(delivery.record).toHaveBeenCalledWith(TOKEN_ID, {
         status: 'sent',
         messageId: 'provider-1',
       })
+      expect(state.adminRpcCalls).toEqual([
+        [
+          'send_quote_as',
+          {
+            p_organization_id: ORG,
+            p_quote_id: QUOTE,
+            p_actor_user_id: USER,
+            p_issued_ip_hash: null,
+          },
+        ],
+      ])
+      expect(state.rpcCalls).toEqual([])
     },
   )
+  it('mints the link as the session user, ignoring an actor id in the input', async () => {
+    ready()
+    const spoofed = {
+      ...input,
+      actorUserId: '0198f0a0-0000-7000-8000-0000000000ff',
+    } as typeof input
+    await caller().quotes.send(spoofed)
+    expect(state.adminRpcCalls).toEqual([
+      ['send_quote_as', expect.objectContaining({ p_actor_user_id: USER })],
+    ])
+  })
   it('rejects a quote hidden by the active org even for a multi-org member before the ID-only RPC', async () => {
     state.results.quotes = [{ data: null, error: null }]
     await expect(caller().quotes.retryDelivery(input)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
     expect(state.rpcCalls).toEqual([])
+    expect(state.adminRpcCalls).toEqual([])
     expect(delivery.config).not.toHaveBeenCalled()
   })
   it('validates saved recipient before committing a send', async () => {
@@ -251,6 +301,7 @@ describe('quote delivery and conversation boundaries', () => {
       code: 'PRECONDITION_FAILED',
     })
     expect(state.rpcCalls).toEqual([])
+    expect(state.adminRpcCalls).toEqual([])
   })
   it.each(['send', 'retryDelivery'] as const)(
     '%s refuses an archived linked client even with a valid request fallback',
@@ -274,6 +325,7 @@ describe('quote delivery and conversation boundaries', () => {
         code: 'PRECONDITION_FAILED',
       })
       expect(state.rpcCalls).toEqual([])
+      expect(state.adminRpcCalls).toEqual([])
       expect(delivery.send).not.toHaveBeenCalled()
     },
   )
@@ -284,7 +336,7 @@ describe('quote delivery and conversation boundaries', () => {
       id: QUOTE,
       deliveryStatus: 'failed',
     })
-    expect(state.rpcCalls[0]?.[0]).toBe('rotate_quote_token')
+    expect(state.adminRpcCalls[0]?.[0]).toBe('rotate_quote_token_as')
     ready()
     delivery.record.mockRejectedValue(new Error('private failure'))
     await expect(caller().quotes.retryDelivery(input)).resolves.toEqual({
@@ -335,6 +387,7 @@ describe('quote delivery and conversation boundaries', () => {
       }),
     ).rejects.toThrow()
     expect(state.rpcCalls).toEqual([])
+    expect(state.adminRpcCalls).toEqual([])
   })
 })
 
@@ -371,7 +424,7 @@ describe('quotes access', () => {
 
     state.user = null
     for (const p of calls()) await expect(p).rejects.toThrow('UNAUTHORIZED')
-    state.user = { id: 'u1' }
+    state.user = { id: USER }
     state.role = 'worker'
     for (const p of calls()) {
       await expect(p).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -385,6 +438,7 @@ describe('quotes access', () => {
       await expect(p).rejects.toThrow('You do not have access')
     }
     expect(state.rpcCalls).toHaveLength(0)
+    expect(state.adminRpcCalls).toHaveLength(0)
     expect(
       state.calls.some(([k]) => !k.startsWith('organization_members.')),
     ).toBe(false)
@@ -444,6 +498,7 @@ describe('quotes reads', () => {
       quote: { id: QUOTE, client_id: null, request_id: REQ },
       lines: [{ id: LINE }],
       delivery: { delivery_status: 'sent' },
+      approval: null,
       recipient: {
         email: 'pat@example.com',
         name: 'Pat Prospect',
@@ -454,10 +509,103 @@ describe('quotes reads', () => {
       ([k]) => k === 'quote_share_tokens.select',
     )
     expect(String(tokenSelect?.[1])).not.toContain('token_hash')
+    expect(String(tokenSelect?.[1])).not.toContain('issued_ip_hash')
+    expect(String(tokenSelect?.[1])).toContain('recipient_email')
     for (const t of ['quotes', 'quote_line_items', 'quote_share_tokens']) {
       expect(state.calls).toContainEqual([`${t}.eq`, 'organization_id', ORG])
     }
     expect(state.calls).toContainEqual(['requests.eq', 'organization_id', ORG])
+  })
+
+  describe('get approval source', () => {
+    const approved = {
+      id: QUOTE,
+      client_id: REQ,
+      request_id: null,
+      status: 'approved',
+      approved_at: '2026-12-11T15:00:00Z',
+      approved_by_user_id: null,
+      approved_via: null,
+      approval_note: null,
+      approval_user_agent: null,
+      approval_staff_session: null,
+      approval_same_network: null,
+    }
+    const get = async (quote: Record<string, unknown>) => {
+      state.results.quotes = [{ data: { ...approved, ...quote }, error: null }]
+      state.results.clients = [
+        { data: { email: 'c@example.com', display_name: 'C' }, error: null },
+      ]
+      return (
+        await caller().quotes.get({ organizationId: ORG, quoteId: QUOTE })
+      ).approval
+    }
+
+    it('maps a customer link approval with its warnings', async () => {
+      await expect(
+        get({
+          approved_via: 'customer_link',
+          approval_user_agent: 'Mozilla/5.0',
+          approval_staff_session: true,
+          approval_same_network: true,
+        }),
+      ).resolves.toEqual({
+        via: 'customer_link',
+        at: approved.approved_at,
+        by: null,
+        note: null,
+        userAgent: 'Mozilla/5.0',
+        staffSession: true,
+        sameNetwork: true,
+      })
+      expect(state.calls).not.toContainEqual([
+        'organization_members.select',
+        'display_name',
+      ])
+    })
+
+    it('resolves the recording staff member for a phone approval, in the active org', async () => {
+      state.memberName = 'Dana Ruiz'
+      await expect(
+        get({
+          approved_via: 'staff_phone',
+          approved_by_user_id: USER,
+          approval_note: 'Jane Doe, call on Dec 11 at 2 pm',
+        }),
+      ).resolves.toMatchObject({
+        via: 'staff_phone',
+        by: 'Dana Ruiz',
+        note: 'Jane Doe, call on Dec 11 at 2 pm',
+      })
+      expect(state.calls).toContainEqual([
+        'organization_members.select',
+        'display_name',
+      ])
+      expect(state.calls).toContainEqual([
+        'organization_members.eq',
+        'user_id',
+        USER,
+      ])
+    })
+
+    it('shows no name when the recording user was deleted', async () => {
+      await expect(
+        get({ approved_via: 'staff_phone', approval_note: 'Jane, by phone' }),
+      ).resolves.toMatchObject({ via: 'staff_phone', by: null })
+    })
+
+    it('maps an approval made before tracking began', async () => {
+      await expect(get({})).resolves.toMatchObject({
+        via: null,
+        at: approved.approved_at,
+      })
+    })
+
+    it('has no approval before the quote is approved', async () => {
+      await expect(
+        get({ status: 'sent', approved_at: null }),
+      ).resolves.toBeNull()
+    })
   })
 
   it('404s when the quote is missing', async () => {
@@ -746,6 +894,7 @@ describe('quotes writes', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(state.calls).toContainEqual(['quotes.eq', 'organization_id', ORG])
     expect(state.rpcCalls).toHaveLength(0)
+    expect(state.adminRpcCalls).toHaveLength(0)
   })
 
   it('pullBack calls pull_back_quote', async () => {
@@ -781,7 +930,6 @@ describe('quotes writes', () => {
 })
 
 describe('quotes.send and retryDelivery', () => {
-  const TOKEN_ID = '0198f0a0-0000-7000-8000-000000000040'
   const configure = async () => {
     const actual = await vi.importActual<typeof QuoteEmail>(
       '#/server/quote-email',
@@ -840,24 +988,36 @@ describe('quotes.send and retryDelivery', () => {
       caller().quotes.send({ organizationId: ORG, quoteId: QUOTE }),
     ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' })
     expect(state.rpcCalls).toHaveLength(0)
+    expect(state.adminRpcCalls).toHaveLength(0)
   })
 
-  it('stores only the token hash, emails the request contact the link, and records delivery', async () => {
+  it('mints the link in the database as the caller, emails it, and never returns it', async () => {
     await configure()
     queueRecipient()
-    state.rpc = { data: TOKEN_ID, error: null }
+    const token = 'd'.repeat(64)
+    state.adminRpc = { data: [{ token_id: TOKEN_ID, token }], error: null }
     const fetchMock = resend(
       new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 }),
     )
-    await expect(
-      caller().quotes.send({ organizationId: ORG, quoteId: QUOTE }),
-    ).resolves.toEqual({ id: QUOTE, deliveryStatus: 'sent' })
+    const result = await caller().quotes.send({
+      organizationId: ORG,
+      quoteId: QUOTE,
+    })
+    expect(result).toEqual({ id: QUOTE, deliveryStatus: 'sent' })
+    expect(JSON.stringify(result)).not.toContain(token)
 
-    const [name, args] = state.rpcCalls[0]
-    expect(name).toBe('send_quote')
-    expect(args.p_quote_id).toBe(QUOTE)
-    const hash = String(args.p_token_hash)
-    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(state.adminRpcCalls).toEqual([
+      [
+        'send_quote_as',
+        {
+          p_organization_id: ORG,
+          p_quote_id: QUOTE,
+          p_actor_user_id: USER,
+          p_issued_ip_hash: null,
+        },
+      ],
+    ])
+    expect(state.rpcCalls).toEqual([])
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://api.resend.com/emails')
@@ -868,11 +1028,7 @@ describe('quotes.send and retryDelivery', () => {
     }
     expect(body.to).toEqual(['pat@example.com'])
     expect(body.subject).toBe('Your quote is ready to review')
-    const token = /\/q\/([0-9a-f]{64})/.exec(body.text)?.[1]
-    expect(token).toBeDefined()
-    const { createHash } = await import('node:crypto')
-    expect(createHash('sha256').update(token!).digest('hex')).toBe(hash)
-    expect(JSON.stringify(args)).not.toContain(token!)
+    expect(body.text).toContain(`/q/${token}`)
     expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(
       `quote-delivery-${TOKEN_ID}`,
     )
@@ -882,10 +1038,42 @@ describe('quotes.send and retryDelivery', () => {
     })
   })
 
+  it('records the sender network hash from X-Real-IP', async () => {
+    await configure()
+    queueRecipient()
+    resend(new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 }))
+    const req = new Request('https://app.acme.test/api/trpc', {
+      headers: { 'x-real-ip': '203.0.113.7' },
+    })
+    await trpcRouter
+      .createCaller(createTRPCContext({ req }))
+      .quotes.send({ organizationId: ORG, quoteId: QUOTE })
+    const { auditIpHash } = await vi.importActual<typeof Portal>(
+      '#/server/trusted/portal',
+    )
+    const hash = auditIpHash(req.headers)
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(state.adminRpcCalls[0]?.[1].p_issued_ip_hash).toBe(hash)
+  })
+
+  it('mints for the active organization of a multi-org member', async () => {
+    await configure()
+    queueRecipient()
+    resend(new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 }))
+    const ORG_B = '0198f0a0-0000-7000-8000-0000000000b2'
+    await caller().quotes.send({ organizationId: ORG_B, quoteId: QUOTE })
+    expect(state.adminRpcCalls[0]?.[1].p_organization_id).toBe(ORG_B)
+    expect(state.calls).toContainEqual(['quotes.eq', 'organization_id', ORG_B])
+    expect(state.calls).not.toContainEqual([
+      'quotes.eq',
+      'organization_id',
+      ORG,
+    ])
+  })
+
   it('keeps the quote sent and records a failed delivery when the email fails', async () => {
     await configure()
     queueRecipient()
-    state.rpc = { data: TOKEN_ID, error: null }
     resend(new Response('nope', { status: 422 }))
     await expect(
       caller().quotes.send({ organizationId: ORG, quoteId: QUOTE }),
@@ -896,11 +1084,11 @@ describe('quotes.send and retryDelivery', () => {
     })
   })
 
-  it('maps send_quote errors (e.g. no lines) without emailing', async () => {
+  it('maps minting errors (e.g. no lines) without emailing', async () => {
     await configure()
     queueRecipient()
     const fetchMock = resend(new Response('{}'))
-    state.rpc = {
+    state.adminRpc = {
       data: null,
       error: { message: 'add at least one line before sending', code: '55000' },
     }
@@ -908,18 +1096,26 @@ describe('quotes.send and retryDelivery', () => {
       caller().quotes.send({ organizationId: ORG, quoteId: QUOTE }),
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(delivery.record).not.toHaveBeenCalled()
   })
 
-  it('retryDelivery rotates the token before emailing again', async () => {
+  it('retryDelivery rotates the link as the caller before emailing again', async () => {
     await configure()
     queueRecipient()
-    state.rpc = { data: TOKEN_ID, error: null }
     resend(new Response(JSON.stringify({ id: 'msg_2' }), { status: 200 }))
     await caller().quotes.retryDelivery({ organizationId: ORG, quoteId: QUOTE })
-    expect(state.rpcCalls[0][0]).toBe('rotate_quote_token')
-    expect(String(state.rpcCalls[0][1].p_new_token_hash)).toMatch(
-      /^[0-9a-f]{64}$/,
-    )
+    expect(state.adminRpcCalls).toEqual([
+      [
+        'rotate_quote_token_as',
+        {
+          p_organization_id: ORG,
+          p_quote_id: QUOTE,
+          p_actor_user_id: USER,
+          p_issued_ip_hash: null,
+        },
+      ],
+    ])
+    expect(state.rpcCalls).toEqual([])
   })
   it.each(['send', 'retryDelivery'] as const)(
     '%s rejects invalid request email before mutating the quote or token',
@@ -936,7 +1132,89 @@ describe('quotes.send and retryDelivery', () => {
         caller().quotes[operation]({ organizationId: ORG, quoteId: QUOTE }),
       ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' })
       expect(state.rpcCalls).toEqual([])
+      expect(state.adminRpcCalls).toEqual([])
       expect(delivery.send).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('quotes.recordPhoneApproval', () => {
+  const input = {
+    organizationId: ORG,
+    quoteId: QUOTE,
+    note: '  Jane Doe, call on Dec 11 at 2 pm  ',
+  }
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'lets %s record it for the active organization with the trimmed note',
+    async (role) => {
+      state.role = role
+      state.rpc = { data: QUOTE, error: null }
+      await expect(caller().quotes.recordPhoneApproval(input)).resolves.toEqual(
+        { id: QUOTE },
+      )
+      expect(state.rpcCalls).toEqual([
+        [
+          'record_phone_approval',
+          {
+            p_organization_id: ORG,
+            p_quote_id: QUOTE,
+            p_note: 'Jane Doe, call on Dec 11 at 2 pm',
+          },
+        ],
+      ])
+      expect(state.adminRpcCalls).toEqual([])
+    },
+  )
+
+  it.each(['worker', 'portal', null])(
+    'forbids %s before any database call',
+    async (role) => {
+      state.role = role
+      await expect(
+        caller().quotes.recordPhoneApproval(input),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(state.rpcCalls).toEqual([])
+    },
+  )
+
+  it('rejects signed-out callers', async () => {
+    state.user = null
+    await expect(
+      caller().quotes.recordPhoneApproval(input),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(state.rpcCalls).toEqual([])
+  })
+
+  it('passes only the active organization of a multi-org member', async () => {
+    const ORG_B = '0198f0a0-0000-7000-8000-0000000000b2'
+    await caller().quotes.recordPhoneApproval({
+      ...input,
+      organizationId: ORG_B,
+    })
+    expect(state.rpcCalls[0]?.[1].p_organization_id).toBe(ORG_B)
+    expect(JSON.stringify(state.rpcCalls)).not.toContain(ORG)
+  })
+
+  it.each([
+    ['P0002', 'quote not found', 'NOT_FOUND'],
+    ['55000', 'this quote is no longer waiting for approval', 'CONFLICT'],
+    ['55000', 'this quote has expired', 'CONFLICT'],
+    ['23514', 'add a note of 1 to 500 characters', 'BAD_REQUEST'],
+  ])('maps %s (%s) to %s', async (code, message, trpcCode) => {
+    state.rpc = { data: null, error: { code, message } }
+    await expect(
+      caller().quotes.recordPhoneApproval(input),
+    ).rejects.toMatchObject({ code: trpcCode, message })
+  })
+
+  it.each(['', '   ', 'x'.repeat(501)])(
+    'rejects a blank or overlong note before the database',
+    async (note) => {
+      await expect(
+        caller().quotes.recordPhoneApproval({ ...input, note }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+      expect(state.rpcCalls).toEqual([])
     },
   )
 })

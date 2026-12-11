@@ -87,12 +87,19 @@ function HookFixture() {
                     total_cents: 10500,
                     sent_at: created,
                     approved_at: null,
+                    approved_by_user_id: null,
+                    approved_via: null,
+                    approval_note: null,
+                    approval_user_agent: null,
+                    approval_staff_session: null,
+                    approval_same_network: null,
                     declined_reason: null,
                     created_at: created,
                     updated_at: created,
                   },
                   lines: [],
                   delivery: null,
+                  approval: null,
                 }
               if (op.path === 'quotes.listMessages')
                 data = input.cursor

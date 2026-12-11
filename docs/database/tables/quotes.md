@@ -14,9 +14,13 @@ Migration: `quotes`.
 
 ## Enums
 
-| Enum           | Values                                                          |
-| -------------- | --------------------------------------------------------------- |
-| `quote_status` | `draft`, `sent`, `approved`, `declined`, `expired`, `converted` |
+| Enum                     | Values                                                          |
+| ------------------------ | --------------------------------------------------------------- |
+| `quote_status`           | `draft`, `sent`, `approved`, `declined`, `expired`, `converted` |
+| `quote_approval_channel` | `customer_link`, `customer_account`, `staff_phone`              |
+
+`quote_approval_channel` says how a quote was approved. `customer_account` is
+reserved for portal accounts (issue #46); nothing sets it yet.
 
 Allowed transitions (enforced by the `status_transition` trigger; anything
 else raises `23514`):
@@ -28,37 +32,54 @@ draft → sent → approved → converted
 ```
 
 Moving to `sent` stamps `sent_at`. Moving to `approved` stamps `approved_at`
-and `approved_by_user_id` (the caller).
+and `approved_by_user_id` (the caller: the staff member for a phone approval,
+null for a link approval).
 
 ## `quotes`
 
-| Column                | Type           | Null | Default      | Notes                                                                                         |
-| --------------------- | -------------- | ---- | ------------ | --------------------------------------------------------------------------------------------- |
-| `number`              | `text`         | no   |              | `Q-1001`, set by the `assign_number` trigger. `unique (organization_id, number)`              |
-| `client_id`           | `uuid`         | yes  |              | Composite FK → `clients`, on delete restrict. Null only on a request's quote before approval  |
-| `property_id`         | `uuid`         | yes  |              | FK `(organization_id, client_id, property_id) → properties`, so it must belong to the client  |
-| `status`              | `quote_status` | no   | `'draft'`    |                                                                                               |
-| `title`               | `text`         | no   |              |                                                                                               |
-| `message`             | `text`         | yes  |              | Client-facing note                                                                            |
-| `internal_notes`      | `text`         | yes  |              | Never returned by portal RPCs                                                                 |
-| `request_id`          | `uuid`         | yes  |              | Composite FK → `requests`, restrict. Set only by `create_quote_draft`                         |
-| `revision`            | `integer`      | yes  |              | 1, 2, … per request. Null exactly when `request_id` is null                                   |
-| `conditions`          | `text`         | yes  |              | Client-facing terms, e.g. "price subject to a site visit". Up to 4000 characters              |
-| `valid_until`         | `date`         | yes  |              | Required to send. The `expire-quotes` cron job expires sent quotes past this date (org-local) |
-| `subtotal_cents`      | `bigint`       | no   | `0`          | Trigger-maintained: sum of **counted** line amounts                                           |
-| `tax_cents`           | `bigint`       | no   | `0`          | Trigger-maintained: sum of counted lines' taxes                                               |
-| `total_cents`         | `bigint`       | no   | —            | Generated: `subtotal_cents + tax_cents`                                                       |
-| `sent_at`             | `timestamptz`  | yes  |              | Set by trigger                                                                                |
-| `approved_at`         | `timestamptz`  | yes  |              | Set by trigger                                                                                |
-| `approved_by_user_id` | `uuid`         | yes  |              | FK → `auth.users`: the portal user or staff who approved                                      |
-| `declined_reason`     | `text`         | yes  |              |                                                                                               |
-| `created_by`          | `uuid`         | yes  | `auth.uid()` | FK → `auth.users`                                                                             |
+| Column                   | Type                     | Null | Default      | Notes                                                                                         |
+| ------------------------ | ------------------------ | ---- | ------------ | --------------------------------------------------------------------------------------------- |
+| `number`                 | `text`                   | no   |              | `Q-1001`, set by the `assign_number` trigger. `unique (organization_id, number)`              |
+| `client_id`              | `uuid`                   | yes  |              | Composite FK → `clients`, on delete restrict. Null only on a request's quote before approval  |
+| `property_id`            | `uuid`                   | yes  |              | FK `(organization_id, client_id, property_id) → properties`, so it must belong to the client  |
+| `status`                 | `quote_status`           | no   | `'draft'`    |                                                                                               |
+| `title`                  | `text`                   | no   |              |                                                                                               |
+| `message`                | `text`                   | yes  |              | Client-facing note                                                                            |
+| `internal_notes`         | `text`                   | yes  |              | Never returned by portal RPCs                                                                 |
+| `request_id`             | `uuid`                   | yes  |              | Composite FK → `requests`, restrict. Set only by `create_quote_draft`                         |
+| `revision`               | `integer`                | yes  |              | 1, 2, … per request. Null exactly when `request_id` is null                                   |
+| `conditions`             | `text`                   | yes  |              | Client-facing terms, e.g. "price subject to a site visit". Up to 4000 characters              |
+| `valid_until`            | `date`                   | yes  |              | Required to send. The `expire-quotes` cron job expires sent quotes past this date (org-local) |
+| `subtotal_cents`         | `bigint`                 | no   | `0`          | Trigger-maintained: sum of **counted** line amounts                                           |
+| `tax_cents`              | `bigint`                 | no   | `0`          | Trigger-maintained: sum of counted lines' taxes                                               |
+| `total_cents`            | `bigint`                 | no   | —            | Generated: `subtotal_cents + tax_cents`                                                       |
+| `sent_at`                | `timestamptz`            | yes  |              | Set by trigger                                                                                |
+| `approved_at`            | `timestamptz`            | yes  |              | Set by trigger                                                                                |
+| `approved_by_user_id`    | `uuid`                   | yes  |              | FK → `auth.users`: the staff member who recorded a phone approval; null for a link approval   |
+| `declined_reason`        | `text`                   | yes  |              |                                                                                               |
+| `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261211170000`)      |
+| `approval_note`          | `text`                   | yes  |              | Phone approvals: staff note (who approved, when), 1 to 500 characters after trimming          |
+| `approval_user_agent`    | `text`                   | yes  |              | Link approvals: the approver's user agent, at most 256 characters                             |
+| `approval_staff_session` | `boolean`                | yes  |              | Link approvals: the browser was signed in to an invited or disabled member of this company    |
+| `approval_same_network`  | `boolean`                | yes  |              | Link approvals: the approver's network matches one a link was sent from. Null if unknown      |
+| `created_by`             | `uuid`                   | yes  | `auth.uid()` | FK → `auth.users`                                                                             |
 
 Indexes: `unique (organization_id, id)`, `unique (organization_id, request_id, revision)`
 (also serves the request FK),
 `(organization_id, status, created_at desc)`,
 `(organization_id, client_id, property_id)` (covers both FKs), and one each
 on `approved_by_user_id` and `created_by`.
+
+**The approval record.** Check `quotes_approval_fields`: with no
+`approved_via`, all four `approval_*` columns are null; `staff_phone` needs
+`approval_note` and leaves the other three null; any other channel has no
+note. The `quote_before_update` trigger refuses a `staff_phone` or
+`customer_account` approval with no signed-in user (`23514`), and refuses any
+change to `approved_via` or an `approval_*` column outside the `sent →
+approved` update (`55000`), from every role including the owner. `approved_at`
+and `approved_by_user_id` aren't part of that rule (no API role can write
+them; the seed re-dates `approved_at`). Deleting the approver's auth user
+keeps the record (`approved_by_user_id` is set null).
 
 Only `draft` quotes can be deleted (RLS). The conversion link lives on
 `jobs.quote_id` (unique), so quotes and jobs don't reference each other in
@@ -140,8 +161,9 @@ selection, preserving the delivered counted total.
 
 **Status is not writable through the API.** `update (status, declined_reason)`
 is revoked from `authenticated`. Every status change goes through a function
-(`send_quote`, `pull_back_quote`, `approve_quote`, `decline_quote`, the token
-functions below, `private.job_from_quote`, and `private.expire_quotes`), and
+(`send_quote_as`, `pull_back_quote`, `record_phone_approval`, the token
+functions below, `private.job_from_quote`, and `private.expire_quotes`, plus
+the deprecated `send_quote` and the disabled `approve_quote`/`decline_quote`), and
 each one calls `private.sync_request_status` for the quote's request. `conditions`
 is the only new column staff can write directly.
 
@@ -169,9 +191,11 @@ a client. A request's quote can stay without one (`client_id` null) while it is
 `draft`, `sent`, `declined` or `expired` (check `quotes_client_required`); a
 property needs a client (`quotes_property_needs_client`).
 
-- `send_quote` emails `private.quote_recipient_email`: the client's email, or
-  the request's `contact_email` when the quote has no client.
-- `portal_token_approve` attaches the client in the same update that moves the
+- `send_quote_as` emails `private.quote_recipient_email`: the client's email,
+  or the request's `contact_email` when the quote has no client. The address
+  is kept on the link (`quote_share_tokens.recipient_email`).
+- `portal_token_accept_quote` and `record_phone_approval` attach the client in
+  the same update that moves the
   quote to `approved` (the only change `quote_before_update` allows on a sent
   quote). `private.client_for_request` picks it: the client already linked to
   the request; else the oldest non-archived client of the same org with the
@@ -188,12 +212,29 @@ property needs a client (`quotes_property_needs_client`).
 active owner, admin or dispatcher of the quote's (or request's) org. Anyone
 else gets `P0002` (not found).
 
-| Function                                       | Purpose                                                                                                                                                                |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create_quote_draft(request_id, copy_from)`    | New draft revision (see above). Returns the quote id. Refuses a `converted` request (`55000`)                                                                          |
-| `send_quote(quote_id, token_hash)`             | Draft → sent. Needs `valid_until` today or later, a recipient email (client or request) and at least one line (`55000`). Inserts the share token. Returns the token id |
-| `pull_back_quote(quote_id)`                    | Sent → draft. Revokes the live token                                                                                                                                   |
-| `rotate_quote_token(quote_id, new_token_hash)` | Resend: revokes the live token and inserts a new one with `delivery_attempts + 1`. Locks the quote and token, so concurrent calls leave one live token                 |
+| Function                                                 | Purpose                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `create_quote_draft(request_id, copy_from)`              | New draft revision (see above). Returns the quote id. Refuses a `converted` request (`55000`)                                                                                                                                                                                                                |
+| `pull_back_quote(quote_id)`                              | Sent → draft. Revokes the live token                                                                                                                                                                                                                                                                         |
+| `record_phone_approval(organization_id, quote_id, note)` | Sent → approved with `approved_via = 'staff_phone'` and the trimmed note (`23514` unless 1 to 500 characters). `55000` if the quote isn't `sent` or is past `valid_until` (org-local). Clears optional selections, links or creates the client, syncs the request. The live link stays. Returns the quote id |
+| `send_quote(quote_id, token_hash)`                       | **Deprecated**, dropped by `quote_approval_guard_contract`: staff chose the link's hash. Use `send_quote_as`                                                                                                                                                                                                 |
+| `rotate_quote_token(quote_id, new_token_hash)`           | **Deprecated**, dropped by `quote_approval_guard_contract`. Use `rotate_quote_token_as`                                                                                                                                                                                                                      |
+
+### Link minting (service role)
+
+`send_quote_as` and `rotate_quote_token_as` are `security definer`, executable
+by `service_role` only, and called by trusted server code behind the staff
+`quotes.send` and `quotes.retryDelivery` procedures
+([ADR 0019](../decisions/0019-service-role-rpcs-behind-staff-procedures.md)).
+`auth.uid()` is null under the service role, so each takes the acting staff
+member's id and checks that it is an active owner, admin or dispatcher of
+the org (`P0002` otherwise). The database makes the token (32 random bytes,
+hex), stores only its SHA-256 hex, and returns the raw token once.
+
+| Function                                                                          | Purpose                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `send_quote_as(organization_id, quote_id, actor_user_id, issued_ip_hash)`         | Draft → sent, with `send_quote`'s checks (`55000`) and optional-selection clearing. Inserts the link with `issued_by`, `recipient_email` and `issued_ip_hash` (`23514` if not 64 hex). Returns `(token_id, token)` |
+| `rotate_quote_token_as(organization_id, quote_id, actor_user_id, issued_ip_hash)` | Resend, as `rotate_quote_token`. Returns `(token_id, token)`                                                                                                                                                       |
 
 The merge repair `20261106150625_reconcile_quote_send_optional_items.sql`
 combines client-or-request recipient lookup with optional-selection normalization:
@@ -223,11 +264,12 @@ portal accounts, nonmembers, `anon` and `PUBLIC` have no table access. The safe
 application DTO returns only id, body, sender_kind and created_at; staff are
 labelled Team and bearer-link authors Customer.
 
-| Function                                                                 | Access                                      | Behavior                                                                                                                         |
-| ------------------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `post_quote_message(organization_id, quote_id, body, client_message_id)` | authenticated active owner/admin/dispatcher | Checks exact organization and quote, assigns session attribution; service_role cannot execute                                    |
-| `portal_token_list_messages(token_hash, before_created_at?, before_id?)` | service_role only                           | Validates bearer token; newest 50, ordered by `(created_at, id)` descending. Cursor fields must both be supplied or both omitted |
-| `portal_token_post_message(token_hash, body, client_message_id)`         | service_role only                           | Derives quote and organization from token; writes customer attribution                                                           |
+| Function                                                                                   | Access                                      | Behavior                                                                                                                                          |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `post_quote_message(organization_id, quote_id, body, client_message_id)`                   | authenticated active owner/admin/dispatcher | Checks exact organization and quote, assigns session attribution; service_role cannot execute                                                     |
+| `portal_token_list_messages(token_hash, before_created_at?, before_id?)`                   | service_role only                           | Validates bearer token; newest 50, ordered by `(created_at, id)` descending. Cursor fields must both be supplied or both omitted                  |
+| `portal_token_post_customer_message(token_hash, body, client_message_id, session_user_id)` | service_role only                           | As below, but refuses (`42501`) when `session_user_id` is an active member of the quote's organization: a team account can't post as the customer |
+| `portal_token_post_message(token_hash, body, client_message_id)`                           | service_role only                           | **Deprecated**, dropped by `quote_approval_guard_contract`. Derives quote and organization from token; writes customer attribution                |
 
 All functions use an empty search_path and explicit grants/revokes. Both
 posting paths lock the quote before checking its live token. Posting requires
@@ -247,9 +289,10 @@ for reads and writes. No raw tokens or IP addresses are kept in messages.
 
 ## `quote_share_tokens`
 
-One row per issued magic link. The server generates a random token and passes
-only its SHA-256 hex hash (`token_hash`, checked as 64 lowercase hex characters);
-the raw token exists only in the email.
+One row per issued magic link. `send_quote_as` and `rotate_quote_token_as`
+generate a random token and store only its SHA-256 hex hash (`token_hash`,
+checked as 64 lowercase hex characters); the raw token goes to trusted server
+code once and exists only in the email.
 
 | Column                                     | Type                    | Notes                                                       |
 | ------------------------------------------ | ----------------------- | ----------------------------------------------------------- |
@@ -260,9 +303,13 @@ the raw token exists only in the email.
 | `delivery_status`                          | `quote_delivery_status` | `pending`, `sent`, `failed`. Set by `record_quote_delivery` |
 | `delivery_attempts`                        | `integer`               | Starts at 1; a resend adds 1                                |
 | `resend_message_id`, `last_delivery_error` | `text`                  | From the email provider                                     |
+| `issued_by`                                | `uuid`                  | FK → `auth.users`, on delete set null. Indexed. The sender  |
+| `recipient_email`                          | `text`                  | The address the link was emailed to                         |
+| `issued_ip_hash`                           | `text`                  | Keyed hash of the sender's network (64 hex). Not readable   |
 
 A partial unique index allows one live (unrevoked) token per quote. RLS: office
-staff can select, with column grants that leave out `token_hash`. Nobody can
+staff can select, with column grants that leave out `token_hash` and
+`issued_ip_hash`. Nobody can
 insert, update or delete through the API.
 
 ## Magic-link functions
@@ -274,21 +321,49 @@ through trusted server code. All of them resolve the token with
 future, and the quote in an allowed status. Any failure raises `P0002`, the
 same error for an unknown, expired, revoked, pulled-back or superseded link.
 
-| Function                                           | Purpose                                                                                                                                               |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `portal_token_get_quote(token_hash)`               | jsonb: quote, totals, org name, client name (or the request's contact name), lines. Allowed for `sent`, `approved` and `declined`. Stamps `viewed_at` |
-| `portal_token_approve(token_hash, selected_ids)`   | `sent` → `approved`, setting `is_selected` on optional lines, and linking or creating the client (see above)                                          |
-| `portal_token_decline(token_hash, reason)`         | `sent` → `declined`                                                                                                                                   |
-| `record_quote_delivery(token_id, status, id, err)` | Records the email outcome (`sent` or `failed`) on a live token                                                                                        |
+| Function                                                                                                                           | Purpose                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `portal_token_view_quote(token_hash, viewer_user_id)`                                                                              | jsonb: quote, totals, org name, client name (or the request's contact name), lines, `viewer_is_staff`, and `approved_via`/`approved_at` once approved. Allowed for `sent`, `approved`, `declined` and `converted` (shown as `approved`). Stamps `viewed_at` unless the viewer is an active member of the quote's org |
+| `portal_token_accept_quote(token_hash, selected_ids, session_user_id, ip_hash, user_agent)`                                        | `sent` → `approved` with `approved_via = 'customer_link'`, setting `is_selected` on optional lines and linking or creating the client (see above). Records the user agent, `approval_staff_session` and `approval_same_network`, and the IP hash in `quote_approval_networks`                                        |
+| `portal_token_decline_quote(token_hash, reason, session_user_id)`                                                                  | `sent` → `declined`                                                                                                                                                                                                                                                                                                  |
+| `record_quote_delivery(token_id, status, id, err)`                                                                                 | Records the email outcome (`sent` or `failed`) on a live token                                                                                                                                                                                                                                                       |
+| `portal_token_get_quote(token_hash)`, `portal_token_approve(token_hash, selected_ids)`, `portal_token_decline(token_hash, reason)` | **Deprecated**, dropped by `quote_approval_guard_contract`; they don't refuse staff or record the approval                                                                                                                                                                                                           |
 
-Internal notes are never returned. The approving user is not recorded
-(`approved_by_user_id` stays null for link approvals).
+**Staff refusal.** Accept and decline raise `42501` (`team accounts can't
+accept or decline their own company's quotes`) when `session_user_id` is an
+active member of the quote's organization, any role. Trusted server code
+passes the user of a valid Supabase session cookie on `/q`, or null. A member
+of another organization is a customer like anyone else. An invited or
+disabled member isn't refused but is flagged (`approval_staff_session`).
+`ip_hash` must be 64 hex (`22023`); `approval_same_network` is null when no
+`ip_hash` was given or no link of the quote recorded one.
+
+Internal notes are never returned. `approved_by_user_id` stays null for link
+approvals; `approved_via` and the `approval_*` columns record how the quote
+was approved.
+
+## `quote_approval_networks`
+
+The keyed hash of the network a quote was approved from, for link approvals.
+Composite primary key and FK `(organization_id, quote_id)` → `quotes`, on
+delete cascade; `ip_hash` (64 hex) and `created_at`. It is a pseudonymous
+identifier of the customer, comparable across quotes, that staff don't need,
+so RLS is enabled with no policies and every privilege is revoked from
+`anon`, `authenticated` and `service_role`. Only `portal_token_accept_quote`
+writes it. Staff see the derived `quotes.approval_same_network` instead.
 
 ## Portal RPCs
 
 For signed-in portal users. All are `security definer`, limited to
 `private.portal_clients()`, and exclude `draft` quotes and internal columns.
 `approve_quote` and `decline_quote` also sync the linked request's status.
+
+**`approve_quote` and `decline_quote` are disabled until issue #46.** Since
+`20261211170000_quote_approval_guard`, no API role can execute them (bodies
+unchanged): a dispatcher could add a second account they control as a portal
+user and approve as it. Issue #46 must add the staff refusal,
+`approved_via = 'customer_account'` and an audit trail before granting them
+again.
 
 | Function                                                                  | Purpose                                                                                         |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |

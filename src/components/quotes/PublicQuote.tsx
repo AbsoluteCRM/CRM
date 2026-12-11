@@ -157,10 +157,30 @@ export default function PublicQuote({
           Valid until {data.valid_until || 'the link expires'}.
         </p>
         {error && <p role="alert">{error}</p>}
-        {failed && (
+        {failed && !error && (
           <p role="alert">Your decision was not confirmed. Please try again.</p>
         )}
-        {data.status === 'sent' ? (
+        {data.status === 'sent' && data.viewer_is_staff ? (
+          <p role="status" className="rounded-xl bg-(--sun-100) p-4">
+            You're signed in to {data.organization_name}'s team account.
+            Customers accept or decline from their own link. If the customer
+            approved by phone, an owner, admin or dispatcher can record it on
+            the quote in the CRM.
+          </p>
+        ) : data.status === 'approved' &&
+          data.approved_via === 'staff_phone' &&
+          data.approved_at ? (
+          <p role="status" className="rounded-xl bg-(--sage) p-4">
+            Approved by phone: {data.organization_name} recorded your approval
+            on{' '}
+            {new Date(data.approved_at).toLocaleDateString('en-CA', {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            })}
+            . If that's not right, send a message below.
+          </p>
+        ) : data.status === 'sent' ? (
           <div className="space-y-4">
             {!decision ? (
               <div className="flex flex-wrap gap-2">

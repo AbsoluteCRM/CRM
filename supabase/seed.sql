@@ -35,11 +35,12 @@
 --
 -- How it writes: as the database owner, so RLS doesn't apply, but with
 -- request.jwt.claims set to the owner, so the app's own functions run as for
--- a signed-in owner (create_quote_draft, send_quote, generate_visits,
--- create_invoice_for_visits, move_crew_member, set_crew_lead). Client quote
--- approvals and declines go through portal_token_approve and
--- portal_token_decline with the claims cleared, as the public quote page
--- does. Totals, taxes, numbers, visit windows, rosters and request statuses
+-- a signed-in owner (create_quote_draft, generate_visits,
+-- create_invoice_for_visits, move_crew_member, set_crew_lead). Quote links
+-- are minted with send_quote_as for the owner, as the staff procedure does.
+-- Client quote approvals and declines go through portal_token_accept_quote
+-- and portal_token_decline_quote with the claims cleared, as the public
+-- quote page does. Totals, taxes, numbers, visit windows, rosters and request statuses
 -- come from the schema's triggers and functions.
 --
 -- Run with psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed.sql or
@@ -731,12 +732,12 @@ $$;
 --   rejected   staff reject it (outside the service area)
 --   scheduled  staff book it directly (a one-off job is made in 3/5)
 --   draft      create_quote_draft + lines (request: reviewing)
---   sent       ... + send_quote (request: estimated)
+--   sent       ... + send_quote_as (request: estimated)
 --   revised    revision 1 sent, revision 2 copied, 10% off and sent;
 --              revision 1 becomes expired
---   approved   ... + portal_token_approve (request: approved)
+--   approved   ... + portal_token_accept_quote (request: approved)
 --   converted  approved, then a job made from the quote (request: converted)
---   declined   ... + portal_token_decline, then staff reject the request
+--   declined   ... + portal_token_decline_quote, then staff reject the request
 -- who: 'lead:N' / 'active:N' is the Nth household with that status (by
 -- name), 'co:Name' a company, null a new contact (name, neighbourhood).
 ------------------------------------------------------------------------------
@@ -756,6 +757,7 @@ declare
   v_q uuid;
   v_q2 uuid;
   v_hash text;
+  v_token text;
   v_tok uuid;
   v_sent timestamptz;
   v_exempt boolean;
@@ -877,7 +879,7 @@ begin
     end if;
 
     -- A request from a new contact gets its client when the quote is
-    -- approved (portal_token_approve), so until then the quote has none.
+    -- approved (portal_token_accept_quote), so until then the quote has none.
     v_q := public.create_quote_draft(v_req);
     v_exempt := coalesce((select tax_exempt from public.clients where id = v_client), false);
     v_prop := (select id from public.properties
@@ -913,8 +915,8 @@ begin
     end if;
 
     v_sent := least(now() - interval '1 hour', now() - (r.hours - 22) * interval '1 hour');
-    v_hash := encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex');
-    v_tok := public.send_quote(v_q, v_hash);
+    select s.token_id, s.token into v_tok, v_token from public.send_quote_as(v_org, v_q, v_owner, null) s;
+    v_hash := encode(extensions.digest(v_token, 'sha256'), 'hex');
     perform public.record_quote_delivery(v_tok, 'sent', 'seed-' || v_tok, null);
     update public.quotes set sent_at = v_sent where organization_id = v_org and id = v_q;
 
@@ -926,8 +928,8 @@ begin
       update public.quote_line_items
       set unit_price_cents = round(unit_price_cents * 0.9)
       where organization_id = v_org and quote_id = v_q2;
-      v_hash := encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex');
-      v_tok := public.send_quote(v_q2, v_hash);
+      select s.token_id, s.token into v_tok, v_token from public.send_quote_as(v_org, v_q2, v_owner, null) s;
+      v_hash := encode(extensions.digest(v_token, 'sha256'), 'hex');
       perform public.record_quote_delivery(v_tok, 'sent', 'seed-' || v_tok, null);
       update public.quotes set sent_at = v_sent + interval '3 days', created_at = v_sent + interval '3 days' - interval '2 hours'
       where organization_id = v_org and id = v_q2;
@@ -936,12 +938,12 @@ begin
       -- these with no signed-in user.
       perform set_config('request.jwt.claims', '', true);
       if r.flow = 'declined' then
-        perform public.portal_token_decline(v_hash, r.extra ->> 'decline');
+        perform public.portal_token_decline_quote(v_hash, r.extra ->> 'decline', null);
       else
-        perform public.portal_token_approve(v_hash, array(
+        perform public.portal_token_accept_quote(v_hash, array(
           select id from public.quote_line_items
           where organization_id = v_org and quote_id = v_q and is_optional
-            and coalesce((r.extra ->> 'select_optional')::boolean, false)));
+            and coalesce((r.extra ->> 'select_optional')::boolean, false)), null, null, 'seed');
         update public.quotes set approved_at = v_sent + interval '1 day' + (i % 5) * interval '3 hours'
         where organization_id = v_org and id = v_q;
       end if;
