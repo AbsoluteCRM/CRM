@@ -321,15 +321,23 @@ The user's answer, verbatim:
 
 ## Assumptions
 
-| Assumption                                                                                                                                                        | User-confirmed?  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| Option 2 covers both accepting and declining on `/q` (D4)                                                                                                         | no               |
-| Workers count as staff for the refusal (D2)                                                                                                                       | no               |
-| Switching off the unused portal-account approval until issue #46 is within option 2 ("staff can't add themselves as portal customers") (D3)                       | no               |
-| M4's direct-PostgREST hash path staying open between this PR and the contract PR is acceptable; it exists today and the contract PR follows as soon as this ships | yes (2026-12-11) |
-| An IP-hash comparison is an acceptable "audit trail shows it" for private-window approvals (D7); there's no other signal without tracking                         | no               |
-| A staff member who is also a genuine customer of their own company approves through another staff member's phone approval                                         | no               |
-| `PORTAL_IP_HMAC_KEY` is set in production (it already is required for the request portal)                                                                         | no               |
+The user's go-ahead on 2026-12-11 ("Yes please run the things and get PRs
+open so I can merge") answered a question about building with the plan's
+recommended defaults. It names two choices (Q-E and the window); the agent
+defaults it accepts only as defaults the user didn't veto. A row is
+"yes" only when the user named it; "default" when the go-ahead covers it as
+an unvetoed agent default; "no" otherwise, with the reason.
+
+| Assumption                                                                                                                                                        | User-confirmed?                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1 service-role minting behind a staff procedure (ADR 0019) is acceptable                                                                                         | no: an exception to a written CLAUDE.md rule, so the go-ahead's defaults don't cover it; approval by name is the merge precondition (header)                                 |
+| Option 2 covers both accepting and declining on `/q` (D4)                                                                                                         | default (2026-12-11 go-ahead)                                                                                                                                                |
+| Workers count as staff for the refusal (D2)                                                                                                                       | default (2026-12-11 go-ahead)                                                                                                                                                |
+| Switching off the unused portal-account approval until issue #46 is within option 2 ("staff can't add themselves as portal customers") (D3)                       | default (2026-12-11 go-ahead)                                                                                                                                                |
+| M4's direct-PostgREST hash path staying open between this PR and the contract PR is acceptable; it exists today and the contract PR follows as soon as this ships | yes (2026-12-11, asked by name)                                                                                                                                              |
+| An IP-hash comparison is an acceptable "audit trail shows it" for private-window approvals (D7); there's no other signal without tracking                         | default (2026-12-11 go-ahead)                                                                                                                                                |
+| A staff member who is also a genuine customer of their own company approves through another staff member's phone approval                                         | no: a consequence of D2 and D4 that the question put to the user didn't mention                                                                                              |
+| `PORTAL_IP_HMAC_KEY` is set in production (it already is required for the request portal)                                                                         | no: a fact about the production environment that no answer of the user's covers; checked at deploy (follow-up: a one-time Sentry warning when it is unset, see Out of scope) |
 
 ## Design refs
 
