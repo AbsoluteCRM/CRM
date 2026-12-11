@@ -1,15 +1,23 @@
 # Plan: Company-configurable access control (permissions per role)
 
-- **Slug / branch**: `access-control` / `feat/access-control` (phase 1; later
-  phases get their own branches, see [Phases](#phases-and-prs))
+- **Slug / branch**: `access-control`. This file is the design reference for
+  all four phases; each phase has its own plan file and branch (see
+  [Phases](#phases-and-prs)). Phase 1:
+  [access-control-phase-1.md](access-control-phase-1.md) on
+  `feat/access-control`.
 - **Tier**: full (schema, RLS, auth/tenancy, tRPC, UI)
-- **Status**: draft
-- **Confidence**: 80%. The direction (fine-grained attributes grouped into
+- **Status**: draft. This file moves to `audited` and `approved` with phase
+  1's plan, whose audit covers it, and to `implemented` in the PR that ships
+  phase 4. Each phase's own status is in its plan file.
+- **Confidence**: 95%. The direction (fine-grained attributes grouped into
   per-company role bundles, every role configurable, the three defaults) rests
-  on the user's answers. The data model, the catalog's granularity, the peer
-  rule for L6, the default for coworker phone and email, and the four-PR split
-  are agent recommendations listed under [Decisions to confirm](#decisions-to-confirm).
-  Confidence reaches 95% once the user confirms or changes those.
+  on the user's answers, and the user confirmed the recommended option for
+  every [confirmed decision](#confirmed-decisions) (C1–C12) and agent default
+  (D1–D4) on 2026-12-11. One assumption is not confirmed: that "catalog
+  prices" means `services.default_price_cents` (see
+  [Assumptions](#assumptions)). It doesn't change what is built, because the
+  confirmed C11 fixes the Contractor's route-stop prices at today's value, but
+  the reading should be put to the user before phase 2 starts.
 - **Plan-mode file**: none (written in a worktree session; the user approves
   this file in the PR review)
 
@@ -56,6 +64,10 @@ The user's words, in order, as relayed to this session:
 Earlier in the same session, on the plans: "Plans look good. Begin working",
 and on process: "As always, PLAN before implementing."
 
+On 2026-12-11 at 17:15 UTC, answering a post that listed the recommended
+options for C1–C12 and D1–D4: "Yes please run the things and get PRs open so I
+can merge".
+
 ## Goal
 
 Replace the static `can` map in
@@ -70,20 +82,22 @@ for sensitive fields. It resolves security-sweep findings L1, L2, L3 and L6.
 
 ## Decisions
 
-| #   | Question                                      | Answer (user's words or a faithful summary)                                                                                                        |
-| --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Should workers see coworkers' home locations? | "No." Default off for workers, changeable per company.                                                                                             |
-| Q2  | Should workers see catalog prices?            | "Yes." Default on for workers, changeable per company.                                                                                             |
-| Q3  | Should dispatchers see revenue?               | "Companies can pick if dispatchers can see or not." Default chosen by the agent: **off** (safer, and matches what the UI shows dispatchers today). |
-| Q4  | How configurable?                             | "Same with all roles. Make it use fine-grained ABAC style with RBAC grouping of attributes."                                                       |
-| Q5  | Other behaviour on migration                  | Stays as today by default (from the brief), apart from Q1–Q3 and the L1/L6 fixes below.                                                            |
+| #   | Question                                      | Answer (user's words or a faithful summary)                                                                                                    |
+| --- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Should workers see coworkers' home locations? | "No." Default off for workers, changeable per company.                                                                                         |
+| Q2  | Should workers see catalog prices?            | "Yes." Default on for workers, changeable per company.                                                                                         |
+| Q3  | Should dispatchers see revenue?               | "Companies can pick if dispatchers can see or not." Default **off** (safer, and matches what the UI shows dispatchers today), confirmed in C5. |
+| Q4  | How configurable?                             | "Same with all roles. Make it use fine-grained ABAC style with RBAC grouping of attributes."                                                   |
+| Q5  | Other behaviour on migration                  | Stays as today by default (from the brief), apart from Q1–Q3 and the L1/L6 fixes below.                                                        |
 
-### Decisions to confirm
+### Confirmed decisions
 
-Agent recommendations the user should confirm or change. Each changes the
-outcome, so confidence stays below 95% until answered.
+Agent recommendations that the user confirmed on 2026-12-11 (17:15 UTC),
+answering a post that listed them: "Yes please run the things and get PRs open
+so I can merge". Each row's recommended option is the decision; the
+alternative was not chosen.
 
-| #   | Decision                                      | Recommendation                                                                                                                                                                                                                                                                                                                                                                                  | Alternative                                                                                                                         |
+| #   | Decision                                      | Confirmed (recommended option)                                                                                                                                                                                                                                                                                                                                                                  | Alternative                                                                                                                         |
 | --- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | C1  | Custom roles (e.g. "Crew lead", "Bookkeeper") | **Later.** Now: each company edits the permission sets of the four fixed roles. The table is shaped so custom roles are an additive change (a `role_id` on members) in a later plan.                                                                                                                                                                                                            | Custom roles now: touches every `org_role` check, invitations, the role picker and `guard_member_change`; roughly doubles the work. |
 | C2  | Per-member overrides                          | **Later** (out of scope).                                                                                                                                                                                                                                                                                                                                                                       | Now: adds a second resolution layer and UI on each profile.                                                                         |
@@ -98,7 +112,7 @@ outcome, so confidence stays below 95% until answered.
 | C11 | `workers_see_prices` company setting          | **Retired** into `jobs.price.view` on the Contractor role. Migration carries the current value (off in all 5 orgs today, verified).                                                                                                                                                                                                                                                             | Keep both (two controls for one thing).                                                                                             |
 | C12 | Audit log                                     | Record every role-permission change and every member role or status change; keep indefinitely (low volume); visible to `roles.manage` holders in a "Recent changes" panel.                                                                                                                                                                                                                      | Grid changes only; or a retention window.                                                                                           |
 
-Agent defaults (minor; the user may veto them):
+Agent defaults (minor), confirmed by the user in the same answer:
 
 - **D1**: Permission keys are a Postgres enum `public.permission_key`, so
   `pnpm db:types` puts them in `src/types/database.ts` and `tsc` fails if the
@@ -115,16 +129,20 @@ Agent defaults (minor; the user may veto them):
 
 ## Open questions
 
-- C1–C12 above.
+- None that blocks phase 1. C1–C12 and D1–D4 are confirmed.
+- To ask before phase 2: does "catalog prices" mean the service catalog's
+  prices only, as assumed below? If the user meant prices on a worker's route
+  stops, the Contractor default for `jobs.price.view` flips to on, a change
+  from today.
 
 ## Assumptions
 
-| Assumption                                                                                                                         | User-confirmed?                      |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| "No, yes" answers home locations (no) and catalog prices (yes), in the order asked                                                 | yes (as relayed in the brief)        |
-| Dispatcher revenue default off                                                                                                     | no (agent default the user may flip) |
-| Building starts after PR #126 merges, or merges with it (see [Dependencies](#dependencies))                                        | no                                   |
-| "Catalog prices" means `services.default_price_cents`; per-job prices on a worker's route stops are the separate `jobs.price.view` | no                                   |
+| Assumption                                                                                                                         | User-confirmed?                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "No, yes" answers home locations (no) and catalog prices (yes), in the order asked                                                 | yes (as relayed in the brief)                                                                                                                                                                                                                        |
+| Dispatcher revenue default off                                                                                                     | yes (C5, 2026-12-11)                                                                                                                                                                                                                                 |
+| Building starts after PR #126 merges, or merges with it (see [Dependencies](#dependencies))                                        | no: not among the listed defaults. It is a sequencing rule taken from the workflow (types are regenerated after merging `main`, never hand-merged), so it doesn't change what is built                                                               |
+| "Catalog prices" means `services.default_price_cents`; per-job prices on a worker's route stops are the separate `jobs.price.view` | no: not among the listed defaults. The confirmed C11 keeps route-stop prices for Contractors at today's value (off in all 5 orgs) and the catalog keeps `services.price.view` on for them, so what is built doesn't depend on it; ask before phase 2 |
 
 ## Verified facts (repo and remote, 2026-12-11)
 
@@ -451,9 +469,13 @@ for everyone.
 
 ## Phases and PRs
 
-Each PR is a vertical slice that ships on its own with the plan's current
-status; this file is the plan for all four and records each phase's audit and
-review. Branches: `feat/access-control` (1), `feat/access-control-data` (2),
+Each PR is a vertical slice that ships on its own. This file is the shared
+design for all four. Each phase has its own plan file with its own Status,
+Audit log and review record, so one phase can reach `implemented` (a merge
+condition) without marking the later ones: phase 1 is
+[access-control-phase-1.md](access-control-phase-1.md), and phases 2–4 get
+`access-control-phase-<n>.md` when each starts. Branches:
+`feat/access-control` (1), `feat/access-control-data` (2),
 `feat/access-control-rls` (3), `feat/access-control-settings` (4).
 
 1. **Core: catalog, storage, resolution, tRPC enforcement.** Migration
@@ -598,19 +620,11 @@ p_expected_updated_at, p_confirm_dangerous)`, definer, lock the org row;
 
 ## Commits
 
-Phase 1 (this branch), in order:
-
-1. `Add access-control plan` (main agent): this file.
-2. `Add permission catalog and role bundles` (main agent): migration, apply,
-   rename, `pnpm db:types`, `docs/database` (ADR 0020, `rls.md` helpers,
-   `tables/tenancy.md`).
-3. `Resolve permissions in tRPC context` (implementer): `init.ts`,
-   `requireOrgPermission`, procedure gate mapping, optimizer runner, tests.
-4. `Load resolved permissions in the client` (implementer): organization
-   context, `useAccess`, gates in routes and components, stories touched.
-
-Phases 2–4 list their commits when each starts, in the same order (migration
-by the main agent, then code by the implementer, then the design record).
+Phase 1's commits are listed in
+[access-control-phase-1.md](access-control-phase-1.md#commits). Phases 2–4
+list theirs in their own plan files when each starts, in the same order
+(migration by the main agent, then code by the implementer, then the design
+record).
 
 ## Unhappy paths
 
@@ -718,8 +732,8 @@ The Definition of done from the workflow, plus:
 
 ## Audit log
 
-_No rounds yet. A fresh `plan-auditor` audits this plan once the user has
-answered C1–C12._
+_No rounds yet. Audit and review rounds are recorded in each phase's plan
+file; phase 1's audit covers this design._
 
 ## Scope-change log
 
