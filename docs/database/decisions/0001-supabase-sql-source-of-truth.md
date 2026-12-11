@@ -1,6 +1,6 @@
 # 0001. Supabase SQL migrations are the schema source of truth
 
-- **Status**: Accepted (the Prisma bullet is superseded by [0009](0009-supabase-js-data-access.md))
+- **Status**: Accepted (the Prisma bullet is superseded by [0009](0009-supabase-js-data-access.md); the local-stack point is amended by [0018](0018-local-database-tests.md))
 - **Date**: 2026-09-29
 
 ## Context
