@@ -1,6 +1,6 @@
 # Codebase quality audit (December 2026)
 
-- **Date**: 2026-12-11, against `origin/main` at `2c9165d`. This refreshes the 2026-12-10 pass (against `1f4c553`, on the unmerged branch `ccr-a630a77a-02zt6v`) after PRs #128–#131 landed.
+- **Date**: 2026-12-11, against `origin/main` at `1590e2e` (area files) and `2c9165d` (README; the only change between them is #131's dependency bumps, re-checked). This refreshes the 2026-12-10 pass (against `1f4c553`, on the unmerged branch `ccr-a630a77a-02zt6v`) after PRs #128–#131 landed.
 - **Scope**: everything under `src/` except generated files (`routeTree.gen.ts`, `types/database.ts`) and shadcn `components/ui/`; tests and stories; `supabase/` (migrations, seed, pgTAP, edge function); docs, config, CI and scripts.
 - **Focus**: simplicity, maintainability and readability with no change in behaviour, and "AI slop": comments that restate the code, one-off code split into many small functions, nested loops where one pass does, defensive checks for impossible cases, copy-paste, dead code. Bugs are out of scope except ones noticed in passing.
 - **Baseline**: `tsc`, `eslint`, `prettier --check` clean; 61 unit test files, 1,013 tests passing. knip: 4 unused files, 9 unused packages, 82 unused exports, 45 unused exported types. jscpd: 86 duplicated blocks of 8+ lines.
@@ -13,7 +13,7 @@ Five read-only reviewers, one per area with no file owned twice, re-checked ever
 | -------------------------- | ---------------------------------------- | -------- | -------------------------- | ---------------------- |
 | A. Backend, server, config | [a-backend.md](a-backend.md)             | 37       | 23 / 1 (+1 partly)         | ~900–950               |
 | B. Routes and shell UI     | [b-routes-shell.md](b-routes-shell.md)   | 61       | 32 / 0 (+2 partly)         | ~2,600–2,900           |
-| C. Feature UI              | [c-feature-ui.md](c-feature-ui.md)       | 25       | 15 / 1                     | ~720                   |
+| C. Feature UI              | [c-feature-ui.md](c-feature-ui.md)       | 25       | 16 / 1                     | ~720                   |
 | D. Tests and stories       | [d-tests-stories.md](d-tests-stories.md) | 25       | 18 / 0                     | ~1,500                 |
 | E. Database and docs       | [e-db-docs.md](e-db-docs.md)             | 19       | 12 / 0                     | ~3,900 (incl. flatten) |
 
@@ -34,14 +34,15 @@ The code is not slop-heavy line by line: comments mostly explain _why_, types an
 
 | Priority | What                                                                                                                                                   | Why first                                       | Findings                                                                                           |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| P1       | Dead code: dead modules and exports, unused packages and shadcn files, unused procedures, scaffold CSS, the Footer that renders nothing                | Biggest cut, no behaviour risk                  | A-06, A-11, A-15, A-17, B-03, B-09–B-13, C-10, C-24, D-02                                          |
+| P1       | Dead code: dead modules and exports, unused packages (not the shadcn ones), unused procedures, scaffold CSS, the no-op default Footer                  | Biggest cut, no behaviour risk                  | A-06, A-11, A-15, A-17, B-03, B-09–B-13, C-10, C-24, D-02                                          |
 | P1       | tRPC conventions: remove the 41 span wrappers, one `notFound()` helper, one org-scope check, inferred row types                                        | Breaks a written rule; mechanical               | A-01, A-05, A-10, A-20, A-26, A-28, A-29                                                           |
 | P2       | Shared helpers: one address module, one email sender, one set of labels and colours, `plural`, mutation-toast helpers, `RouteStop` types, date helpers | Copies have already drifted apart               | A-03, A-07, A-09, A-30, A-31, B-04–B-06, B-14, B-15, B-35, B-36, B-38, C-01, C-03–C-05, C-08, C-09 |
 | P2       | React cleanup: memoization, effects, ref writes, fetch effects, algorithmic slop                                                                       | Noise under the compiler; small wins each       | B-19, B-37, B-54, C-13, C-15–C-17, C-20, C-23                                                      |
 | P3       | Split the four big route files into `components/<domain>/` (issue #80)                                                                                 | Readability; large diff, do after P1–P2         | B-08, C-25                                                                                         |
 | P3       | Test and story fixtures: shared Supabase fake, story providers, `it.each`, pgTAP id helper                                                             | After the source moves, so tests move once      | D-01, D-03–D-25                                                                                    |
+| P3       | Dead seed add-ons (~1,465 SQL lines, `supabase/seed/*`)                                                                                                | Unused, still costing upkeep                    | E-03                                                                                               |
 | P3       | Docs drift: database README, CLAUDE.md, workflow doc, `rls.md`, root README, `.cursorrules`, stale plan statuses                                       | Misleads people and agents                      | E-02, E-04–E-19                                                                                    |
-| Decision | Mock store and the demo "New job" modal; the story-only `PropertyModal` flow; shadcn kept or retired                                                   | Product choices                                 | B-01, B-58, A-04, D-19, C-24                                                                       |
+| Decision | Mock store and the demo "New job" modal; the story-only `PropertyModal` flow; shadcn files and `class-variance-authority`/`radix-ui` kept or retired   | Product choices                                 | B-01, B-58, A-04, D-19, C-24                                                                       |
 | Decision | Migration flatten (proposal in [e-db-docs.md](e-db-docs.md))                                                                                           | Touches the hosted database's migration history | E-01                                                                                               |
 
 ## Fix batches
@@ -59,7 +60,7 @@ Each batch is one PR through [the feature workflow](../../process/feature-workfl
 | 7   | `chore/docs-trim`         | P3 docs drift                                                     | #126 (it edits CLAUDE.md, `rls.md` and the workflow doc)  |
 | —   | per decision              | Mock store, `PropertyModal`, shadcn, migration flatten            | The owner's decision                                      |
 
-#126 is Nick's appointment-completion-photos PR. Its migration is already on the hosted project, so any batch touching the files it changes waits for it to merge and then rebases onto it.
+#126 is the appointment-completion-photos PR. Its migration is already on the hosted project, so any batch touching the files it changes waits for it to merge and then rebases onto it.
 
 ## Incidental bugs (noticed in passing, not hunted)
 

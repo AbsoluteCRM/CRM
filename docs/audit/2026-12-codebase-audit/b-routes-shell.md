@@ -232,10 +232,10 @@ Scope: src/routes/** (except routeTree.gen.ts and api.trpc.$.tsx), src/component
 - **Where:** styles.css:10–28 (`--sea-ink`, `--lagoon*`, `--palm`, `--sand`, `--foam`, `--surface*`, `--kicker`, `--header-bg`, `--chip-*`, `--link-bg-hover`, `--hero-*`), the `.dark` block at 101–120, and classes at 300–410 (`.page-wrap`, `.display-title`, `.island-shell`, `.feature-card`, `.island-kicker`, `.nav-link`, `.rise-in` with its keyframes, `.site-footer`)
 - **Category:** dead-code
 - **Severity:** med
-- **Problem:** No TS or TSX file uses these classes; I re-checked each with rg. Two pieces are still live: `body::before` (227) and the base link colour (`var(--lagoon-deep)`, 265). Nothing sets `.dark`.
-- **Proposal:** Delete the classes. Repoint the two live rules to crm tokens, then delete the variables. Decide whether dark mode is planned before removing `.dark`.
+- **Problem:** No TS or TSX file uses these classes; I re-checked each with rg. Three rules still use the scaffold variables: `body` (203–224: `color: var(--sea-ink)` and a background from `--hero-a`, `--hero-b`, `--sand`, `--foam`), the base link colour `a` (`var(--lagoon-deep)`, 265) and `code` (`var(--surface-strong)`, 279). `body::before` uses only rgba literals. Nothing sets `.dark`. (Corrected after review.)
+- **Proposal:** Delete the classes. Repoint `body`, `a` and `code` to crm tokens with the same computed values (or keep the few variables they need), then delete the rest. Decide whether dark mode is planned before removing `.dark`.
 - **Est. lines removed:** about 130
-- **Behaviour risk:** low for the classes. The two live rules need repointing first.
+- **Behaviour risk:** low for the classes. The three live rules (`body`, `a`, `code`) need repointing first, or the page text colour and background change.
 - **Confidence:** high
 
 ### B-12 Footer renders null but is still mounted
@@ -243,8 +243,8 @@ Scope: src/routes/** (except routeTree.gen.ts and api.trpc.$.tsx), src/component
 - **Where:** layout/Footer.tsx:1–8; _authed.tsx:7 and 36
 - **Category:** dead-code / comments
 - **Severity:** low
-- **Problem:** It is a no-op component with an explanatory comment, and the layout still mounts it.
-- **Proposal:** Delete the file and the two lines in the layout.
+- **Problem:** The default `Footer` export is a no-op component with an explanatory comment, and the layout still mounts it. The same file also exports the live `AppFooter`, which `PageShell` renders on every page.
+- **Proposal:** Delete only the default `Footer` export and its comment (Footer.tsx:1–9) and the two lines in the layout. Keep `AppFooter`. (Corrected after review: the file is not wholly dead.)
 - **Est. lines removed:** 10
 - **Behaviour risk:** none
 - **Confidence:** high
