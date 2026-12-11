@@ -38,7 +38,11 @@ export default [
         {
           patterns: [
             {
-              group: ['**/supabase-admin', '**/supabase-admin.ts'],
+              group: [
+                '**/supabase-admin',
+                '**/supabase-admin.*',
+                '**/supabase-admin?*',
+              ],
               message: 'Service-role clients belong in src/server/trusted/.',
             },
           ],
@@ -47,9 +51,15 @@ export default [
       'no-restricted-properties': [
         'error',
         {
-          object: 'env',
           property: 'SUPABASE_SERVICE_ROLE_KEY',
           message: 'Only src/server/trusted/supabase-admin.ts reads this key.',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression[source.value=/supabase-admin/]',
+          message: 'Service-role clients belong in src/server/trusted/.',
         },
       ],
     },

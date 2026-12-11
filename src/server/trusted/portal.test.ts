@@ -71,4 +71,5 @@ it('counts an IPv6 /64 as one rate-limit subject', () => {
 it('keeps IPv4 and IPv4-mapped addresses whole', () => {
   expect(rateLimitSubject('203.0.113.7')).toBe('203.0.113.7')
   expect(rateLimitSubject('::ffff:203.0.113.7')).toBe('203.0.113.7')
+  expect(rateLimitSubject('::ffff:cb00:7107')).toBe('::ffff:cb00:7107')
 })

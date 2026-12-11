@@ -177,6 +177,7 @@ export function rateLimitSubject(ip: string) {
   if (!isIPv6(address)) return address
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)
   if (mapped) return mapped[1]
+  if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(address)) return address
   if (address.includes('.')) return address
   const [head, tail = null] = address.split('::')
   const left = head ? head.split(':') : []
