@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -50,67 +49,61 @@ export const availabilityRouter = {
    */
   timeOff: organizationProcedure
     .input(z.object({ from: date, to: date }))
-    .query(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.timeOff' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('time_off')
-          .select(TIME_OFF_COLUMNS)
-          .eq('organization_id', ctx.organizationId)
-          .in('status', ['pending', 'approved'])
-          .lte('start_date', input.to)
-          .gte('end_date', input.from)
-          .order('start_date', { ascending: true })
-        if (error) throw dbError(error)
-        return data
-      }),
-    ),
+    .query(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('time_off')
+        .select(TIME_OFF_COLUMNS)
+        .eq('organization_id', ctx.organizationId)
+        .in('status', ['pending', 'approved'])
+        .lte('start_date', input.to)
+        .gte('end_date', input.from)
+        .order('start_date', { ascending: true })
+      if (error) throw dbError(error)
+      return data
+    }),
 
   /** Any member asks for time off for themselves; it starts pending. */
   request: organizationProcedure
     .input(range.and(z.object({ kind, note })))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.request' }, async () => {
-        const { data, error } = await ctx.supabase.rpc('request_time_off', {
-          p_org: ctx.organizationId,
-          p_kind: input.kind,
-          p_start: input.start,
-          p_end: input.end,
-          p_note: input.note as string,
-        })
-        if (error) throw dbError(error)
-        return { id: data }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('request_time_off', {
+        p_org: ctx.organizationId,
+        p_kind: input.kind,
+        p_start: input.start,
+        p_end: input.end,
+        p_note: input.note as string,
+      })
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
 
   /** Owners and admins record approved time off for a member of this company. */
   record: manageTeam
     .input(range.and(z.object({ memberId: z.uuid(), kind, note })))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.record' }, async () => {
-        const member = await ctx.supabase
-          .from('organization_members')
-          .select('id')
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.memberId)
-          .maybeSingle()
-        if (member.error) throw dbError(member.error)
-        if (!member.data) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Team member not found',
-          })
-        }
-        const { data, error } = await ctx.supabase.rpc('record_time_off', {
-          p_member_id: input.memberId,
-          p_kind: input.kind,
-          p_start: input.start,
-          p_end: input.end,
-          p_note: input.note as string,
+    .mutation(async ({ ctx, input }) => {
+      const member = await ctx.supabase
+        .from('organization_members')
+        .select('id')
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.memberId)
+        .maybeSingle()
+      if (member.error) throw dbError(member.error)
+      if (!member.data) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Team member not found',
         })
-        if (error) throw dbError(error)
-        return { id: data }
-      }),
-    ),
+      }
+      const { data, error } = await ctx.supabase.rpc('record_time_off', {
+        p_member_id: input.memberId,
+        p_kind: input.kind,
+        p_start: input.start,
+        p_end: input.end,
+        p_note: input.note as string,
+      })
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
 
   /**
    * Owners and admins make a member available again between two dates:
@@ -118,60 +111,54 @@ export const availabilityRouter = {
    */
   clear: manageTeam
     .input(range.and(z.object({ memberId: z.uuid() })))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.clear' }, async () => {
-        const member = await ctx.supabase
-          .from('organization_members')
-          .select('id')
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.memberId)
-          .maybeSingle()
-        if (member.error) throw dbError(member.error)
-        if (!member.data) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Team member not found',
-          })
-        }
-        const { data, error } = await ctx.supabase.rpc('clear_time_off', {
-          p_member_id: input.memberId,
-          p_start: input.start,
-          p_end: input.end,
+    .mutation(async ({ ctx, input }) => {
+      const member = await ctx.supabase
+        .from('organization_members')
+        .select('id')
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.memberId)
+        .maybeSingle()
+      if (member.error) throw dbError(member.error)
+      if (!member.data) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Team member not found',
         })
-        if (error) throw dbError(error)
-        return { changed: data }
-      }),
-    ),
+      }
+      const { data, error } = await ctx.supabase.rpc('clear_time_off', {
+        p_member_id: input.memberId,
+        p_start: input.start,
+        p_end: input.end,
+      })
+      if (error) throw dbError(error)
+      return { changed: data }
+    }),
 
   /** Owners and admins approve or decline a pending request. */
   review: manageTeam
     .input(z.object({ id: z.uuid(), approve: z.boolean(), note }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.review' }, async () => {
-        await scopedTimeOff(ctx, input.id)
-        const { error } = await ctx.supabase.rpc('review_time_off', {
-          p_id: input.id,
-          p_approve: input.approve,
-          p_note: input.note as string,
-        })
-        if (error) throw dbError(error)
-        return { id: input.id }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      await scopedTimeOff(ctx, input.id)
+      const { error } = await ctx.supabase.rpc('review_time_off', {
+        p_id: input.id,
+        p_approve: input.approve,
+        p_note: input.note as string,
+      })
+      if (error) throw dbError(error)
+      return { id: input.id }
+    }),
 
   /** Cancels a request (own pending) or, for managers, any time off. */
   cancel: organizationProcedure
     .input(z.object({ id: z.uuid() }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.cancel' }, async () => {
-        await scopedTimeOff(ctx, input.id)
-        const { error } = await ctx.supabase.rpc('cancel_time_off', {
-          p_id: input.id,
-        })
-        if (error) throw dbError(error)
-        return { id: input.id }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      await scopedTimeOff(ctx, input.id)
+      const { error } = await ctx.supabase.rpc('cancel_time_off', {
+        p_id: input.id,
+      })
+      if (error) throw dbError(error)
+      return { id: input.id }
+    }),
 
   /** Sets a member's weekly work days (ISO 1–7) and daily hours. */
   setSchedule: manageTeam
@@ -188,26 +175,24 @@ export const availabilityRouter = {
           path: ['workEnd'],
         }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'availability.setSchedule' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('organization_members')
-          .update({
-            work_days: [...new Set(input.workDays)].sort(),
-            work_start: input.workStart,
-            work_end: input.workEnd,
-          })
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.memberId)
-          .select('id')
-        if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Team member not found',
-          })
-        }
-        return { id: input.memberId }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('organization_members')
+        .update({
+          work_days: [...new Set(input.workDays)].sort(),
+          work_start: input.workStart,
+          work_end: input.workEnd,
+        })
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.memberId)
+        .select('id')
+      if (error) throw dbError(error)
+      if (data.length === 0) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Team member not found',
+        })
+      }
+      return { id: input.memberId }
+    }),
 } satisfies TRPCRouterRecord

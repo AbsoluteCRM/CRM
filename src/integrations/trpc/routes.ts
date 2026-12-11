@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -373,32 +372,30 @@ export const routesRouter = {
   // per-call cap.
   generateDrafts: manageRoutes
     .input(z.object({ date }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'routes.generateDrafts' }, async () => {
-        const { data, error } = await ctx.supabase.rpc(
-          'generate_draft_routes',
-          { p_organization_id: ctx.organizationId, p_date: input.date },
-        )
-        if (error) throw dbError(error)
-        const parsed = draftResult.safeParse(data)
-        if (!parsed.success) {
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: 'Database error',
-            cause: parsed.error,
-          })
-        }
-        return {
-          assigned: parsed.data.assigned,
-          routesCreated: parsed.data.routes_created,
-          remaining: parsed.data.remaining,
-          unassigned: parsed.data.unassigned.map((u) => ({
-            visitId: u.visit_id,
-            reason: u.reason,
-          })),
-        }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('generate_draft_routes', {
+        p_organization_id: ctx.organizationId,
+        p_date: input.date,
+      })
+      if (error) throw dbError(error)
+      const parsed = draftResult.safeParse(data)
+      if (!parsed.success) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Database error',
+          cause: parsed.error,
+        })
+      }
+      return {
+        assigned: parsed.data.assigned,
+        routesCreated: parsed.data.routes_created,
+        remaining: parsed.data.remaining,
+        unassigned: parsed.data.unassigned.map((u) => ({
+          visitId: u.visit_id,
+          reason: u.reason,
+        })),
+      }
+    }),
 
   // Whether an optimizer is set up, and if not why. No URLs or secrets.
   optimizerInfo: manageRoutes.query(() => describeOptimizer()),
@@ -417,42 +414,40 @@ export const routesRouter = {
         routeIds: z.array(z.uuid()).min(1).max(200).optional(),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'routes.optimize' }, async () => {
-        const { data, error } = await ctx.supabase.rpc('optimizer_inputs', {
-          p_organization_id: ctx.organizationId,
-          p_date: input.date,
-          p_route_ids: input.routeIds,
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('optimizer_inputs', {
+        p_organization_id: ctx.organizationId,
+        p_date: input.date,
+        p_route_ids: input.routeIds,
+      })
+      if (error) throw dbError(error)
+      try {
+        const started = await startOptimization({
+          organizationId: ctx.organizationId,
+          userId: ctx.user.id,
+          date: input.date,
+          inputs: data,
+          info: describeOptimizer(),
+          optimizer: getOptimizer(),
         })
-        if (error) throw dbError(error)
-        try {
-          const started = await startOptimization({
-            organizationId: ctx.organizationId,
-            userId: ctx.user.id,
-            date: input.date,
-            inputs: data,
-            info: describeOptimizer(),
-            optimizer: getOptimizer(),
-          })
-          return {
-            run: summarizeRun(started.run),
-            skipped: started.skipped.map((s) => ({
-              routeId: s.route_id,
-              reason: s.reason,
-            })),
-          }
-        } catch (e) {
-          if (e instanceof RunnerError) {
-            throw new TRPCError({
-              code: RUNNER_CODES[e.code],
-              message: e.message,
-              cause: e,
-            })
-          }
-          throw e
+        return {
+          run: summarizeRun(started.run),
+          skipped: started.skipped.map((s) => ({
+            routeId: s.route_id,
+            reason: s.reason,
+          })),
         }
-      }),
-    ),
+      } catch (e) {
+        if (e instanceof RunnerError) {
+          throw new TRPCError({
+            code: RUNNER_CODES[e.code],
+            message: e.message,
+            cause: e,
+          })
+        }
+        throw e
+      }
+    }),
 
   // The date's most recent optimization run, or null.
   lastRun: manageRoutes

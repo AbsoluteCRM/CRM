@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -118,16 +117,13 @@ function areaArgs(organizationId: string, input: AreaInput) {
 }
 
 const regionsRouter = {
-  list: organizationProcedure.query(({ ctx }) =>
-    Sentry.startSpan({ name: 'serviceAreas.regions.list' }, async () => {
-      const { data, error } = await ctx.supabase.rpc(
-        'service_regions_geojson',
-        { p_organization_id: ctx.organizationId },
-      )
-      if (error) throw dbError(error)
-      return data as unknown as FeatureCollection<ServiceRegionFeature>
-    }),
-  ),
+  list: organizationProcedure.query(async ({ ctx }) => {
+    const { data, error } = await ctx.supabase.rpc('service_regions_geojson', {
+      p_organization_id: ctx.organizationId,
+    })
+    if (error) throw dbError(error)
+    return data as unknown as FeatureCollection<ServiceRegionFeature>
+  }),
 
   upsert: manageServiceAreas
     .input(
@@ -145,25 +141,20 @@ const regionsRouter = {
           message: 'A region needs a boundary or a center',
         }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'serviceAreas.regions.upsert' }, async () => {
-        const { data, error } = await ctx.supabase.rpc(
-          'upsert_service_region',
-          {
-            p_organization_id: ctx.organizationId,
-            p_id: input.id ?? undefined,
-            p_name: input.name,
-            p_boundary: input.boundary ?? undefined,
-            p_center: input.center ?? undefined,
-            p_bbox: input.bbox ?? undefined,
-            p_source: input.source ?? undefined,
-            p_source_ref: input.sourceRef ?? undefined,
-          },
-        )
-        if (error) throw dbError(error)
-        return { id: data }
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('upsert_service_region', {
+        p_organization_id: ctx.organizationId,
+        p_id: input.id ?? undefined,
+        p_name: input.name,
+        p_boundary: input.boundary ?? undefined,
+        p_center: input.center ?? undefined,
+        p_bbox: input.bbox ?? undefined,
+        p_source: input.source ?? undefined,
+        p_source_ref: input.sourceRef ?? undefined,
+      })
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
 } satisfies TRPCRouterRecord
 
 const rotationsRouter = {
@@ -186,19 +177,17 @@ const rotationsRouter = {
           ),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'serviceAreas.rotations.set' }, async () => {
-        const { error } = await ctx.supabase.rpc('set_service_area_rotations', {
-          p_organization_id: ctx.organizationId,
-          p_service_area_id: input.serviceAreaId,
-          p_rotations: input.rotations.map((r) => ({
-            weekday: r.weekday,
-            crew_id: r.crewId,
-          })),
-        })
-        if (error) throw dbError(error)
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const { error } = await ctx.supabase.rpc('set_service_area_rotations', {
+        p_organization_id: ctx.organizationId,
+        p_service_area_id: input.serviceAreaId,
+        p_rotations: input.rotations.map((r) => ({
+          weekday: r.weekday,
+          crew_id: r.crewId,
+        })),
+      })
+      if (error) throw dbError(error)
+    }),
 } satisfies TRPCRouterRecord
 
 export const serviceAreasRouter = {
@@ -206,22 +195,18 @@ export const serviceAreasRouter = {
   // by the verified org.
   list: organizationProcedure
     .input(z.object({ includeArchived: z.boolean().optional() }))
-    .query(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'serviceAreas.list' }, async () => {
-        const { data, error } = await ctx.supabase.rpc(
-          'service_areas_geojson',
-          {
-            p_organization_id: ctx.organizationId,
-            p_include_archived: input.includeArchived ?? false,
-          },
-        )
-        if (error) throw dbError(error)
-        return data as unknown as FeatureCollection<ServiceAreaFeature>
-      }),
-    ),
+    .query(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('service_areas_geojson', {
+        p_organization_id: ctx.organizationId,
+        p_include_archived: input.includeArchived ?? false,
+      })
+      if (error) throw dbError(error)
+      return data as unknown as FeatureCollection<ServiceAreaFeature>
+    }),
 
-  upsert: manageServiceAreas.input(areaInput).mutation(({ ctx, input }) =>
-    Sentry.startSpan({ name: 'serviceAreas.upsert' }, async () => {
+  upsert: manageServiceAreas
+    .input(areaInput)
+    .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase.rpc(
         'upsert_service_area',
         areaArgs(ctx.organizationId, input),
@@ -229,11 +214,11 @@ export const serviceAreasRouter = {
       if (error) throw dbError(error)
       return { id: data }
     }),
-  ),
 
   // Dry run of upsert: which properties would change area, and overlaps.
-  preview: manageServiceAreas.input(areaInput).mutation(({ ctx, input }) =>
-    Sentry.startSpan({ name: 'serviceAreas.preview' }, async () => {
+  preview: manageServiceAreas
+    .input(areaInput)
+    .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase.rpc(
         'preview_service_area',
         areaArgs(ctx.organizationId, input),
@@ -241,40 +226,35 @@ export const serviceAreasRouter = {
       if (error) throw dbError(error)
       return data as unknown as ServiceAreaPreview
     }),
-  ),
 
   archive: manageServiceAreas
     .input(z.object({ id: z.uuid(), archived: z.boolean() }))
-    .mutation(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'serviceAreas.archive' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('service_areas')
-          .update({
-            archived_at: input.archived ? new Date().toISOString() : null,
-          })
-          .eq('organization_id', ctx.organizationId)
-          .eq('id', input.id)
-          .select('id')
-        if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Service area not found',
-          })
-        }
-        return { id: input.id }
-      }),
-    ),
-
-  coverage: viewCoverage.query(({ ctx }) =>
-    Sentry.startSpan({ name: 'serviceAreas.coverage' }, async () => {
-      const { data, error } = await ctx.supabase.rpc('service_area_coverage', {
-        p_organization_id: ctx.organizationId,
-      })
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('service_areas')
+        .update({
+          archived_at: input.archived ? new Date().toISOString() : null,
+        })
+        .eq('organization_id', ctx.organizationId)
+        .eq('id', input.id)
+        .select('id')
       if (error) throw dbError(error)
-      return data as unknown as ServiceAreaCoverage
+      if (data.length === 0) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Service area not found',
+        })
+      }
+      return { id: input.id }
     }),
-  ),
+
+  coverage: viewCoverage.query(async ({ ctx }) => {
+    const { data, error } = await ctx.supabase.rpc('service_area_coverage', {
+      p_organization_id: ctx.organizationId,
+    })
+    if (error) throw dbError(error)
+    return data as unknown as ServiceAreaCoverage
+  }),
 
   regions: regionsRouter,
   rotations: rotationsRouter,
