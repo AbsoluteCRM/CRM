@@ -1,6 +1,6 @@
 # 0001. Supabase SQL migrations are the schema source of truth
 
-- **Status**: Accepted (the Prisma bullet is superseded by [0009](0009-supabase-js-data-access.md))
+- **Status**: Accepted (the Prisma bullet is superseded by [0009](0009-supabase-js-data-access.md)); its never-edit rule is amended by [0010](0010-pre-launch-rebaseline.md) and [0019](0019-second-flatten.md)
 - **Date**: 2026-09-29
 
 ## Context

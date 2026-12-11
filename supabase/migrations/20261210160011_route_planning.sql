@@ -1,5 +1,5 @@
 -- Route planning: auto-assigning visits to draft routes, the route optimizer's
--- database half (ADR 0015; nothing here calls a solver), and scheduling an
+-- database half (ADR 0016; nothing here calls a solver), and scheduling an
 -- approved request.
 --
 -- Auto-assignment: generate_draft_routes(org, date) puts a date's scheduled,

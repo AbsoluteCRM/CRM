@@ -1,20 +1,5 @@
 # AbsoluteCRM database
 
-Migration history was reconciled on 2026-11-06 as part of company-logo settings.
-The historical prototype region migrations remain in order, followed by the
-recovered production rename/conversion scripts. Canonical `service_areas` uses
-its actual hosted version, `20261103030208`; this sequence preserves existing
-prototype rows and permits a complete clean replay.
-
-`20261030120000_time_off_day_off_and_clear.sql` is explicitly a historical
-marker: production retained its version/name but no SQL. Its current observed
-availability effects match `team_availability`; four additional hosted member
-fields are reconstructed by `reconcile_hosted_member_metrics`. The marker is
-not recovered executable source. Scoped catalog comparisons covered enum,
-column, function, constraint, index, policy, trigger and privilege definitions.
-See [the company-logo plan](../plans/company-logo-upload.md) for the exact
-history-only repair allowlist, actual pending deployments and verification.
-
 AbsoluteCRM is a multi-tenant CRM for contractor businesses (landscapers,
 snow removal, cleaning crews, and similar trades). The database runs on
 **Supabase Postgres 17** (project `skygtamcakhoirlrqlnq`).
@@ -30,18 +15,18 @@ This folder is the design record for the schema:
 
 ## Domains
 
-| #   | Domain               | Tables                                                                                                        | Reference                                   |
-| --- | -------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| 1   | Tenancy & identity   | organizations, profiles, organization_members, organization_invitations, member_pay_rates, document_sequences | [tenancy.md](tables/tenancy.md)             |
-| 2   | Clients & properties | clients, client_contacts, properties, client_portal_users, geocode_cache                                      | [clients.md](tables/clients.md)             |
-| 3   | Catalog & tax        | services, tax_rates, service_default_taxes                                                                    | [catalog-tax.md](tables/catalog-tax.md)     |
-| 4   | Quotes               | quotes, quote_line_items, quote_line_item_taxes, quote_share_tokens, quote_messages                           | [quotes.md](tables/quotes.md)               |
-| 5   | Jobs & visits        | jobs, job_line_items, visits, attachments                                                                     | [jobs-visits.md](tables/jobs-visits.md)     |
-| 6   | Crews & routing      | crews, crew_members, routes, route_members, route_stops, optimization_runs                                    | [crews-routing.md](tables/crews-routing.md) |
-| 7   | Invoicing & payments | invoices, invoice_line_items, invoice_visits, invoice_line_item_taxes, payments, stripe_events                | [billing.md](tables/billing.md)             |
-| 8   | Time tracking        | shifts, visit_time_entries                                                                                    | [time.md](tables/time.md)                   |
-| 9   | Requests             | requests, request_items, request_submission_log                                                               | [requests.md](tables/requests.md)           |
-| 10  | Service areas        | service_regions, service_areas, service_area_rotations (and the derived `properties.service_area_id`)         | [service-areas.md](tables/service-areas.md) |
+| #   | Domain               | Tables                                                                                                                  | Reference                                   |
+| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1   | Tenancy & identity   | organizations, profiles, organization_members, organization_invitations, member_pay_rates, document_sequences, time_off | [tenancy.md](tables/tenancy.md)             |
+| 2   | Clients & properties | clients, client_contacts, properties, client_portal_users, geocode_cache                                                | [clients.md](tables/clients.md)             |
+| 3   | Catalog & tax        | services, tax_rates, service_default_taxes                                                                              | [catalog-tax.md](tables/catalog-tax.md)     |
+| 4   | Quotes               | quotes, quote_line_items, quote_line_item_taxes, quote_share_tokens, quote_messages                                     | [quotes.md](tables/quotes.md)               |
+| 5   | Jobs & visits        | jobs, job_line_items, visits, attachments                                                                               | [jobs-visits.md](tables/jobs-visits.md)     |
+| 6   | Crews & routing      | crews, crew_members, routes, route_members, route_stops, optimization_runs                                              | [crews-routing.md](tables/crews-routing.md) |
+| 7   | Invoicing & payments | invoices, invoice_line_items, invoice_visits, invoice_line_item_taxes, payments, stripe_events                          | [billing.md](tables/billing.md)             |
+| 8   | Time tracking        | shifts, visit_time_entries                                                                                              | [time.md](tables/time.md)                   |
+| 9   | Requests             | requests, request_items, request_submission_log                                                                         | [requests.md](tables/requests.md)           |
+| 10  | Service areas        | service_regions, service_areas, service_area_rotations (and the derived `properties.service_area_id`)                   | [service-areas.md](tables/service-areas.md) |
 
 The core business flow is:
 
@@ -129,9 +114,10 @@ These rules apply to every table unless its reference doc says otherwise.
 - **Triggers and helpers** always filter child lookups by `organization_id`
   (the leading column of every composite index) and recompute totals once per
   statement with transition tables. Line, tax, and total/paid recomputations
-  lock the parent quote or invoice. Other cross-row guards (payment vs invoice
-  status, billing a visit, routing a stop) read their parent without a lock, a
-  known gap that main shares.
+  lock the parent quote or invoice. The other cross-row guards (payment vs
+  invoice status, billing a visit, routing a stop) lock the parent invoice or
+  the visit (`for no key update`), so a concurrent change can't slip between
+  the check and the commit.
 - **Workers** have no table policies on domain data. They use `worker_*` RPCs
   that return crew-safe columns ([ADR 0011](decisions/0011-worker-rpcs.md)).
 
@@ -171,11 +157,10 @@ To change the schema:
 6. Update the matching doc in `docs/database/tables/` and, when a decision
    changed, add an ADR.
 
-**Rebaseline (ADR 0010)**: the 14 original migrations were replaced by the baseline files
-below, and the remote was reset and rebuilt from them. Files are named
-`_NN_<name>.sql` until applied, then renamed to the version `apply_migration`
-assigned. Before running `pnpm db:types`, compare `list_migrations` with
-`supabase/migrations/`.
+**Flattened history ([ADR 0019](decisions/0019-second-flatten.md))**: before
+launch, the migrations were folded into the 15 domain files listed below,
+each holding its objects in their final form. Before running
+`pnpm db:types`, compare `list_migrations` with `supabase/migrations/`.
 
 **Demo data**: `supabase/seed.sql` is idempotent and creates two demo orgs:
 `absolute-demo` (a busy Calgary landscaping and snow-removal company with a
@@ -185,36 +170,29 @@ chosen with `seed.*_email` settings. `supabase/seed/teardown.sql` removes
 both. See [seed.md](seed.md) for what it creates and how to run it after the
 migrations are applied.
 
-## Migration plan
+## Migration files
 
-Domains are migrated one at a time, in FK-dependency order
-(`jobs.preferred_crew_id` needs `crews`, and `shifts.route_id` needs
-`routes`). Advisors and pgTAP tests run after each. Once the rebaseline
-lands, an applied migration is never edited; fixes go in a new migration.
+One file per domain, in FK-dependency order (`jobs.preferred_crew_id` needs
+`crews`, and `shifts.route_id` needs `routes`). Each later migration is a
+new file after these; an applied migration is never edited.
 
-| #   | Migration                   | Status  | Creates                                                                                                                                                                                                                       |
-| --- | --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `foundation`                | applied | Extensions, `private` schema, default privileges, `uuid_generate_v7`                                                                                                                                                          |
-| 2   | `tenancy_identity`          | applied | organizations, profiles, members, invitations, pay rates, document_sequences, RLS helpers, org RPCs, `my_memberships`                                                                                                         |
-| 3   | `clients_properties`        | applied | clients, client_contacts, properties, client_portal_users, `portal_clients()`                                                                                                                                                 |
-| 4   | `catalog_tax`               | applied | services, tax_rates (insert-only percentage, `archived_at`), service_default_taxes                                                                                                                                            |
-| 5   | `crews`                     | applied | crews, crew_members                                                                                                                                                                                                           |
-| 6   | `quotes`                    | applied | quotes and their lines and taxes, statement-level totals, quote RPCs, hourly `expire-quotes` cron                                                                                                                             |
-| 7   | `jobs_visits`               | applied | jobs (`window_start` + `window_minutes`), job lines and `job_line_item_taxes`, visits, attachments, `org-files` bucket                                                                                                        |
-| 8   | `routing`                   | applied | routes, route_members (`unique (member, date)`), route_stops, optimization_runs, `reset_job_schedule`                                                                                                                         |
-| 9   | `invoices_payments`         | applied | invoices, lines, invoice_visits, taxes, payments, stripe_events, per-org invoice cron, portal RPCs                                                                                                                            |
-| 10  | `time_tracking`             | applied | shifts, visit_time_entries, labor_cost_report                                                                                                                                                                                 |
-| 11  | `worker_api`                | applied | `worker_*` RPCs, worker storage policies ([ADR 0011](decisions/0011-worker-rpcs.md))                                                                                                                                          |
-| 12  | `review_fixes`              | applied | Office-checked definer `generate_visits`/`reset_job_schedule`, `worker_join_visit`, owner-row invitation guard, safer invoice creation and terms                                                                              |
-| 13  | `followup_hardening`        | applied | Payment and invoice-visit guards lock their parent, void-invoice payment freeze, route-stop date lock, optimization-run ref check                                                                                             |
-| 14  | `pending_payment_fix`       | applied | Pending payments may still settle after their invoice is voided                                                                                                                                                               |
-| 15  | `route_stop_guard_lock_fix` | applied | Route-stop date guard locks the visit only on insert or visit change (avoids a deadlock)                                                                                                                                      |
-| 16  | `void_payment_refund_fix`   | applied | On a void invoice, settled payments can still be refunded                                                                                                                                                                     |
-| 17  | `route_stop_race_fix`       | applied | Stop-date guard locks the visit on every write again; reschedule unroute uses NOT EXISTS (security review)                                                                                                                    |
-| —   | `geocoding`                 | pending | `geocode_cache` (service role only), `properties.geocode_accuracy` ([ADR 0013](decisions/0013-geocoding-chain-and-cache.md))                                                                                                  |
-| —   | `route_builder_rpcs`        | pending | `create_route`, `change_route_crew`, `add_route_stop`, `move_route_stop`, `reorder_route_stops`, `remove_route_stop`, `delete_route` (security invoker)                                                                       |
-| —   | `generate_draft_routes`     | pending | `generate_draft_routes(org, date)` (security invoker) builds draft routes from service areas; `private.order_stops` straight-line ordering                                                                                    |
-| —   | `optimizer_apply_results`   | pending | `optimizer_inputs` (security invoker) and `apply_optimization_results` (service role only); `routes.optimized_stop_count`; one active optimization run per org and date ([ADR 0015](decisions/0015-optimizer-integration.md)) |
+| #   | Migration            | Creates                                                                                                                                                       |
+| --- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `foundation`         | Extensions (including Vault), `private` schema, default privileges, `uuid_generate_v7`                                                                        |
+| 2   | `tenancy_identity`   | organizations, profiles, members (with work schedule and metrics), invitations, pay rates, document_sequences, RLS helpers, org RPCs, `time_off` and its RPCs |
+| 3   | `clients_properties` | clients, client_contacts, properties, client_portal_users, `portal_clients()`, `geocode_cache` ([ADR 0013](decisions/0013-geocoding-chain-and-cache.md))      |
+| 4   | `catalog_tax`        | services (season, frequency, precipitation), tax_rates (insert-only percentage), service_default_taxes                                                        |
+| 5   | `crews`              | crews, crew_members, `move_crew_member`, `set_crew_lead`                                                                                                      |
+| 6   | `requests`           | requests, request_items, request_submission_log, the portal's `get_portal`, `submit_request` and `submit_request_cart`                                        |
+| 7   | `quotes`             | quotes and their lines, taxes, share tokens and messages, statement-level totals, the quote RPCs, hourly `expire-quotes` cron                                 |
+| 8   | `jobs_visits`        | jobs, job lines and `job_line_item_taxes`, visits, attachments, `org-files` bucket, `generate_visits`                                                         |
+| 9   | `routing`            | routes, route_members, route_stops, optimization_runs, `reset_job_schedule`, the crew lifecycle, the Route Builder RPCs, `publish_route`                      |
+| 10  | `service_areas`      | service_regions, service_areas, service_area_rotations, `properties.service_area_id` ([ADR 0012](decisions/0012-service-areas.md))                            |
+| 11  | `route_planning`     | `generate_draft_routes`, `optimizer_inputs`, `apply_optimization_results` ([ADR 0016](decisions/0016-optimizer-integration.md)), `schedule_approved_request`  |
+| 12  | `invoices_payments`  | invoices, lines, invoice_visits, taxes, payments, stripe_events, per-org invoice cron, portal RPCs                                                            |
+| 13  | `time_tracking`      | shifts, visit_time_entries, labor_cost_report                                                                                                                 |
+| 14  | `worker_api`         | `worker_*` RPCs, worker storage policies ([ADR 0011](decisions/0011-worker-rpcs.md))                                                                          |
+| 15  | `uploads`            | `authorize_image_upload`, `get_r2_upload_config` ([ADR 0015](decisions/0015-r2-image-uploads.md))                                                             |
 
 ## Out of scope (for now)
 

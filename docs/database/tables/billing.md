@@ -162,8 +162,9 @@ the service role reads or writes it. No standard columns.
 
 ## Behaviour (as built)
 
-Migrations `invoices_payments`, `followup_hardening`, `pending_payment_fix`. Tested in
-`supabase/tests/audit_regressions_test.sql` and `followup_hardening_test.sql`.
+Migration `invoices_payments`. Tested in
+`supabase/tests/audit_regressions_test.sql`, `cross_row_guards_test.sql` and
+`billing_scheduling_test.sql`.
 
 **Status is derived.** A `before update` trigger on `invoices`:
 
