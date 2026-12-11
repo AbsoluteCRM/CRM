@@ -134,6 +134,15 @@ These rules apply to every table unless its reference doc says otherwise.
   known gap that main shares.
 - **Workers** have no table policies on domain data. They use `worker_*` RPCs
   that return crew-safe columns ([ADR 0011](decisions/0011-worker-rpcs.md)).
+- **Service-role RPCs behind staff procedures**: a staff tRPC procedure may
+  call a `service_role`-only `security definer` function through
+  `src/server/trusted/` when the result must not reach the caller (the first
+  use is the raw quote link token from `send_quote_as` and
+  `rotate_quote_token_as`). Such a function takes the acting user's id
+  explicitly and re-checks the membership and role in SQL, because
+  `auth.uid()` is null under the service role; the procedure still checks
+  the permission first. It is an exception to ADR 0009's per-request-client
+  rule ([ADR 0019](decisions/0019-service-role-rpcs-behind-staff-procedures.md)).
 
 ## Toolchain and workflow
 
