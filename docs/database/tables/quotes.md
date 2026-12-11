@@ -55,7 +55,7 @@ null for a link approval).
 | `total_cents`            | `bigint`                 | no   | —            | Generated: `subtotal_cents + tax_cents`                                                       |
 | `sent_at`                | `timestamptz`            | yes  |              | Set by trigger                                                                                |
 | `approved_at`            | `timestamptz`            | yes  |              | Set by trigger                                                                                |
-| `approved_by_user_id`    | `uuid`                   | yes  |              | FK → `auth.users`: the portal user or staff who approved                                      |
+| `approved_by_user_id`    | `uuid`                   | yes  |              | FK → `auth.users`: the staff member who recorded a phone approval; null for a link approval   |
 | `declined_reason`        | `text`                   | yes  |              |                                                                                               |
 | `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261211170000`)      |
 | `approval_note`          | `text`                   | yes  |              | Phone approvals: staff note (who approved, when), 1 to 500 characters after trimming          |
