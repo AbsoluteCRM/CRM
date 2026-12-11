@@ -93,8 +93,11 @@ grant execute on function private.normalize_multipolygon(jsonb, integer, double 
 
 create table public.service_regions (
   id uuid primary key default private.uuid_generate_v7(),
-  organization_id uuid not null references public.organizations (id) on delete cascade,
-  name text not null check (length(trim(name)) between 1 and 120),
+  organization_id uuid not null
+    constraint service_regions_organization_id_fkey1
+    references public.organizations (id) on delete cascade,
+  name text not null
+    constraint service_regions_name_check1 check (length(trim(name)) between 1 and 120),
   boundary extensions.geometry(multipolygon, 4326),
   center extensions.geometry(point, 4326) not null,
   bbox extensions.geometry(polygon, 4326),
@@ -208,6 +211,7 @@ comment on column public.properties.service_area_id is
   'Derived by triggers from location and the org''s live service areas. Not writable through the API.';
 
 create index properties_org_service_area_idx on public.properties (organization_id, service_area_id);
+
 -- Planar ST_Covers against service area polygons uses the geometry form of
 -- the point; properties_org_location_idx is on the geography.
 create index properties_org_location_geom_idx

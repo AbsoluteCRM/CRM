@@ -123,7 +123,11 @@ begin
 
   if new.status <> 'draft' then
     if old.status = 'draft' then
-      select o.timezone, coalesce((o.settings ->> 'default_payment_terms_days')::integer, 30)
+      -- settings is admin-editable jsonb, so a bad value falls back to 30.
+      select o.timezone,
+             case when o.settings ->> 'default_payment_terms_days' ~ '^[0-9]{1,3}$'
+                  then (o.settings ->> 'default_payment_terms_days')::integer
+                  else 30 end
       into tz, terms_days
       from public.organizations o where o.id = new.organization_id;
       new.sent_at := coalesce(new.sent_at, now());
@@ -171,12 +175,15 @@ create table public.invoice_visits (
 
 create unique index invoice_visits_live_visit_idx
   on public.invoice_visits (organization_id, visit_id) where not is_void;
+
 -- The FK index for visits (the partial one above skips voided rows).
 create index invoice_visits_visit_idx on public.invoice_visits (organization_id, visit_id);
 
 grant insert (organization_id, invoice_id, visit_id) on public.invoice_visits to authenticated;
 
--- A billed visit must be completed and belong to the invoice's client.
+-- A billed visit must be completed and belong to the invoice's client. The
+-- visit is locked, so a concurrent cancel or status change can't leave a
+-- cancelled visit billed.
 create function private.guard_invoice_visit()
 returns trigger
 language plpgsql
@@ -184,6 +191,13 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Locking the visit row makes a concurrent status change wait for this
+  -- transaction (and then see the new invoice_visits row in
+  -- visit_before_update), instead of racing the check below.
+  perform 1 from public.visits
+  where organization_id = new.organization_id and id = new.visit_id
+  for no key update;
+
   if not exists (
     select 1
     from public.visits v
@@ -285,6 +299,10 @@ create table public.invoice_line_item_taxes (
 
 create index invoice_line_item_taxes_tax_rate_idx
   on public.invoice_line_item_taxes (organization_id, tax_rate_id);
+
+create trigger guard_tax_rate_usable
+  before insert on public.invoice_line_item_taxes
+  for each row execute function private.guard_tax_rate_usable();
 
 grant insert (organization_id, line_item_id, tax_rate_id) on public.invoice_line_item_taxes to authenticated;
 
@@ -530,6 +548,7 @@ create index payments_invoice_idx on public.payments (organization_id, invoice_i
 create index payments_client_idx on public.payments (organization_id, client_id, received_at desc);
 create index payments_received_idx on public.payments (organization_id, received_at desc);
 create index payments_recorded_by_idx on public.payments (recorded_by);
+
 -- Webhooks for refunds and disputes identify the charge.
 create index payments_stripe_charge_idx on public.payments (stripe_charge_id) where stripe_charge_id is not null;
 
@@ -545,16 +564,23 @@ grant insert (organization_id, invoice_id, client_id, method, status, amount_cen
 grant update (status, refunded_cents, received_at, reference, notes) on public.payments to authenticated;
 
 -- before insert: payments can only be recorded against issued (non-draft,
--- non-void) invoices.
+-- non-void) invoices. The payment guards lock the invoice, so a concurrent
+-- void can't slip between the check and the commit. They take FOR NO KEY
+-- UPDATE, the same strength the totals recalculation takes later in the
+-- transaction, so a guard never has to upgrade a lock.
 create function private.guard_payment_invoice()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  st public.invoice_status;
 begin
-  if (select status from public.invoices where organization_id = new.organization_id and id = new.invoice_id)
-     not in ('sent', 'partially_paid', 'paid') then
+  select status into st from public.invoices
+  where organization_id = new.organization_id and id = new.invoice_id
+  for no key update;
+  if st is null or st not in ('sent', 'partially_paid', 'paid') then
     raise exception 'payments can only be recorded on issued invoices' using errcode = '55000';
   end if;
   return new;
@@ -585,6 +611,42 @@ $$;
 create trigger guard_stripe_edit
   before update on public.payments
   for each row execute function private.guard_stripe_payment_edit();
+
+-- before update: once the invoice is void (it was settled to zero before
+-- voiding), a settled payment's amount, status and refund can only move
+-- toward refunded (same amount, refunded_cents not lowered). A pending
+-- payment can still settle, and a refund can follow. Notes and reference can
+-- always change.
+create function private.guard_payment_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  st public.invoice_status;
+begin
+  if old.status <> 'pending'
+     and (new.amount_cents, new.status, new.refunded_cents)
+       is distinct from (old.amount_cents, old.status, old.refunded_cents) then
+    select status into st from public.invoices
+    where organization_id = old.organization_id and id = old.invoice_id
+    for no key update;
+    if st = 'void'
+       and not (old.status in ('succeeded', 'partially_refunded')
+                and new.status in ('partially_refunded', 'refunded')
+                and new.amount_cents = old.amount_cents
+                and new.refunded_cents >= old.refunded_cents) then
+      raise exception 'this invoice is void; its payments can only be refunded' using errcode = '55000';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger guard_payment_update
+  before update on public.payments
+  for each row execute function private.guard_payment_update();
 
 -- Recomputes an invoice's amount_paid; the invoice trigger then re-derives
 -- its status. Locks the invoice first, so two concurrent payments each see
@@ -675,7 +737,8 @@ revoke all on public.stripe_events from authenticated;
 -- Creates a draft invoice for a client billing the given completed visits.
 -- Each visit's job lines become invoice lines ("Jun 3 – Weekly mowing"),
 -- with the job lines' tax rates unless the client is tax exempt.
--- Owner/admin, or trusted server code (no auth.uid()).
+-- Owner/admin, or trusted server code (no auth.uid()). An empty visit list
+-- is rejected.
 create function public.create_invoice_for_visits(
   p_client_id uuid,
   p_visit_ids uuid[],
@@ -693,6 +756,10 @@ declare
   wanted integer := cardinality(array(select distinct unnest(p_visit_ids)));
   found_visits integer;
 begin
+  if coalesce(cardinality(p_visit_ids), 0) = 0 then
+    raise exception 'choose at least one visit to bill' using errcode = '22023';
+  end if;
+
   select * into c from public.clients where id = p_client_id;
   if not found then
     raise exception 'client not found' using errcode = 'P0002';
@@ -839,6 +906,7 @@ alter table public.invoice_line_items enable row level security;
 alter table public.invoice_line_item_taxes enable row level security;
 alter table public.payments enable row level security;
 alter table public.stripe_events enable row level security;
+
 -- stripe_events: no policies (service role only).
 
 create policy "Office staff can view invoices"

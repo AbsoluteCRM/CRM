@@ -4,7 +4,13 @@
 -- RLS: owner/admin manage both. Dispatchers read both. Workers read
 -- services (the names shown on visits) but not tax rates.
 
-create type public.service_unit as enum ('each', 'hour', 'visit', 'sqft', 'linear_ft', 'yard', 'bag');
+create type public.service_unit as enum ('monthly', 'hour', 'visit', 'sqft', 'linear_ft', 'yard', 'bag');
+create type public.service_frequency as enum ('one_time', 'weekly', 'biweekly', 'monthly', 'as_needed');
+
+-- Preferences for future precipitation recommendations. They don't schedule
+-- work or raise weather flags.
+create type public.service_precipitation_type as enum ('none', 'rain', 'snow', 'any');
+create type public.service_precipitation_action as enum ('none', 'schedule', 'reschedule');
 
 ------------------------------------------------------------------------------
 -- services
@@ -15,14 +21,34 @@ create table public.services (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   name text not null check (length(trim(name)) > 0),
   description text,
-  unit public.service_unit not null default 'each',
+  unit public.service_unit not null default 'monthly',
   default_price_cents bigint not null default 0 check (default_price_cents >= 0),
   default_duration_minutes integer check (default_duration_minutes > 0),
   archived_at timestamptz,
+  season_start_month smallint check (season_start_month between 1 and 12),
+  season_end_month smallint check (season_end_month between 1 and 12),
+  color text not null default '#7fb547' check (color ~ '^#[0-9a-fA-F]{6}$'),
+  equipment text[] not null default '{}',
+  frequency public.service_frequency not null default 'one_time',
+  precipitation_type public.service_precipitation_type not null default 'none',
+  precipitation_action public.service_precipitation_action not null default 'none',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (organization_id, id)
+  unique (organization_id, id),
+  constraint services_season_both_or_neither
+    check ((season_start_month is null) = (season_end_month is null)),
+  constraint services_precipitation_pair_check
+    check ((precipitation_type = 'none') = (precipitation_action = 'none'))
 );
+
+comment on column public.services.season_start_month is
+  'First month (1-12) the service is offered. Null with season_end_month = year-round.';
+comment on column public.services.season_end_month is
+  'Last month (1-12) the service is offered. A start after the end wraps over new year (11 to 3 = Nov-Mar).';
+comment on column public.services.precipitation_type is
+  'Precipitation relevant to this service. Any means rain or snow. None disables the preference.';
+comment on column public.services.precipitation_action is
+  'Suggested admin action for future weather recommendations; does not automatically change schedules.';
 
 create unique index services_org_name_idx
   on public.services (organization_id, lower(name)) where archived_at is null;
@@ -32,9 +58,12 @@ create trigger set_updated_at
   for each row execute function extensions.moddatetime(updated_at);
 
 grant insert (organization_id, name, description, unit, default_price_cents,
-              default_duration_minutes, archived_at)
+              default_duration_minutes, archived_at, season_start_month, season_end_month,
+              color, equipment, frequency, precipitation_type, precipitation_action)
   on public.services to authenticated;
-grant update (name, description, unit, default_price_cents, default_duration_minutes, archived_at)
+grant update (name, description, unit, default_price_cents, default_duration_minutes, archived_at,
+              season_start_month, season_end_month, color, equipment, frequency,
+              precipitation_type, precipitation_action)
   on public.services to authenticated;
 
 ------------------------------------------------------------------------------

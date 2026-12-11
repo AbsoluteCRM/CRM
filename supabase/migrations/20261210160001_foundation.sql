@@ -78,3 +78,7 @@ comment on function private.uuid_generate_v7() is
 
 -- Column defaults run with the inserting role's privileges.
 grant execute on function private.uuid_generate_v7() to authenticated, service_role;
+
+-- Vault holds the R2 upload settings read by get_r2_upload_config(). No
+-- secret values belong in a migration.
+create extension if not exists supabase_vault with schema vault;

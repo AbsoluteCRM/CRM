@@ -314,11 +314,10 @@ create trigger before_update
 -- Job lifecycle triggers
 ------------------------------------------------------------------------------
 
-
 -- after insert: a job created from a quote converts the quote (which must be
 -- approved and for the same client) and copies its counted lines and their
--- tax rates. Runs as definer, so archived rates already on the quote carry
--- over.
+-- tax rates, and moves the quote's request to converted. Runs as definer, so
+-- archived rates already on the quote carry over.
 create function private.job_from_quote()
 returns trigger
 language plpgsql
@@ -328,11 +327,13 @@ as $$
 declare
   l public.quote_line_items;
   job_line_id uuid;
+  req uuid;
 begin
   update public.quotes
   set status = 'converted'
   where organization_id = new.organization_id and id = new.quote_id
-    and status = 'approved' and client_id = new.client_id;
+    and status = 'approved' and client_id = new.client_id
+  returning request_id into req;
   if not found then
     raise exception 'a job can only be created from an approved quote for the same client'
       using errcode = '23514';
@@ -356,6 +357,7 @@ begin
     where t.organization_id = new.organization_id and t.line_item_id = l.id;
   end loop;
 
+  perform private.sync_request_status(new.organization_id, req);
   return null;
 end;
 $$;
@@ -425,12 +427,13 @@ create trigger property_changed
 -- to (generated_through, p_through]. Arrival windows are resolved in the
 -- org's timezone. Idempotent: existing (job, occurrence_date) pairs are
 -- skipped. Advances the watermark and returns the number of new visits.
--- security invoker, so the caller's RLS applies (office staff or service
--- role).
+-- security definer with an explicit office-role check (owner, admin or
+-- dispatcher), because it writes columns the API never grants; a null
+-- auth.uid() is trusted server code.
 create function public.generate_visits(p_job_id uuid, p_dates date[], p_through date)
 returns integer
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -440,6 +443,10 @@ declare
 begin
   select * into j from public.jobs where id = p_job_id for update;
   if not found then
+    raise exception 'job not found' using errcode = 'P0002';
+  end if;
+  if (select auth.uid()) is not null
+     and not private.has_org_role(j.organization_id, '{owner,admin,dispatcher}') then
     raise exception 'job not found' using errcode = 'P0002';
   end if;
   if j.kind <> 'recurring' or j.status <> 'active' then

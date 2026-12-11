@@ -45,6 +45,7 @@ create table public.clients (
 
 create index clients_org_status_idx
   on public.clients (organization_id, status) where archived_at is null;
+
 -- Name search within one org: btree_gin lets the org be part of the GIN key.
 create index clients_org_display_name_trgm_idx
   on public.clients using gin (organization_id, display_name extensions.gin_trgm_ops);
@@ -120,6 +121,8 @@ create table public.properties (
     generated always as (extensions.st_x(location::extensions.geometry)) stored,
   geocoded_at timestamptz,
   geocode_source text,
+  geocode_accuracy text
+    check (geocode_accuracy in ('rooftop', 'street', 'postal', 'locality', 'unknown')),
   access_notes text,
   lot_size_sqft integer check (lot_size_sqft > 0),
   archived_at timestamptz,
@@ -139,12 +142,18 @@ create trigger set_updated_at
   before update on public.properties
   for each row execute function extensions.moddatetime(updated_at);
 
+comment on column public.properties.geocode_source is
+  'Who set location: maptiler, nominatim, or manual (a dropped pin). Older rows may say google or mapbox.';
+comment on column public.properties.geocode_accuracy is
+  'Precision of location: rooftop, street, postal, locality, or unknown. locality and unknown are low confidence. Null when not geocoded or pinned before this column existed.';
+
 grant insert (organization_id, client_id, name, address_line1, address_line2, city, region,
-              postal_code, country, location, geocoded_at, geocode_source, access_notes,
-              lot_size_sqft, archived_at)
+              postal_code, country, location, geocoded_at, geocode_source, geocode_accuracy,
+              access_notes, lot_size_sqft, archived_at)
   on public.properties to authenticated;
 grant update (name, address_line1, address_line2, city, region, postal_code, country, location,
-              geocoded_at, geocode_source, access_notes, lot_size_sqft, archived_at)
+              geocoded_at, geocode_source, geocode_accuracy, access_notes, lot_size_sqft,
+              archived_at)
   on public.properties to authenticated;
 
 ------------------------------------------------------------------------------
@@ -295,3 +304,31 @@ $$;
 
 revoke execute on function public.portal_my_clients(), public.portal_my_properties() from public, anon;
 grant execute on function public.portal_my_clients(), public.portal_my_properties() to authenticated;
+
+------------------------------------------------------------------------------
+-- geocode_cache
+------------------------------------------------------------------------------
+
+-- One row per normalized address (SHA-256 of the address fields that move the
+-- point). No tenant id and no address text: the same street address geocodes
+-- the same way for every org. Only trusted results are cached. Service role
+-- only, like optimization_run_payloads; `private` isn't reachable through
+-- PostgREST, so it lives in `public` with RLS on and no policies.
+create table public.geocode_cache (
+  normalized_address_hash text primary key check (normalized_address_hash ~ '^[0-9a-f]{64}$'),
+  provider text not null check (provider ~ '^[a-z][a-z0-9_]*$'),
+  lon double precision not null check (lon between -180 and 180),
+  lat double precision not null check (lat between -90 and 90),
+  accuracy text not null
+    check (accuracy in ('rooftop', 'street', 'postal', 'locality', 'unknown')),
+  fetched_at timestamptz not null default now()
+);
+
+revoke all on public.geocode_cache from authenticated, anon;
+
+alter table public.geocode_cache enable row level security;
+
+-- geocode_cache: no policies (service role only).
+
+comment on table public.geocode_cache is
+  'Geocoder results keyed by a hash of the normalized address. Service role only; no tenant data.';

@@ -17,8 +17,9 @@ create table public.requests (
     check (contact_email = lower(contact_email) and length(contact_email) between 3 and 254),
   contact_phone text check (length(contact_phone) <= 40),
   address text not null check (length(trim(address)) between 1 and 500),
-  preferred_frequency public.service_frequency not null,
   notes text check (length(notes) <= 4000),
+  -- Internal "needs info" note from the office.
+  info_needed text check (length(info_needed) <= 2000),
   status public.request_status not null default 'submitted',
   source public.request_source not null default 'web_form',
   submitted_at timestamptz not null default now(),
@@ -53,7 +54,7 @@ create policy "Office staff can update requests"
 
 revoke all on public.requests from authenticated;
 grant select on public.requests to authenticated;
-grant update (status, client_id) on public.requests to authenticated;
+grant update (status, client_id, info_needed) on public.requests to authenticated;
 
 ------------------------------------------------------------------------------
 -- request_submission_log: one row per accepted public submission. The ip_hash
@@ -94,8 +95,11 @@ as $$
         'description', s.description,
         'unit', s.unit,
         'default_price_cents', s.default_price_cents,
+        'default_duration_minutes', s.default_duration_minutes,
         'color', s.color,
-        'frequencies', s.frequencies
+        'frequency', s.frequency,
+        'season_start_month', s.season_start_month,
+        'season_end_month', s.season_end_month
       ) order by s.name)
       from public.services s
       where s.organization_id = o.id and s.archived_at is null
@@ -117,7 +121,6 @@ create function public.submit_request(
   p_email text,
   p_phone text,
   p_address text,
-  p_frequency public.service_frequency,
   p_notes text,
   p_ip_hash text
 )
@@ -128,7 +131,6 @@ set search_path = ''
 as $$
 declare
   v_org uuid;
-  v_frequencies public.service_frequency[];
   v_id uuid;
 begin
   select id into v_org from public.organizations where slug = p_slug;
@@ -136,14 +138,11 @@ begin
     raise exception 'portal_not_found';
   end if;
 
-  select frequencies into v_frequencies
+  perform 1
   from public.services
   where id = p_service_id and organization_id = v_org and archived_at is null;
   if not found then
     raise exception 'portal_invalid_service';
-  end if;
-  if not (p_frequency = any (v_frequencies)) then
-    raise exception 'portal_invalid_frequency';
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(p_ip_hash, 0));
@@ -163,11 +162,11 @@ begin
 
   insert into public.requests (
     organization_id, service_id, contact_name, contact_email, contact_phone,
-    address, preferred_frequency, notes
+    address, notes
   )
   values (
     v_org, p_service_id, trim(p_name), lower(trim(p_email)), nullif(trim(p_phone), ''),
-    trim(p_address), p_frequency, nullif(trim(p_notes), '')
+    trim(p_address), nullif(trim(p_notes), '')
   )
   returning id into v_id;
 
@@ -177,9 +176,102 @@ $$;
 
 revoke execute on function public.get_portal(text) from public, anon, authenticated;
 revoke execute on function public.submit_request(
-  text, uuid, text, text, text, text, public.service_frequency, text, text
+  text, uuid, text, text, text, text, text, text
 ) from public, anon, authenticated;
 grant execute on function public.get_portal(text) to service_role;
 grant execute on function public.submit_request(
-  text, uuid, text, text, text, text, public.service_frequency, text, text
+  text, uuid, text, text, text, text, text, text
+) to service_role;
+
+------------------------------------------------------------------------------
+-- request_items: the full cart. requests.service_id keeps the first item for
+-- older callers.
+------------------------------------------------------------------------------
+
+create table public.request_items (
+  organization_id uuid not null,
+  request_id uuid not null,
+  service_id uuid not null,
+  position integer not null check (position between 1 and 100),
+  primary key (organization_id, request_id, service_id),
+  unique (organization_id, request_id, position),
+  foreign key (organization_id, request_id)
+    references public.requests (organization_id, id) on delete cascade,
+  foreign key (organization_id, service_id)
+    references public.services (organization_id, id) on delete restrict
+);
+
+create index request_items_org_service_idx
+  on public.request_items (organization_id, service_id);
+
+alter table public.request_items enable row level security;
+revoke all on public.request_items from public, anon, authenticated;
+grant select on public.request_items to authenticated;
+grant insert on public.request_items to service_role;
+
+create policy "Office staff can view request items"
+  on public.request_items for select to authenticated
+  using (organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}'))));
+
+create function public.submit_request_cart(
+  p_slug text,
+  p_service_ids uuid[],
+  p_name text,
+  p_email text,
+  p_phone text,
+  p_address text,
+  p_notes text,
+  p_ip_hash text
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  org_id uuid;
+  new_request uuid;
+  available_count integer;
+begin
+  if p_service_ids is null
+    or cardinality(p_service_ids) not between 1 and 100
+    or array_ndims(p_service_ids) <> 1
+    or (select count(distinct id) from unnest(p_service_ids) as item(id)) <> cardinality(p_service_ids)
+  then
+    raise exception 'portal_invalid_service';
+  end if;
+
+  select id into org_id from public.organizations where slug = p_slug;
+  if not found then
+    raise exception 'portal_not_found';
+  end if;
+
+  -- Share locks prevent archive updates and allow legacy FK key-share locks.
+  perform id from public.services
+  where organization_id = org_id and id = any(p_service_ids) and archived_at is null
+  order by id
+  for share;
+  get diagnostics available_count = row_count;
+  if available_count <> cardinality(p_service_ids) then
+    raise exception 'portal_invalid_service';
+  end if;
+
+  new_request := public.submit_request(
+    p_slug, p_service_ids[array_lower(p_service_ids, 1)],
+    p_name, p_email, p_phone, p_address, p_notes, p_ip_hash
+  );
+
+  insert into public.request_items (organization_id, request_id, service_id, position)
+  select org_id, new_request, item.id, item.position
+  from unnest(p_service_ids) with ordinality as item(id, position);
+
+  return new_request;
+end;
+$$;
+
+revoke execute on function public.submit_request_cart(
+  text, uuid[], text, text, text, text, text, text
+) from public, anon, authenticated;
+grant execute on function public.submit_request_cart(
+  text, uuid[], text, text, text, text, text, text
 ) to service_role;

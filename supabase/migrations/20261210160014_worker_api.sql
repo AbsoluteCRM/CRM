@@ -426,3 +426,46 @@ create policy "Staff can upload to their org's files"
       )
     )
   );
+
+------------------------------------------------------------------------------
+-- Every rostered worker can time a visit
+------------------------------------------------------------------------------
+
+-- Opens the caller's own time entry on a visit someone has already started.
+-- Idempotent: joining a visit you're already timing does nothing.
+create function public.worker_join_visit(p_visit_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  org uuid;
+  member uuid;
+  st public.visit_status;
+begin
+  select * into org, member, st from private.worker_lock_visit(p_visit_id);
+  if st <> 'in_progress' then
+    raise exception 'only a visit that has been started can be joined (this one is %)', st
+      using errcode = '55000';
+  end if;
+  if exists (
+    select 1 from public.visit_time_entries
+    where organization_id = org and visit_id = p_visit_id and member_id = member and ended_at is null
+  ) then
+    return;
+  end if;
+  if exists (
+    select 1 from public.visit_time_entries
+    where organization_id = org and member_id = member and ended_at is null
+  ) then
+    raise exception 'finish your current visit first' using errcode = '55000';
+  end if;
+
+  insert into public.visit_time_entries (organization_id, visit_id, member_id, started_at, source)
+  values (org, p_visit_id, member, clock_timestamp(), 'app');
+end;
+$$;
+
+revoke execute on function public.worker_join_visit(uuid) from public, anon;
+grant execute on function public.worker_join_visit(uuid) to authenticated;

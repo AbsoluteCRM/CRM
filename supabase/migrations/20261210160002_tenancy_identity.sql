@@ -139,10 +139,21 @@ create table public.organization_members (
   phone text,
   color text check (color ~ '^#[0-9a-fA-F]{6}$'),
   home_location extensions.geography(point, 4326),
+  -- Weekly schedule: ISO weekdays (1 = Monday … 7 = Sunday) and daily hours.
+  -- Default: Monday to Friday, 8 to 5.
+  work_days smallint[] not null default '{1,2,3,4,5}'
+    check (work_days <@ '{1,2,3,4,5,6,7}'::smallint[]),
+  work_start time not null default '08:00',
+  work_end time not null default '17:00',
+  certifications text[] not null default '{}',
+  jobs_completed integer not null default 0 check (jobs_completed >= 0),
+  hours_worked numeric(8,1) not null default 0 check (hours_worked >= 0),
+  rating numeric(2,1) check (rating >= 1 and rating <= 5),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (organization_id, id),
-  unique (organization_id, user_id)
+  unique (organization_id, user_id),
+  constraint organization_members_work_hours_check check (work_start < work_end)
 );
 
 -- Used by every RLS helper: "which orgs is the caller in, with what role?"
@@ -161,7 +172,8 @@ create trigger set_updated_at
 -- login to (or detach one from) any member row, including an owner's.
 grant insert (organization_id, role, status, display_name, email, phone, color, home_location)
   on public.organization_members to authenticated;
-grant update (role, status, display_name, email, phone, color, home_location)
+grant update (role, status, display_name, email, phone, color, home_location,
+              work_days, work_start, work_end, certifications)
   on public.organization_members to authenticated;
 
 ------------------------------------------------------------------------------
@@ -489,7 +501,8 @@ begin
 end;
 $$;
 
--- Accepts an invitation for the signed-in user, whose email must match.
+-- Accepts an invitation for the signed-in user, whose email must match. An
+-- invitation that targets an owner row is refused.
 create function public.accept_invitation(p_token text)
 returns public.organization_members
 language plpgsql
@@ -522,6 +535,15 @@ begin
 
   if not found or inv.email is distinct from user_email then
     raise exception 'invitation is invalid or has expired' using errcode = '22023';
+  end if;
+
+  -- An invitation never carries the owner role, so one that names an owner
+  -- row would demote it. Owners are changed only by owners.
+  if inv.member_id is not null and exists (
+    select 1 from public.organization_members
+    where organization_id = inv.organization_id and id = inv.member_id and role = 'owner'
+  ) then
+    raise exception 'an invitation can''t target an owner' using errcode = '42501';
   end if;
 
   if inv.member_id is not null then
@@ -590,6 +612,7 @@ alter table public.organization_members enable row level security;
 alter table public.organization_invitations enable row level security;
 alter table public.member_pay_rates enable row level security;
 alter table public.document_sequences enable row level security;
+
 -- document_sequences: no policies. Accessed only through the function above.
 
 -- organizations: staff read their orgs, and owner/admin update them.
@@ -635,3 +658,304 @@ create policy "Owners and admins manage pay rates"
   on public.member_pay_rates for all to authenticated
   using (organization_id = any (array(select private.my_org_ids('{owner,admin}'))))
   with check (organization_id = any (array(select private.my_org_ids('{owner,admin}'))));
+
+-- Time off: contractors request it and managers (owner or admin) approve it.
+-- See docs/database/tables/tenancy.md ("Availability").
+
+------------------------------------------------------------------------------
+-- time_off
+------------------------------------------------------------------------------
+
+create type public.time_off_kind as enum ('sick', 'vacation', 'personal');
+create type public.time_off_status as enum ('pending', 'approved', 'declined', 'cancelled');
+
+create table public.time_off (
+  id uuid primary key default private.uuid_generate_v7(),
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  member_id uuid not null,
+  kind public.time_off_kind not null,
+  start_date date not null,
+  end_date date not null,
+  note text check (length(note) <= 500),
+  status public.time_off_status not null default 'pending',
+  requested_by_member_id uuid,
+  reviewed_by_member_id uuid,
+  reviewed_at timestamptz,
+  review_note text check (length(review_note) <= 500),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, id),
+  check (end_date >= start_date and end_date - start_date <= 366),
+  check ((status in ('approved', 'declined')) = (reviewed_at is not null) or status = 'cancelled'),
+  foreign key (organization_id, member_id)
+    references public.organization_members (organization_id, id) on delete cascade,
+  foreign key (organization_id, requested_by_member_id)
+    references public.organization_members (organization_id, id) on delete set null (requested_by_member_id),
+  foreign key (organization_id, reviewed_by_member_id)
+    references public.organization_members (organization_id, id) on delete set null (reviewed_by_member_id)
+);
+
+comment on table public.time_off is
+  'Sick days, vacation and personal time. Contractors request (pending); owners and admins approve or decline, or record approved time off directly. Only approved rows make someone unavailable.';
+
+create index time_off_org_dates_idx on public.time_off (organization_id, start_date, end_date);
+create index time_off_member_idx on public.time_off (organization_id, member_id, start_date);
+
+create trigger set_updated_at
+  before update on public.time_off
+  for each row execute function extensions.moddatetime(updated_at);
+
+alter table public.time_off enable row level security;
+
+-- Office staff see everyone's time off; anyone sees their own. One policy,
+-- because the audit forbids two permissive policies for one action.
+create policy "Office staff see all time off, members their own"
+  on public.time_off for select to authenticated
+  using (
+    organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}')))
+    or member_id = (select private.my_member_id(organization_id))
+  );
+
+-- Every write goes through the functions below.
+revoke all on public.time_off from anon, authenticated;
+grant select on public.time_off to authenticated;
+
+------------------------------------------------------------------------------
+-- Functions
+------------------------------------------------------------------------------
+
+-- Raises 55000 when the member already has pending or approved time off that
+-- overlaps the range.
+create function private.assert_no_time_off_overlap(
+  p_org uuid, p_member uuid, p_start date, p_end date, p_except uuid default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_member::text, 3));
+  if exists (
+    select 1 from public.time_off t
+    where t.organization_id = p_org and t.member_id = p_member
+      and t.status in ('pending', 'approved')
+      and t.start_date <= p_end and t.end_date >= p_start
+      and t.id is distinct from p_except
+  ) then
+    raise exception 'this overlaps time off that is already requested or approved'
+      using errcode = '55000';
+  end if;
+end;
+$$;
+
+revoke execute on function private.assert_no_time_off_overlap(uuid, uuid, date, date, uuid)
+  from public, anon, authenticated;
+
+-- Any active member asks for time off for themselves. Starts pending.
+create function public.request_time_off(
+  p_org uuid,
+  p_kind public.time_off_kind,
+  p_start date,
+  p_end date,
+  p_note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := private.my_member_id(p_org);
+  new_id uuid;
+begin
+  if me is null then
+    raise exception 'not a member of this organization' using errcode = '42501';
+  end if;
+  if p_end < p_start then
+    raise exception 'the end date is before the start date' using errcode = '22023';
+  end if;
+  if p_end < (now() at time zone (select timezone from public.organizations where id = p_org))::date then
+    raise exception 'time off can''t be requested for past dates' using errcode = '22023';
+  end if;
+  perform private.assert_no_time_off_overlap(p_org, me, p_start, p_end);
+
+  insert into public.time_off
+    (organization_id, member_id, kind, start_date, end_date, note, requested_by_member_id)
+  values (p_org, me, p_kind, p_start, p_end, nullif(trim(p_note), ''), me)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+-- Owners and admins record time off for anyone, already approved.
+create function public.record_time_off(
+  p_member_id uuid,
+  p_kind public.time_off_kind,
+  p_start date,
+  p_end date,
+  p_note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  org uuid;
+  me uuid;
+  new_id uuid;
+begin
+  select organization_id into org from public.organization_members where id = p_member_id;
+  if org is null or not private.has_org_role(org, '{owner,admin}') then
+    raise exception 'member not found' using errcode = 'P0002';
+  end if;
+  if p_end < p_start then
+    raise exception 'the end date is before the start date' using errcode = '22023';
+  end if;
+  me := private.my_member_id(org);
+  perform private.assert_no_time_off_overlap(org, p_member_id, p_start, p_end);
+
+  insert into public.time_off
+    (organization_id, member_id, kind, start_date, end_date, note, status,
+     requested_by_member_id, reviewed_by_member_id, reviewed_at)
+  values (org, p_member_id, p_kind, p_start, p_end, nullif(trim(p_note), ''), 'approved',
+          me, me, now())
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+-- Owners and admins approve or decline a pending request. Nobody reviews
+-- their own request.
+create function public.review_time_off(p_id uuid, p_approve boolean, p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  t public.time_off;
+  me uuid;
+begin
+  select * into t from public.time_off where id = p_id for update;
+  if not found or not private.has_org_role(t.organization_id, '{owner,admin}') then
+    raise exception 'time off not found' using errcode = 'P0002';
+  end if;
+  me := private.my_member_id(t.organization_id);
+  if t.member_id = me then
+    raise exception 'someone else has to review your own request' using errcode = '42501';
+  end if;
+  if t.status <> 'pending' then
+    raise exception 'this request was already reviewed' using errcode = '55000';
+  end if;
+
+  update public.time_off
+  set status = case when p_approve then 'approved' else 'declined' end::public.time_off_status,
+      reviewed_by_member_id = me,
+      reviewed_at = now(),
+      review_note = nullif(trim(p_note), '')
+  where id = p_id;
+end;
+$$;
+
+-- Withdraws time off: the member can cancel their own pending request;
+-- owners and admins can cancel anyone's pending or approved time off.
+create function public.cancel_time_off(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  t public.time_off;
+  manager boolean;
+begin
+  select * into t from public.time_off where id = p_id for update;
+  if not found then
+    raise exception 'time off not found' using errcode = 'P0002';
+  end if;
+  manager := private.has_org_role(t.organization_id, '{owner,admin}');
+  if not manager and t.member_id is distinct from private.my_member_id(t.organization_id) then
+    raise exception 'time off not found' using errcode = 'P0002';
+  end if;
+  if not (t.status = 'pending' or (manager and t.status = 'approved')) then
+    raise exception 'this time off can''t be cancelled' using errcode = '55000';
+  end if;
+
+  update public.time_off set status = 'cancelled' where id = p_id;
+end;
+$$;
+
+revoke execute on function
+  public.request_time_off(uuid, public.time_off_kind, date, date, text),
+  public.record_time_off(uuid, public.time_off_kind, date, date, text),
+  public.review_time_off(uuid, boolean, text),
+  public.cancel_time_off(uuid)
+from public, anon;
+grant execute on function
+  public.request_time_off(uuid, public.time_off_kind, date, date, text),
+  public.record_time_off(uuid, public.time_off_kind, date, date, text),
+  public.review_time_off(uuid, boolean, text),
+  public.cancel_time_off(uuid)
+to authenticated;
+
+-- Make a member available again on a date range: owners and admins clear
+-- approved time off between two dates. Rows fully inside the range are
+-- cancelled; rows that stick out are trimmed, and a row that covers the whole
+-- range and more is split in two. Pending requests are left for review.
+-- See docs/database/tables/tenancy.md ("time_off").
+
+create function public.clear_time_off(p_member_id uuid, p_start date, p_end date)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  org uuid;
+  t public.time_off;
+  changed integer := 0;
+begin
+  select organization_id into org from public.organization_members where id = p_member_id;
+  if org is null or not private.has_org_role(org, '{owner,admin}') then
+    raise exception 'member not found' using errcode = 'P0002';
+  end if;
+  if p_end < p_start then
+    raise exception 'the end date is before the start date' using errcode = '22023';
+  end if;
+  -- The same lock as private.assert_no_time_off_overlap, so a concurrent
+  -- record or request for this member waits for the split to finish.
+  perform pg_advisory_xact_lock(hashtextextended(p_member_id::text, 3));
+
+  for t in
+    select * from public.time_off
+    where organization_id = org and member_id = p_member_id
+      and status = 'approved'
+      and start_date <= p_end and end_date >= p_start
+    order by start_date
+    for update
+  loop
+    if t.start_date >= p_start and t.end_date <= p_end then
+      update public.time_off set status = 'cancelled' where id = t.id;
+    elsif t.start_date < p_start and t.end_date > p_end then
+      update public.time_off set end_date = p_start - 1 where id = t.id;
+      insert into public.time_off
+        (organization_id, member_id, kind, start_date, end_date, note, status,
+         requested_by_member_id, reviewed_by_member_id, reviewed_at, review_note)
+      values (org, t.member_id, t.kind, p_end + 1, t.end_date, t.note, 'approved',
+              t.requested_by_member_id, t.reviewed_by_member_id, t.reviewed_at, t.review_note);
+    elsif t.start_date < p_start then
+      update public.time_off set end_date = p_start - 1 where id = t.id;
+    else
+      update public.time_off set start_date = p_end + 1 where id = t.id;
+    end if;
+    changed := changed + 1;
+  end loop;
+
+  return changed;
+end;
+$$;
+
+revoke execute on function public.clear_time_off(uuid, date, date) from public, anon;
+grant execute on function public.clear_time_off(uuid, date, date) to authenticated;
