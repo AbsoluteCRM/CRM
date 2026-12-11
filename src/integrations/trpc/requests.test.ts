@@ -160,6 +160,7 @@ const PRICED_SERVICE = {
 beforeEach(() => {
   env.TURNSTILE_SECRET_KEY = undefined
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   state.org = orgRow()
   state.adminCalls = []
   state.user = { id: 'u1' }
@@ -374,6 +375,32 @@ describe('portal.submit', () => {
     const body = new URLSearchParams(String(init.body))
     expect(body.get('secret')).toBe('ts-secret')
     expect(body.get('response')).toBe('good')
+  })
+
+  it('skips the bot check outside production when Turnstile has no key', async () => {
+    const verify = vi.fn()
+    vi.stubGlobal('fetch', verify)
+    await expect(publicCaller().portal.submit(submitInput)).resolves.toEqual({
+      id: REQ,
+    })
+    expect(verify).not.toHaveBeenCalled()
+  })
+
+  it('refuses every submission in production when Turnstile has no key', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const verify = vi.fn()
+    vi.stubGlobal('fetch', verify)
+    await expect(
+      publicCaller().portal.submit({
+        ...submitInput,
+        captchaToken: 'good',
+      }),
+    ).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Portal is not configured',
+    })
+    expect(verify).not.toHaveBeenCalled()
+    expect(state.rpcCalls).toHaveLength(0)
   })
 
   it('rejects a filled honeypot without calling the database', async () => {
