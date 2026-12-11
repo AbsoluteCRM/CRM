@@ -1,8 +1,10 @@
+import '@tanstack/react-start/server-only'
 import {
   resolveLogoUrl,
   validLogoReference,
 } from '#/integrations/settings/logo'
 import { createHmac } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 
 import { TRPCError } from '@trpc/server'
 
@@ -161,7 +163,32 @@ export function hashClientIp(headers: Headers) {
       message: 'Could not identify the client',
     })
   }
-  return createHmac('sha256', env.PORTAL_IP_HMAC_KEY).update(ip).digest('hex')
+  return createHmac('sha256', env.PORTAL_IP_HMAC_KEY)
+    .update(rateLimitSubject(ip))
+    .digest('hex')
+}
+
+/**
+ * An IPv6 subscriber usually holds a whole /64, so the rate limit counts the
+ * /64 prefix as one client. IPv4 and IPv4-mapped addresses count as-is.
+ */
+export function rateLimitSubject(ip: string) {
+  const address = ip.replace(/%.*$/, '').toLowerCase()
+  if (!isIPv6(address)) return address
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)
+  if (mapped) return mapped[1]
+  if (address.includes('.')) return address
+  const [head, tail = null] = address.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups =
+    tail === null
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+  return `${groups
+    .slice(0, 4)
+    .map((g) => parseInt(g, 16).toString(16))
+    .join(':')}::/64`
 }
 
 const CAPTCHA_FAILED = {

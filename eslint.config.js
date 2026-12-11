@@ -28,6 +28,32 @@ export default [
       'src/types/database.ts',
     ],
   },
+  {
+    // Service-role clients bypass RLS, so only trusted server code may use them (ADR 0009).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/server/trusted/**', 'src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/supabase-admin', '**/supabase-admin.ts'],
+              message: 'Service-role clients belong in src/server/trusted/.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'env',
+          property: 'SUPABASE_SERVICE_ROLE_KEY',
+          message: 'Only src/server/trusted/supabase-admin.ts reads this key.',
+        },
+      ],
+    },
+  },
   ...storybook.configs['flat/recommended'],
   {
     files: ['**/*.js'],

@@ -39,8 +39,8 @@ function chunks<T>(items: Array<T>, size = 150) {
 const month = z.number().int().min(1).max(12)
 
 const fields = {
-  name: z.string().trim().min(1),
-  description: z.string().trim().nullable(),
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).nullable(),
   unit: z.enum([
     'monthly',
     'hour',
@@ -53,7 +53,7 @@ const fields = {
   default_price_cents: z.number().int().min(0).max(MAX_CENTS),
   default_duration_minutes: z.number().int().min(1).max(1440).nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  equipment: z.array(z.string().trim().min(1)),
+  equipment: z.array(z.string().trim().min(1).max(100)).max(50),
   frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
   // Both months or neither; start after end wraps over new year.
   season_start_month: month.nullable(),
