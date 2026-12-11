@@ -272,6 +272,17 @@ describe('quote delivery and conversation boundaries', () => {
       expect(state.rpcCalls).toEqual([])
     },
   )
+  it('mints the link as the session user, ignoring an actor id in the input', async () => {
+    ready()
+    const spoofed = {
+      ...input,
+      actorUserId: '0198f0a0-0000-7000-8000-0000000000ff',
+    } as typeof input
+    await caller().quotes.send(spoofed)
+    expect(state.adminRpcCalls).toEqual([
+      ['send_quote_as', expect.objectContaining({ p_actor_user_id: USER })],
+    ])
+  })
   it('rejects a quote hidden by the active org even for a multi-org member before the ID-only RPC', async () => {
     state.results.quotes = [{ data: null, error: null }]
     await expect(caller().quotes.retryDelivery(input)).rejects.toMatchObject({

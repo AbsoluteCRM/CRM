@@ -141,6 +141,10 @@ const issuedLinkSchema = z.object({
  * makes the token and re-checks the actor's role; the raw token goes only to
  * the email, never back to the staff caller. Errors are returned, not thrown,
  * so the procedure maps them with dbError.
+ *
+ * `actorUserId` must be the verified session user (`ctx.user.id`), never a
+ * value taken from request input: the service-role client bypasses RLS, so
+ * the definer function's role check is only as good as the id it is given.
  */
 export async function issueQuoteLink(input: {
   organizationId: string
