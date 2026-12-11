@@ -69,7 +69,7 @@ function fade(color: string, alpha: number): string {
 // ---- Stops ------------------------------------------------------------------
 
 export const STOP_ID = 'stopId'
-export const ACTIVE = 'active'
+const ACTIVE = 'active'
 
 /** Numbered pins, like the old SVG map: crew colour, white rim, lime ring when active. */
 export function createStopsLayer(theme: MapTheme) {
@@ -232,7 +232,7 @@ export function setRoute(
 // ---- Other routes ---------------------------------------------------------
 
 export const ROUTE_ID = 'routeId'
-export const OTHER_ROUTES = 'other-routes'
+const OTHER_ROUTES = 'other-routes'
 
 /** The day's other routes: a thin, faded line in each route's colour, with small dots. */
 export function createOtherRoutesLayer() {

@@ -81,7 +81,7 @@ async function copy(text: string, what: string) {
   }
 }
 
-export function embedSnippet({
+function embedSnippet({
   embed,
   pageUrl,
   embedUrl,

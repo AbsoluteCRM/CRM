@@ -2,7 +2,7 @@
  * Small UI kit for the CRM screens, styled with the brand tokens in
  * src/styles.css. Kept dependency-free (no Radix) so pages stay light.
  */
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId } from 'react'
 import {
   ChevronDown,
   Info,
@@ -273,29 +273,22 @@ export function StatusBadge({
   )
 }
 
-export function statusLabel(status: string) {
-  return STATUS[status]?.label ?? status
-}
-
 export function Avatar({
   name,
   color,
   size = 32,
   className,
-  ring,
 }: {
   name: string
   color?: string
   size?: number
   className?: string
-  ring?: boolean
 }) {
   return (
     <span
       title={name}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full font-bold text-(--leaf-950)',
-        ring && 'ring-2 ring-(--paper)',
         className,
       )}
       style={{
@@ -307,35 +300,6 @@ export function Avatar({
     >
       {initials(name)}
     </span>
-  )
-}
-
-export function AvatarStack({
-  names,
-  color,
-  max = 4,
-  size = 26,
-}: {
-  names: Array<string>
-  color?: string
-  max?: number
-  size?: number
-}) {
-  const shown = names.slice(0, max)
-  return (
-    <div className="flex -space-x-2">
-      {shown.map((n) => (
-        <Avatar key={n} name={n} color={color} size={size} ring />
-      ))}
-      {names.length > max && (
-        <span
-          className="inline-flex items-center justify-center rounded-full bg-(--sage) text-[11px] font-bold text-(--ink-2) ring-2 ring-(--paper)"
-          style={{ width: size, height: size }}
-        >
-          +{names.length - max}
-        </span>
-      )}
-    </div>
   )
 }
 
@@ -1072,15 +1036,4 @@ export function KeyValue({
       </dd>
     </div>
   )
-}
-
-/** Simple controlled-open helper. */
-export function useDisclosure(initial = false) {
-  const [open, setOpen] = useState(initial)
-  return {
-    open,
-    onOpen: () => setOpen(true),
-    onClose: () => setOpen(false),
-    setOpen,
-  }
 }

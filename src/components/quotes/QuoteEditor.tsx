@@ -25,7 +25,7 @@ import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type Outputs = inferRouterOutputs<TRPCRouter>
 export type QuoteData = Outputs['quotes']['get']
-export type QuoteLine = QuoteData['lines'][number]
+type QuoteLine = QuoteData['lines'][number]
 export type TaxRate = Outputs['quotes']['taxRates'][number]
 type ServiceRow = Outputs['services']['list'][number]
 

@@ -9,8 +9,6 @@ import { useTRPC } from '#/integrations/trpc/react'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
-export { LOGO_TYPES, LOGO_MAX_BYTES } from './logo'
-
 export type CompanyProfile = inferRouterOutputs<TRPCRouter>['settings']['get']
 type Inputs = inferRouterInputs<TRPCRouter>['settings']
 export type ProfilePatch = Omit<Inputs['updateProfile'], 'organizationId'>

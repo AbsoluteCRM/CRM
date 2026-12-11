@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { cn } from '#/lib/utils'
 import { RouteStopCard } from './RouteStopCard'
-import type { RouteStop } from './mock-routes'
+import type { RouteStop } from './types'
 
 const GAP_REM = 0.75 // matches gap-3
 const ARROW_REM = 1.25 // matches the arrow divider's fixed w-5 width

@@ -17,13 +17,12 @@ import type { LonLat } from '#/lib/map/geo'
 import { RouteMap } from './RouteMap'
 import { RouteStopsGrid } from './RouteStopsGrid'
 import { STATUS_LABEL, StopUpdateModal } from './StopUpdateModal'
-import type { DayRoute, RouteStop, StopUpdate } from './mock-routes'
-import { getMockWeekRoutes } from './mock-routes'
+import type { DayRoute, RouteStop, StopUpdate } from './types'
 
 export function WeekCalendar({
   initialDate,
   depot,
-  getWeekRoutes = getMockWeekRoutes,
+  getWeekRoutes,
   onUpdateStop,
   onWeekChange,
   canReschedule = true,
@@ -33,14 +32,12 @@ export function WeekCalendar({
   initialDate?: Date
   /** The yard, drawn on the route map as the start and end of each route. */
   depot?: LonLat | null
-  /** Supplies the week's routes. Defaults to mock data (used by Storybook). */
-  getWeekRoutes?: (weekAnchor: Date) => Array<DayRoute>
+  getWeekRoutes: (weekAnchor: Date) => Array<DayRoute>
   /**
-   * Persists an "Update" from a stop card. When omitted, updates are kept in
-   * local state so the calendar still works standalone. Resolves false when
-   * the save failed: the modal then stays open and no success toast shows.
+   * Persists an "Update" from a stop card. Resolves false when the save
+   * failed: the modal then stays open and no success toast shows.
    */
-  onUpdateStop?: (stop: RouteStop, update: StopUpdate) => Promise<boolean>
+  onUpdateStop: (stop: RouteStop, update: StopUpdate) => Promise<boolean>
   /** Called with the new anchor date when the week changes, to load it. */
   onWeekChange?: (weekAnchor: Date) => void
   canReschedule?: boolean
@@ -54,39 +51,15 @@ export function WeekCalendar({
     stop: RouteStop
     date: string
   } | null>(null)
-  const [localEdits, setLocalEdits] = useState<Record<string, StopUpdate>>({})
 
-  const days = useMemo(() => {
-    const base = getWeekRoutes(anchor)
-    const byTime = (a: RouteStop, b: RouteStop) => a.time.localeCompare(b.time)
-    if (onUpdateStop) {
-      return base.map((d) => ({ ...d, stops: [...d.stops].sort(byTime) }))
-    }
-    // Standalone mode: apply local edits, moving stops between days if rescheduled.
-    const placed = base.flatMap((d) =>
-      d.stops.map((stop) => {
-        const e = localEdits[stop.id] as StopUpdate | undefined
-        if (!e) return { date: d.date, stop }
-        return {
-          date: e.date,
-          stop: {
-            ...stop,
-            status: e.status,
-            time: e.time,
-            durationMinutes: e.durationMinutes,
-            notes: e.notes || undefined,
-          },
-        }
-      }),
-    )
-    return base.map((d) => ({
-      date: d.date,
-      stops: placed
-        .filter((p) => p.date === d.date)
-        .map((p) => p.stop)
-        .sort(byTime),
-    }))
-  }, [anchor, getWeekRoutes, onUpdateStop, localEdits])
+  const days = useMemo(
+    () =>
+      getWeekRoutes(anchor).map((d) => ({
+        ...d,
+        stops: [...d.stops].sort((a, b) => a.time.localeCompare(b.time)),
+      })),
+    [anchor, getWeekRoutes],
+  )
 
   const weekStart = startOfWeek(anchor, { weekStartsOn: 1 })
   const weekEnd = endOfWeek(anchor, { weekStartsOn: 1 })
@@ -122,9 +95,7 @@ export function WeekCalendar({
     fromDate: string,
     update: StopUpdate,
   ) => {
-    if (onUpdateStop) {
-      if (!(await onUpdateStop(stop, update))) return
-    } else setLocalEdits((e) => ({ ...e, [stop.id]: update }))
+    if (!(await onUpdateStop(stop, update))) return
     setEditing(null)
     if (update.date !== fromDate) {
       toast(

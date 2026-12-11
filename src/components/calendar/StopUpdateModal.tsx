@@ -11,7 +11,7 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { fmtDuration } from '#/components/crm/format'
-import type { RouteStop, StopStatus, StopUpdate } from './mock-routes'
+import type { RouteStop, StopStatus, StopUpdate } from './types'
 
 const DURATIONS = [30, 45, 60, 75, 90, 120, 150, 180, 240]
 

@@ -14,7 +14,7 @@ export type ServiceInput = Omit<
   'organizationId'
 >
 
-export function toService(row: ServiceRow): Service {
+function toService(row: ServiceRow): Service {
   const { season_start_month: start, season_end_month: end } = row
   return {
     id: row.id,
