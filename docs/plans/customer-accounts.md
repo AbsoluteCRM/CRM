@@ -9,14 +9,18 @@
   and adds trusted server code, tRPC procedures, public and signed-in
   routes, and auth routing.
 - **Status**: draft
-- **Confidence**: 60%. The core rests on the user's answer ("Yes, but
-  disabled and opt-in") and on the hard requirements PR #141 hands over,
-  and the facts below were checked in the repo and the open branches. But
-  eleven questions that change what customers, staff or companies get are
-  still open (see [Open questions](#open-questions)), the ownership proof
-  depends on a project setting that the live data suggests is off
-  (Q10), and the plan builds on PR #141, which is not merged. **This plan
-  can't be approved until the open questions are answered.**
+- **Confidence**: 55% (unchanged by audit round 2, which fixed defects
+  but answered none of the open questions). The core rests on the user's
+  answer ("Yes, but disabled and opt-in") and on the hard requirements PR
+  #141 hands over, and the facts below were checked in the repo, the open
+  branches, the live database (SELECT only) and the `supabase/auth`
+  source. But thirteen
+  questions that change what customers, staff or companies get are still
+  open (see [Open questions](#open-questions)), including how a new
+  customer's password is set (Q12), the ownership proof depends on a
+  project setting that the live data shows is off (Q10), and the plan
+  builds on PRs #144 and #141, which are not merged. **This plan can't be
+  approved until the open questions are answered.**
 - **Plan-mode file**: none. Written by a planning subagent in the worktree
   `/home/user/wt-customer-accounts`; the user approves this file in review.
 
@@ -97,6 +101,18 @@ dropped by the user's answer to Q1 or Q6. Whether to split at all is Q6.
 
 ## Verified facts (repo, open branches, live database)
 
+- **Migration files.** Line references below are to the files on `main`
+  today. PR #144 (`db/flatten-migrations`) folds them into 15 domain files
+  (`20261210160001_foundation` … `20261210160015_uploads`; for example
+  `20261002014330_clients_properties.sql` becomes
+  `20261210160003_clients_properties.sql`), and **the live history is
+  already flattened**: the planner's SELECT on
+  `supabase_migrations.schema_migrations` (2026-12-11) lists those 15
+  versions plus `20261210165505 visit_completion_photos` (#126) and
+  `20261211142218 invite_confirmed_email` (#137). PR #141's migration is
+  not on the remote yet. #144 also renames five pgTAP files, one of which
+  this plan runs (`quote_send_merge_test.sql` → `quote_send_test.sql`);
+  test files are named below "or their #144 names".
 - `client_portal_users` has columns `organization_id, client_id, user_id,
 created_at`; PK `(organization_id, client_id, user_id)`; index
   `(user_id)`; RLS select, insert and delete for owner/admin/dispatcher;
@@ -104,7 +120,24 @@ created_at`; PK `(organization_id, client_id, user_id)`; index
   (`20261002014330_clients_properties.sql`:154–166, 236–244). Live: 0 rows
   (planner's SELECT, 2026-12-11). No app code writes it; three pgTAP files
   insert fixture rows as `postgres` (`quote_conversation_test.sql`,
-  `r2_image_upload_test.sql`, `services_precipitation_test.sql`).
+  `r2_image_upload_test.sql`, `services_precipitation_test.sql`). PR
+  #141's `quote_approval_guard_test.sql` (lines 415–450 on
+  `origin/feat/quote-approval-guard`) inserts rows **as `authenticated`
+  staff**: six `throws_ok` cases expecting the member-trigger message, two
+  `lives_ok` cases ("staff can still add someone outside the company", "a
+  member of another company can be a portal customer here"), and an
+  update case (lines 447–450, as `postgres`) that relies on the first
+  `lives_ok`'s row. Revoking INSERT breaks those eight assertions (the
+  six fail with `permission denied` instead of the trigger's message, the
+  two `lives_ok` throw), and the update case then finds no row to update;
+  Commit 3 fixes the file.
+- `portal_my_quotes` returns `quote_id, client_id, property_id, number,
+status, title, message, valid_until, subtotal_cents, tax_cents,
+total_cents, sent_at, approved_at` (no organization or currency);
+  `portal_my_clients` returns `client_id, organization_id,
+organization_name, display_name, email, phone` (no currency). A
+  company's currency is `organizations.currency` (`'^[A-Z]{3}$'`, default
+  `CAD`), which `portal_token_view_quote` returns as `currency`.
 - **Any office user can rewrite `clients.email`**: `grant update (…, email,
 …) on public.clients to authenticated` (`20261002014330_clients_properties.sql`:61)
   under the "Office staff can update clients" policy (owner, admin,
@@ -149,21 +182,38 @@ company`, any membership status).
 - PR #137 (`db/invite-confirmed-email`, applied to the remote) makes
   `accept_invitation` require `email_confirmed_at is not null`; its comment
   notes this holds only while email confirmation is on.
-- **Hosted "Confirm email" is probably off.** The coordinator checked the
-  live project: 21 of 24 email users have `email_confirmed_at` within 2 s
-  of `created_at` and no `confirmation_sent_at`, which is what auto-confirm
-  produces. The user has been told. With it off, "confirmed" proves nothing
-  about the mailbox, for #137 and for this plan alike (Q10).
+- **Hosted "Confirm email" is off.** The coordinator's live check: 23 of
+  25 email users were auto-confirmed. The planner's stricter SELECT
+  (2026-12-11): 21 of 25 have `email_confirmed_at` within 2 s of
+  `created_at` and no `confirmation_sent_at`, which is what auto-confirm
+  produces. The user has been told. With it off, "confirmed" proves
+  nothing about the mailbox, for #137 and for this plan alike (Q10).
+  Turning it on is the user's change to make, not the build's.
+- **`GET /auth/v1/settings` reports `mailer_autoconfirm`.** Verified from
+  the primary source: `supabase/auth` `internal/api/settings.go` has
+  `MailerAutoconfirm bool \`json:"mailer_autoconfirm"\``, filled from
+`config.Mailer.Autoconfirm`(lines 37 and 78 on`master`, read
+  2026-12-11). D2's check reads that field.
 - **Supabase sign-up on an existing unconfirmed email keeps the first
-  password.** Not settled from the primary source: GitHub API access to
-  `supabase/auth` is not enabled in this session. A secondary source
-  quoting `internal/api/signup.go` (guardlayer.io, "Supabase signUp returns
-  a user with the wrong password") shows the unconfirmed-duplicate branch
-  resends the confirmation and does not update the user ("do not update
-  the user because we can't be sure of their claimed identity"), and a
-  user report in supabase discussion #29327 says the same. So a staff member
-  who signs up the client's email first holds the password of the account
-  the customer later confirms. D23 guards against it either way.
+  password.** Verified from the primary source: `supabase/auth`
+  `internal/api/signup.go` (`master`, read 2026-12-11), for an existing
+  user: if the email is confirmed it returns `UserExistsError`, which the
+  handler answers with an obfuscated user (no email sent); otherwise "do
+  not update the user because we can't be sure of their claimed identity"
+  and, for an unconfirmed email, it resends the confirmation
+  (`sendConfirmation`). So a staff member who signs up the client's email
+  first holds the password of the account the customer later confirms,
+  and a sign-up on an address that already has a confirmed account sends
+  nothing. D23 guards the first; the join page's copy covers the second.
+- **No password reset or recovery route exists** (`src/routes/`:
+  `accept-invite`, `auth.callback`, `sign-in`, `sign-up`, `q`, `portal`,
+  `_authed`), and `/auth/callback` is a PKCE callback: it needs the code
+  verifier stored in the browser that started the sign-up, so a
+  confirmation link opened in another browser confirms the email on
+  Supabase's side but signs nobody in there (its failure copy says so).
+- **Postgres 17.6** (planner's `select version()`, 2026-12-11), so the
+  column-list form `on delete set null (col)` (15+) is available; no
+  build-time check is needed.
 - Team invitations are the pattern to copy: `organization_invitations`, the
   email link to `/accept-invite?token=…`, sign-up with `emailRedirectTo:
 ${origin}/auth/callback?token=…` and a hard-coded origin allowlist
@@ -196,15 +246,17 @@ ${origin}/auth/callback?token=…` and a hard-coded origin allowlist
 - PR #140: clients see only database messages listed in `messages.gen.ts`
   (`pnpm db:messages`). PR #139: pgTAP runs in CI on an empty database;
   tests create their own `@test.local` rows.
-- `feat/request-alerts` (plan committed at `adabaf2`) adds
-  `src/server/email-config.ts` with `resendConfig()`. The coordinator says
-  its revision adds a general same-origin return path on `/sign-in`; the
-  committed plan doesn't have it yet, so D15 states the shared contract.
-- ADR numbers taken: 0017 (#140), 0018 (#139), 0019 (#141), 0020 (#142),
-  0021 (bulk routing), 0022 (request alerts). This plan takes **0023**.
-- Not checked by the planner: the Postgres version (D25 needs 15+ for
-  `on delete set null (col)`), whether `GET /auth/v1/settings` reports
-  `mailer_autoconfirm` (D2), the auth redirect allowlist entries, and the
+- `feat/request-alerts` (plan at `3a8a5c6`) adds
+  `src/server/email-config.ts` with `resendConfig()` and a general
+  same-origin return path on `/sign-in` through `safeRedirectPath()` in
+  `src/lib/safe-redirect.ts` (its A12). D15 states the merged rule both
+  plans use, word for word. Its plan (at `749f6e7`, after its audit round 2) cites this plan's email-config decision as D20, which matches.
+- ADR numbers claimed: 0017 (#140), 0018 (#139), **0019 by both #141 and
+  #144** (`0019-second-flatten.md`), 0020 (#142), 0021 (bulk routing),
+  0022 (request alerts). This plan takes **0023**, which may move once
+  the 0019 clash is settled: the migration commit takes the next free
+  number on `main` then and updates every reference in this file.
+- Not checked by the planner: the auth redirect allowlist entries and the
   TanStack Intent skills (no installs in this pass). Each is a build-time
   check under [Verification](#verification).
 
@@ -238,9 +290,9 @@ that open question; the rest are minor and the user may veto them.
   settings (`GET {VITE_SUPABASE_URL}/auth/v1/settings`, field
   `mailer_autoconfirm`, cached 5 minutes) and fails closed: the switch
   refuses to turn on, invitations aren't sent, and acceptance is refused
-  while auto-confirm is on or the read fails. If the build finds that
-  endpoint doesn't report it, the build stops and the plan goes back to
-  the user (no fallback that trusts a setting it can't read).
+  while auto-confirm is on, the field is missing, or the read fails (the
+  field is verified in `settings.go`; see Verified facts). No fallback
+  trusts a setting it can't read.
 - **D3 Self-service from the quote page.** On `/q/$token`, when the company
   has opted in and the quote has a client with an email, a **Create an
   account** card sends the invitation to the email on file (masked). A
@@ -251,7 +303,10 @@ that open question; the rest are minor and the user may veto them.
   PR #141's message). Each quote-link invitation records the `/q` session
   user, the IP hash and user agent from `requestAudit()`, and whether the
   IP hash equals a send-time hash of that quote (same-network flag, PR
-  #141 D7).
+  #141 D7). Like #141's `approval_same_network`, the flag is null (not
+  false) when the request's IP hash is missing or none of the quote's
+  links has an `issued_ip_hash`, so "unknown" never reads as "a
+  different network".
 - **D4 Staff invitations (Q2).** Staff with `managePortalAccess`
   (owner/admin/dispatcher) can send the same invitation from the client
   drawer, to the email on file only, recorded as `requested_by`.
@@ -282,7 +337,11 @@ that open question; the rest are minor and the user may veto them.
   Office staff read it without the IP hash. Only definer code inserts.
   Every removal of a link is logged by an after-delete trigger, so a
   cascade (an auth user deleted) leaves a record too, except when the
-  client or company itself is deleted (its events go with it).
+  client or company itself is deleted (its events go with it): the
+  trigger skips logging when either the client row or the organization
+  row no longer exists, so a cascading delete never tries to insert an
+  event that references a row being deleted (which would abort the
+  delete).
 - **D9 Switching off keeps links dormant (Q3).** `portal_clients_of()`
   ignores companies that are off; invitations can't be sent or accepted.
   Turning it back on restores the same links; the confirm text says so.
@@ -311,27 +370,56 @@ user_id)`, so a team acceptance and a portal acceptance at the same time
   companies and to several clients of one company.
 - **D14 Client email changes (Q7).** A trigger on `clients` records every
   change of `email` (who, when, old and new address) as a
-  `client_email_changed` event. When the address really changes (not only
-  case or spaces) and the client has links or live invitations, it revokes
-  the live invitations and **removes** the links (each logged, reason
-  `client_email_changed`); the customer re-confirms by accepting a new
-  invitation sent to the new address. Chosen over suspending, because a
+  `client_email_changed` event. When the address really changes, tested
+  as `lower(btrim(old.email)) is distinct from lower(btrim(new.email))`
+  (so clearing the email to null, or setting one where there was none,
+  counts; a change of case or spaces doesn't), and the client has links or
+  live invitations, it **first** revokes the live invitations and **then**
+  removes the links (each logged, reason `client_email_changed`); the
+  customer re-confirms by accepting a new invitation sent to the new
+  address. Concurrency with an acceptance is closed by locking, not by
+  statement order alone: acceptance takes the client row `for share`
+  before it checks the email and before it locks the invitation, so an
+  email update and an acceptance on the same client run one after the
+  other, and the one that runs second sees the other's result (see Lock
+  order under Schema). Chosen over suspending, because a
   link suspended for an address it no longer matches can only be restored
   by a new acceptance anyway (D13), the event log already keeps the old
   link's history, and a suspended state would have to be honoured by every
   portal read and screen. Suspending would let the staff panel show
   "waiting for the customer to re-confirm" on the old row; the panel shows
   the removal event instead.
-- **D15 Sign-in routing.** After sign-in, a user with no active membership
-  but at least one portal link goes to `/account`; others to `/dashboard`.
-  `PageShell`'s "no organization" redirect goes to `/account` for such a
-  user. `/sign-in?redirect=` accepts only the exact path `/account` or a
-  path starting with `/account/`, with no `//`, backslash, scheme or
-  encoded slash, and no `..` segment, and navigates with the router
-  (`navigate({ to })`), never `window.location`. Shared contract with the request-alerts plan's
-  same-origin return path: whichever PR merges second reuses the first's
-  validator (one helper, e.g. `src/lib/safe-redirect.ts`) and keeps the
-  stricter rule for `/account`.
+- **D15 Sign-in routing and the redirect contract.** The merged rule,
+  worded the same in the request-alerts plan (`origin/feat/request-alerts`,
+  its A12): **"`/account` paths meet the customer-accounts D15 rule; all
+  other app paths go through the shared `safeRedirectPath`."**
+  `safeRedirectPath` (request alerts) is the base check for every path:
+  at most 2048 characters, exactly one leading `/` (not `//`), no
+  backslash, whitespace or control character, no `%2f` or `%5c` in any
+  letter case, no `.` or `..` segment, plain or `%2e`-encoded (any case),
+  and it must resolve to the same origin and path under `new URL`. D15's
+  rule for `/account` paths is applied on top of it, so an `/account` path
+  must pass both: the path is exactly `/account` or starts with
+  `/account/` (so `/accounting` is an ordinary app path, not an `/account`
+  one), and it has no scheme; a query (`/account/join?token=…`) is
+  allowed. `/account/../x` and `/account/%2e%2e/x` fail both. One helper
+  file, `src/lib/safe-redirect.ts`, and one `validateSearch` on
+  `/sign-in`: whichever PR merges second adds its half to the first's file
+  instead of writing a second one. Navigation is always through the
+  router (`navigate({ href, replace: true })`), never `window.location`.
+  Where a user lands after sign-in, once both PRs have merged (the same
+  order as the request-alerts plan):
+  - A valid `/account` redirect wins, for everyone.
+  - A valid other redirect wins for a user with an active membership.
+  - **For a user with no active membership, D15's routing wins**: a
+    non-`/account` redirect is dropped (it would land on an `_authed` page
+    that sends them away again); they go to `/account` when
+    `customerAccount.summary` has at least one company, otherwise to
+    `/dashboard`, whose `PageShell` sends them to `/onboarding` as today.
+  - No valid redirect: D15's routing (`/dashboard` for a member; as above
+    for a user with no active membership).
+    `PageShell`'s "no organization" redirect also goes to `/account` for a
+    user with portal companies.
 - **D16 Customer area** is a separate layout, `/account`, outside `_authed`
   (no side panel, no organization context), with the same client-only
   guard pattern. The join page is `/account/join?token=…`.
@@ -355,8 +443,10 @@ user_id)`, so a team acceptance and a portal acceptance at the same time
   full address and doesn't prefill the email field; the database decides
   whether the signed-in account matches.
 - **D20 Email sender**: `resendConfig()` from `src/server/email-config.ts`
-  (request alerts). If that hasn't merged, this PR adds the file with the
-  same contract and whichever merges second keeps one copy.
+  (request alerts), returning `{ key, sender, origin } | null` and never
+  throwing. If that hasn't merged, this PR adds the file with the same
+  contract and whichever merges second keeps one copy. The request-alerts
+  plan cites this decision as D20 (same contract).
 - **D21 Quote email line**: when the company has opted in, the quote email
   adds "You can also create an account to see all your quotes in one
   place: open the quote and choose Create an account." No second link.
@@ -366,24 +456,98 @@ user_id)`, so a team acceptance and a portal acceptance at the same time
   owner/admin check lives only in `set_customer_accounts_enabled_as`. If
   #142's phase 3 is on `main` when this migration is written, they call
   `private.has_permission` (and #142's actor-taking variant) instead.
-- **D23 Password guard for accounts confirmed during the invitation.** If
-  the account's `email_confirmed_at` is later than the invitation's
-  `created_at`, the account became confirmed while this invitation was
-  live, which is when a password chosen by someone who signed the address
-  up first (before or after the invitation was sent) survives. Acceptance
-  then requires the customer to choose a new password in the same step:
-  trusted code checks the invitation (dry run), sets the password with the
-  Auth admin API, signs out the account's other sessions, then links. To
-  keep this to one password for a new customer, the join page's **Create
-  an account** signs up with a random password the browser never shows,
-  and asks for the real one after confirmation. A covering rule
-  ("created before the invitation and confirmed after it") would miss a
-  sign-up made after the invitation was sent, so this rule is wider.
+- **D23 Password guard for accounts confirmed during the invitation
+  (Q12; recommended option b).** If the account's `email_confirmed_at` is
+  later than the invitation's `created_at`, the account became confirmed
+  while this invitation was live, which is when a password chosen by
+  someone who signed the address up first (before or after the
+  invitation was sent) survives (verified, `signup.go`). Acceptance then
+  requires the person holding the invitation link to set the password in
+  the same step: trusted code checks the invitation (dry run), sets the
+  password with the Auth admin API, signs out the account's other
+  sessions, then links. A covering rule ("created before the invitation
+  and confirmed after it") would miss a sign-up made after the invitation
+  was sent, so this rule is wider.
+  **The customer picks their own password at sign-up** (round 2 changed
+  this; the round-1 design signed up with a hidden random password, which
+  left a customer who confirmed in another browser, or lost the session
+  before "Choose a password", confirmed with a password nobody knows and
+  no reset route). Steps for a new customer:
+  1. The join page's **Create an account** form takes a password (8–72
+     characters, entered twice) and calls `signUp` with
+     `emailRedirectTo: ${origin}/auth/callback?kind=account&token=…`.
+  2. "Check your email": "We sent a confirmation link to {masked}. If you
+     already have an account with this address, sign in instead." (A
+     sign-up on a confirmed address sends nothing, per `signup.go`.)
+  3. The link, opened in the same browser, signs them in and returns to
+     `/account/join?token=…`. Opened in another browser, the email is
+     confirmed but nobody is signed in there; `/auth/callback` with
+     `kind=account` says "Your email may be confirmed. Sign in with the
+     password you chose, then you'll come back to this invitation" and
+     links to `/sign-in?redirect=/account/join?token=…` (an `/account`
+     path, D15). The same works if the original tab was closed.
+  4. Signed in, the join page calls `acceptInvitation`. When the server
+     answers `needs_password` (always, for an account confirmed during
+     the invitation), the page shows "Set your password to finish": "To
+     keep your account safe, set your password once more. You can use the
+     one you just chose." Submitting rotates the password, signs out other
+     sessions and links.
+  5. After `linked`, the page calls `supabase.auth.refreshSession()`
+     before navigating to `/account`, so its access token is newer than
+     the link (see the next point).
+     **Access tokens issued before the link** (round 2): signing out other
+     sessions revokes their refresh tokens, not access tokens already issued
+     (valid until they expire, up to the project's JWT expiry). So
+     `private.portal_clients()` ignores a link when the caller's JWT `iat` is
+     earlier than the link's `granted_at` truncated to the second
+     (`to_timestamp((auth.jwt() ->> 'iat')::bigint) >= date_trunc('second',
+granted_at)`; a missing `iat` ignores every link). An earlier session's
+     token therefore never sees the new link. Residual, recorded: a token
+     issued in the same clock second as the link, before it (the sign-out of
+     other sessions runs before the link, so such a token would have to be
+     minted inside that second); and a customer's other, legitimate devices
+     see a new company only after their next token refresh (supabase-js
+     refreshes before expiry). `portal_clients_of(p_user_id)` (service-role
+     callers with an explicit user) has no JWT and doesn't apply it.
+     **Residual, recorded**: if someone pre-registered the address and the
+     customer then confirms in another browser, the customer's own password
+     was discarded by Supabase, so they can't sign in until a password reset
+     exists (none in the app; a follow-up issue). Nothing leaks: a link
+     needs both an invitation token (sent only to the mailbox) and a session
+     for the account, and the person who knows the old password has no
+     token.
+     **Tests for option b** (also listed under pgTAP, Procedures and Routes
+     and UI): pgTAP: an account confirmed after the invitation gets
+     `needs_password` and nothing is written, then links with
+     `p_password_rotated` and the event's reason `password_rotated`; one
+     confirmed before it links directly; claims with an `iat` before the
+     link, or none, see nothing. Procedure tests: `acceptInvitation` with
+     `needs_password` and no password changes nothing; with one it calls
+     `updateUserById`, then `signOut(…, 'others')`, then the function, in that
+     order, and links nothing if either call fails. Stories (`JoinAccount`):
+     the sign-up form refuses a password under 8 or over 72 characters and
+     two entries that differ, and calls `signUp` with the password and
+     `emailRedirectTo` `…/auth/callback?kind=account&token=…`; the "check
+     your email" state shows the sign-in-instead line; the "set your password
+     to finish" state submits `newPassword`; after `linked` it calls
+     `refreshSession()` before navigating. A story for `/auth/callback`'s
+     `kind=account` failure state (its sign-in link carries
+     `redirect=/account/join?token=…`). Unit tests: `signInTarget` sends a
+     user with no membership and that redirect back to the join page.
+     Running app: the other-browser check under Verification.
 - **D24 Requests are not shown** in the account (Q1); the public request
   page stays the way to ask for work.
 - **D25 Composite foreign keys** that may be nulled use the column-list
   form, `on delete set null (quote_id)`, so the not-null
-  `organization_id` in the same key isn't nulled (Postgres 15+).
+  `organization_id` in the same key isn't nulled (Postgres 15+; the
+  project runs 17.6).
+- **D26 Types before #126 merges (Q13).** `src/types/database.ts` is held
+  by PR #126. Default: run `pnpm db:types` only after #126 merges; until
+  then follow PR #141's pending-types pattern
+  (`src/types/database-pending.ts`, merged into the client types by
+  `src/types/database-client.ts`, as #141's build log records): add this migration's tables, columns, enums
+  and functions there (extending #141's file if it is on `main`), and
+  delete those entries when the types are regenerated.
 
 ## Open questions
 
@@ -428,25 +592,59 @@ get; the plan builds the recommendation until the user answers.
    CLAUDE.md otherwise requires for domain data. Accept the exception,
    recorded in ADR 0023? Recommended: yes; `portal_clients_of()` is the
    scope, and every customer read goes through it.
-10. **Turn on "Confirm email".** The live data suggests auto-confirm is on
-    (Verified facts). The ownership proof, and PR #137's, rely on
-    confirmation being required. Turn on Supabase Auth → Email → "Confirm email" before this part
-    deploys? Recommended: yes, and keep the D2 check so the switch can't be
-    turned on while it's off. Turning it on also makes new staff
-    sign-ups confirm their email first.
+10. **Turn on "Confirm email" before part 1 deploys?** The live data shows
+    auto-confirm is on (23 of 25 email users auto-confirmed; Verified
+    facts). The ownership proof, and PR #137's, rely on confirmation being
+    required. The setting (Supabase Auth → Sign In / Providers → Email →
+    "Confirm email") is the user's to change; the build never changes it.
+    Recommended: yes, turn it on before this part deploys, and keep the
+    D2 check so no company can turn customer accounts on while it's off.
+    Turning it on also makes every new staff sign-up confirm its email
+    first (existing users are unaffected).
 11. **Roles.** Owner and admin turn the feature on or off; owner, admin and
     dispatcher see and manage individual access. Recommended: as stated
     (today's grant roles).
+12. **How a new customer's password is set (D23).** Supabase keeps the
+    first password when an unconfirmed address is signed up twice, and
+    the app has no password reset. Options:
+    - (a) Add an emailed sign-in link or password-reset flow in this part
+      (new route, Supabase `resetPasswordForEmail` or `signInWithOtp`),
+      and keep the hidden random password at sign-up. More scope, and the
+      reset link is PKCE too (same-browser), so it needs its own
+      other-browser handling.
+    - (b) **Recommended.** The customer picks their own password at
+      sign-up; D23's guard asks them to set it once more when the account
+      was confirmed during the invitation, which also replaces any
+      password someone set by signing the address up first. Smallest
+      change, no project setting changes, and a customer who confirms in
+      another browser or closes the tab just signs in with their password
+      and reopens the link. Cost: a new customer types a password twice
+      (sign-up, then "set your password to finish"). Residual: a customer
+      whose address was pre-registered by someone else and who confirms
+      in another browser can't sign in until a reset flow exists (no
+      data leaks).
+    - (c) A confirmation link that works in any browser: change the hosted
+      "Confirm signup" email template to a token-hash link and verify it
+      with `verifyOtp` on a new page where the password is set. Works
+      across browsers, but changes the email template for every sign-up
+      in the project (staff included), which is a project setting, and
+      adds a route on the auth path.
+13. **Generated types while #126 is open (D26).** `src/types/database.ts`
+    is #126's file. Recommended: run `pnpm db:types` only after #126
+    merges; until then use #141's pending-types file
+    (`src/types/database-pending.ts`). Alternative: regenerate on this
+    branch and resolve the conflict with #126 by regenerating again after
+    whichever merges first.
 
 ## Assumptions
 
-| Assumption                                                                                                                                     | User-confirmed? |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| PR #141 (expand PR) merges and deploys before this part starts; its contract PR isn't needed for this part                                     | no              |
-| `GET /auth/v1/settings` reports `mailer_autoconfirm` (D2; checked at build, else back to the user)                                             | no              |
-| The project runs Postgres 15 or later (D25; checked at build)                                                                                  | no              |
-| A staff member using a second, non-member account with the client's real mailbox is the residual risk, audited like #141's private-window case | no              |
-| Sign-ups outside this flow (plain `/sign-up`, team invitations) keep GoTrue's first-password behaviour; D23 guards only this flow              | no              |
+| Assumption                                                                                                                                     | User-confirmed?   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| PR #144 merges first, then PR #141 (expand PR) merges and deploys, then this part starts; #141's contract PR isn't needed for this part        | no                |
+| `GET /auth/v1/settings` reports `mailer_autoconfirm` (D2)                                                                                      | verified (source) |
+| The project runs Postgres 15 or later (D25)                                                                                                    | verified (17.6)   |
+| A staff member using a second, non-member account with the client's real mailbox is the residual risk, audited like #141's private-window case | no                |
+| Sign-ups outside this flow (plain `/sign-up`, team invitations) keep GoTrue's first-password behaviour; D23 guards only this flow              | no                |
 
 ## Design refs
 
@@ -464,7 +662,8 @@ get; the plan builds the recommendation until the user answers.
 - [x] `docs/database` (`README.md`, `tables/clients.md`, `tables/quotes.md`,
       `tables/jobs-visits.md`, `tables/billing.md`, `tables/tenancy.md`,
       `erd.md`, ADR 0023 and the decisions index)
-- [x] Types (`pnpm db:types`; regenerate only)
+- [x] Types (`pnpm db:types` after #126 merges; until then the pending-types
+      file, D26 and Q13)
 - [x] Middleware (none new: `protectedProcedure` for customers,
       `requireOrgPermission` for staff)
 - [x] tRPC procedures (`customerAccount.*`, `clients.portalAccess.*`,
@@ -490,8 +689,9 @@ Files the build must **not** change (open PR #126): `CLAUDE.md`,
 `docs/jobs/*`, `src/components/crm/JobDrawer.tsx`,
 `src/integrations/trpc/jobs.ts`, `jobs.test.ts`,
 `src/integrations/trpc/test/fake-supabase.ts`, `src/types/database.ts`
-(regenerate only), `supabase/functions/upload-image/*`. Their updates are
-the follow-up in Commits step 8.
+(regenerate only, and only after #126 merges: D26),
+`supabase/functions/upload-image/*`. Their updates are
+the follow-up in Commits step 9.
 
 ## Changes
 
@@ -503,6 +703,12 @@ timestamped after the newest migration on `main` (which includes PR
 assigned version. Every new function: empty `search_path`, schema-qualified
 names, `revoke … from public, anon, authenticated, service_role`, then the
 grant listed. Every `raise` message is plain client-safe text (PR #140).
+
+**Lock order** (every function and trigger below takes locks in this
+order, so no two of them deadlock): the per-user advisory lock
+(`portal_user_lock`), then the client row (`for update` to write
+invitations, `for share` to accept; an email update holds it through its
+`UPDATE`), then invitation rows, then `client_portal_users` rows.
 
 **1. Enums.** `public.portal_grant_channel`: `staff_invitation`,
 `quote_link`. `public.client_portal_event_kind`: `accounts_enabled`,
@@ -563,8 +769,10 @@ write grants.
 authenticated`. The select policy stays.
 - PR #141's `client_portal_user_not_member` trigger stays untouched.
 - After-delete row trigger `private.log_portal_access_removed()` (D8):
-  logs `access_removed` unless the client row no longer exists (client or
-  company deletion, whose events cascade). Reason, channel and actor come
+  logs `access_removed` unless the client row or the organization row no
+  longer exists (client or company deletion, whose events cascade; an
+  insert there would reference a row being deleted and abort the
+  delete). Reason, channel and actor come
   from transaction-local settings (`set_config('app.portal_removal', …,
 true)`) set by the functions below; with none set, reason
   `account_deleted` when the auth user is gone (then `user_id` is stored
@@ -592,9 +800,12 @@ deleting a client or company.
   body for an explicit user, plus the company has
   `customer_accounts_enabled_at is not null` and no `organization_members`
   row exists for `(organization_id, p_user_id)` in any status (D9, D10).
-- `private.portal_clients()`: `create or replace` to
-  `select * from private.portal_clients_of((select auth.uid()))`, so the
-  remaining `portal_*` reads pick up both rules unchanged.
+- `private.portal_clients()`: `create or replace` to the rows of
+  `private.portal_clients_of((select auth.uid()))` whose link was granted
+  no later than the caller's token was issued
+  (`to_timestamp((auth.jwt() ->> 'iat')::bigint) >= date_trunc('second',
+cpu.granted_at)`; no `iat`, no rows; D23), so the remaining `portal_*`
+  reads pick up all three rules unchanged.
 - `private.can_manage_portal_access(p_org uuid)` and
   `private.member_can_manage_portal_access(p_actor uuid, p_org uuid)`
   (active owner/admin/dispatcher; D22).
@@ -629,7 +840,8 @@ this quote to create an account`) when the quote has no client; `42501`
 (PR #141's message) when `p_session_user_id` has any membership row in the
 company; `22023` for a malformed IP hash. Then the common steps with
 channel `quote_link`, storing the session user, IP hash, truncated user
-agent and the same-network flag.
+agent and the same-network flag (null when `p_ip_hash` is null or none of
+the quote's links has an `issued_ip_hash`; true or false otherwise, D3).
 
 Common steps: lock the client row; `55000` (`customer accounts are turned
 off for this company`) unless opted in; `55000` (`add an email address to
@@ -654,8 +866,12 @@ text, p_ip_hash text default null, p_user_agent text default null,
 p_password_rotated boolean default false, p_dry_run boolean default false)
 returns table (organization_id uuid, client_id uuid, already_linked
 boolean, needs_password boolean)`**: definer, `service_role` only (D6).
-Takes `private.portal_user_lock(org, p_user_id)`, then locks the
-invitation.
+Reads the invitation by hash without a lock (to learn its org and
+client), then, in the lock order: `private.portal_user_lock(org,
+p_user_id)`; the client row `for share` (so a concurrent email update
+either commits first, and this check sees the new address, or waits until
+this acceptance commits, and its trigger then revokes and removes what
+this created); the invitation `for update`, re-checking it.
 
 - `22023` (`invitation is invalid or has expired`, #137's wording) unless:
   the invitation exists, isn't accepted or revoked, hasn't expired;
@@ -680,9 +896,10 @@ invitation.requested_via`, `granted_by = invitation.requested_by`,
 **13. `revoke_client_portal_access(p_organization_id uuid, p_client_id
 uuid, p_user_id uuid, p_reason text default null)`**: definer,
 `authenticated` only. `P0002` (`portal access not found`) unless
-`can_manage_portal_access(org)` and the link exists. Sets the removal
-setting (channel `staff`, reason ≤ 200), deletes the link (the trigger
-logs), revokes the client's live invitations (`access_removed`).
+`can_manage_portal_access(org)` and the link exists. In the lock order:
+locks the client row, revokes the client's live invitations
+(`access_removed`), then sets the removal setting (channel `staff`,
+reason ≤ 200) and deletes the link (the trigger logs).
 
 **14. Membership trigger** (D10): `after insert or update of user_id on
 public.organization_members for each row when (new.user_id is not null)` →
@@ -705,10 +922,12 @@ none; removal setting channel `customer_account`, reason
 public.clients for each row when (old.email is distinct from new.email)` →
 `private.client_email_changed()` (definer): logs `client_email_changed`
 (actor `auth.uid()`, channel `staff`, or `system` when null; previous and
-new address). If `lower(btrim(old.email))` differs from
-`lower(btrim(new.email))`: revoke the client's live invitations (reason
-`client_email_changed`, each logged `invitation_revoked`) and delete its
-links (removal setting reason `client_email_changed`).
+new address). If `lower(btrim(old.email)) is distinct from
+lower(btrim(new.email))` (so a change to or from null counts): **first**
+revoke the client's live invitations (reason `client_email_changed`, each
+logged `invitation_revoked`), **then** delete its links (removal setting
+reason `client_email_changed`). The `UPDATE` already holds the client row,
+so this follows the lock order.
 
 **17. `portal_token_account_offer(p_token_hash text) returns jsonb`**:
 definer, `service_role` only. For a live token: `{ available boolean,
@@ -723,6 +942,14 @@ public.portal_invoice_lines(uuid), public.portal_my_payments() from
 authenticated, service_role`; `revoke execute on function
 public.portal_my_clients(), public.portal_my_quotes(),
 public.portal_quote_lines(uuid) from service_role`.
+
+**19. `portal_my_clients` gains the company's currency.** `drop function
+public.portal_my_clients()` and create it again with the same columns plus
+`organization_currency text` (`organizations.currency`), same body
+otherwise, `revoke … from public, anon, service_role`, `grant execute …
+to authenticated`. Nothing calls it today (grep), so the changed return
+type breaks no caller. This is how `customerAccount.quotes` and `.quote`
+get each quote's company and currency (see Procedures).
 
 ### pgTAP
 
@@ -745,7 +972,9 @@ invitation, confirmed with another email, unconfirmed; a staff member of B.
   non-member → `P0002`); company C → `55000`; no email → `55000`; the
   token's SHA-256 equals the stored hash.
 - Quote-link invitation: live token ok and records session user, IP hash,
-  user agent, same-network flag; revoked token → `P0002`; client-less
+  user agent, same-network flag (true for a send-time IP hash, false for
+  another, null with no IP hash and null when the quote's links have no
+  `issued_ip_hash`); revoked token → `P0002`; client-less
   quote → `55000`; session user who is a member of A (any status) →
   `42501`; session user who is staff of B → ok.
 - Budgets: a quote-link request doesn't revoke a live staff invitation; a
@@ -758,22 +987,28 @@ invitation, confirmed with another email, unconfirmed; a staff member of B.
   expired, revoked, accepted twice, client email changed since → `22023`;
   switched off → `55000`; disabled or invited member of A → `42501`; staff
   of B → linked; a second invitation for a linked user → `already_linked`.
-- Reads: a linked customer sees A's client through `portal_my_clients` and
-  non-draft quotes through `portal_my_quotes`, not B's or C's; after A
-  switches off, nothing from A; on again, the same rows.
+- Reads (claims carry `iat`): a linked customer sees A's client, with
+  A's currency, through `portal_my_clients` and non-draft quotes through
+  `portal_my_quotes`, not B's or C's; after A switches off, nothing from
+  A; on again, the same rows. With claims whose `iat` is a second before
+  the link's `granted_at`, or with no `iat`, nothing (D23).
 - Member trigger: the customer accepts a team invitation to A (through
   `accept_invitation`) → A links gone, event `became_team_member`; B links
   remain. In the other order (member first), portal acceptance → `42501`.
 - Email trigger: changing a linked client's email logs the change with the
-  actor, revokes live invitations and removes links (events); a case-only
-  change logs but removes nothing.
+  actor, revokes live invitations and removes links (events); clearing
+  the email to null does the same; a case-only or spaces-only change logs
+  but removes nothing.
 - Removal: dispatcher removes (event, live invitations revoked); worker →
   `P0002`; customer leaves their own link, not someone else's; deleting
   the customer's auth user logs `account_deleted` with the account email;
-  deleting the client cascades links, invitations and events.
+  deleting the client cascades links, invitations and events; deleting
+  company A while it has linked customers succeeds, leaves no A rows in
+  the three tables, and B's links and events are untouched.
 - Events: `authenticated` and `service_role` can't insert, update or
   delete them.
-- The three older files still pass (they insert as `postgres`).
+- The three older files still pass (they insert as `postgres`), and so
+  does PR #141's `quote_approval_guard_test.sql` with Commit 3's edit.
 
 ### Middleware
 
@@ -852,23 +1087,32 @@ password })`, then signs out the account's other sessions
   `previewJoin` (public, token) only; accepting goes through tRPC.
 - `src/server/quote-email.ts` `quoteEmailMessage` gains `accountsEnabled`
   (D21).
-- `src/lib/safe-redirect.ts` (new, or the request-alerts helper if merged
-  first): `accountRedirect(value: unknown): string | null`, returning the
-  path only when D15 allows it, with unit tests for `//evil`,
-  `/account/../x`, `/accounting`, `%2F`, backslash and scheme inputs.
+- `src/lib/safe-redirect.ts` (new, or the request-alerts file if merged
+  first, D15): `accountRedirect(value: unknown): string | null` for
+  `/account` paths, beside request-alerts' `safeRedirectPath` for every
+  other app path, and a `signInTarget({ redirect, hasMembership,
+hasPortalCompanies })` that applies D15's landing rule, so it is
+  unit-tested without rendering. `accountRedirect` runs only on a value
+  `safeRedirectPath` accepted. Unit tests: `//evil`, `/account/../x`,
+  `/account/./x`, `/account/%2e%2e/x`, `/account/%2E%2E/x`, `/accounting`
+  (an ordinary app path, not an `/account` one), `%2F` and `%2f`, `%5c`
+  and `%5C`, backslash, scheme, `/account/join?token=…` accepted; and the landing
+  table (member with and without a redirect; no membership with an
+  `/account` redirect, with a `/requests…` redirect (dropped), with and
+  without portal companies).
 
 ### Procedures
 
 Customer procedures (`src/integrations/trpc/customer-account.ts`, router
 key `customerAccount`, all `protectedProcedure`, reads via `ctx.supabase`):
 
-| Procedure                          | Input                            | Output                                                                                | Who                          |
-| ---------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------- |
-| `customerAccount.summary`          | none                             | `{ companies: [{ organizationId, name, clients: [{ id, name }] }] }`                  | any signed-in user           |
-| `customerAccount.quotes`           | `{ organizationId?, clientId? }` | `portal_my_quotes` rows, filtered to the input when given                             | same                         |
-| `customerAccount.quote`            | `{ quoteId }`                    | header from `portal_my_quotes` + lines from `portal_quote_lines`; NOT_FOUND if absent | same                         |
-| `customerAccount.acceptInvitation` | `{ token, newPassword? }` (8–72) | `{ status, organizationId?, clientId? }`                                              | same (trusted, D6, D23)      |
-| `customerAccount.leave`            | `{ organizationId, clientId }`   | `{ ok }`                                                                              | same (`portal_leave_client`) |
+| Procedure                          | Input                            | Output                                                                                                                        | Who                          |
+| ---------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `customerAccount.summary`          | none                             | `{ companies: [{ organizationId, name, currency, clients: [{ id, name }] }] }`                                                | any signed-in user           |
+| `customerAccount.quotes`           | `{ organizationId?, clientId? }` | `portal_my_quotes` rows plus `organizationId`, `organizationName`, `currency`, `clientName`, filtered to the input when given | same                         |
+| `customerAccount.quote`            | `{ quoteId }`                    | the same header + lines from `portal_quote_lines`; NOT_FOUND if absent                                                        | same                         |
+| `customerAccount.acceptInvitation` | `{ token, newPassword? }` (8–72) | `{ status, organizationId?, clientId? }`                                                                                      | same (trusted, D6, D23)      |
+| `customerAccount.leave`            | `{ organizationId, clientId }`   | `{ ok }`                                                                                                                      | same (`portal_leave_client`) |
 
 Staff procedures:
 
@@ -880,6 +1124,14 @@ Staff procedures:
 | `settings.customerAccounts.get` | `{ organizationId }`                            | `{ enabled, enabledAt, enabledBy (name), linkedAccounts, emailConfirmationOn }`                                        | owner, admin (`manageCustomerAccounts`)         |
 | `settings.customerAccounts.set` | `{ organizationId, enabled }`                   | same as get                                                                                                            | same (trusted, actor = `ctx.user.id`)           |
 
+- **Company and currency of a customer's quote**: `portal_my_quotes` has
+  only `client_id`, so `summary`, `quotes` and `quote` call
+  `portal_my_clients` (Schema 19: `client_id → organization_id,
+organization_name, display_name, organization_currency`) and
+  `portal_my_quotes` on `ctx.supabase`, and join them on `client_id`
+  (client ids are uuids, unique across companies). A quote whose client
+  isn't in the client list (a link removed between the two calls) is
+  dropped. Amounts are formatted with that company's currency.
 - Every staff query filters by `ctx.organizationId` as well as RLS.
 - Procedure tests: per role (owner, admin, dispatcher, worker), non-member
   and portal-only user rejected on staff procedures; cross-tenant (A's
@@ -891,36 +1143,45 @@ Staff procedures:
   and no password it changes nothing; with a password it updates the
   password and signs out other sessions before linking, and links nothing
   if either fails; `set` refuses to enable when confirmation is off;
-  errors map as above; `quote` with another customer's id → NOT_FOUND.
+  errors map as above; `quote` with another customer's id → NOT_FOUND;
+  `quotes` for a customer of two companies with different currencies
+  returns each quote with its own company's id and currency, and drops a
+  quote whose client is missing from `portal_my_clients`.
 
 ### Routes and UI
 
 While the switch is off, nothing new renders anywhere except the Settings
 tab (acceptance criterion 1).
 
-| Route                      | Screen                     | States                                                                                                                                                                                          |
-| -------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/q/$token`                | Create an account card     | not rendered (off, staff viewer); "Accept this quote to create an account" (no client); no email on file; ready; sending; sent to {masked}; rate limited; failed                                |
-| `/account/join`            | Join a company             | loading; invalid or expired; signed out (sign in / create account, email not prefilled); check your email; signed in with another email; choose a password (D23); linking; linked; team refusal |
-| `/auth/callback`           | (existing) confirm account | `kind=account` → `/account/join?token=…`; failures as today                                                                                                                                     |
-| `/sign-in`                 | (existing)                 | `?redirect=` per D15; routing per D15                                                                                                                                                           |
-| `/account`                 | Your accounts              | loading; no companies; populated: one section per company, its clients and quotes (status, total, date); Leave                                                                                  |
-| `/account/quotes/$quoteId` | Quote (read only)          | loading; not found; populated                                                                                                                                                                   |
-| `/clients` (drawer)        | Customer account panel     | not rendered while off; no email on file; no accounts; accounts list; invitation pending; invite sent; remove confirm                                                                           |
-| `/settings`                | Customer accounts tab      | off; off and email confirmation off (switch disabled, explains why); on (since {date} by {name}, N linked accounts); confirm dialogs on enabling and disabling                                  |
+| Route                      | Screen                     | States                                                                                                                                                                                                                                                                                               |
+| -------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/q/$token`                | Create an account card     | not rendered (off, staff viewer); "Accept this quote to create an account" (no client); no email on file; ready; sending; sent to {masked}; rate limited; failed                                                                                                                                     |
+| `/account/join`            | Join a company             | loading; invalid or expired; signed out (sign in / create account with a password, email not prefilled); check your email (with "If you already have an account with this address, sign in instead"); signed in with another email; set your password to finish (D23); linking; linked; team refusal |
+| `/auth/callback`           | (existing) confirm account | `kind=account` → `/account/join?token=…`; `kind=account` failure: "Your email may be confirmed. Sign in with the password you chose" → `/sign-in?redirect=/account/join?token=…`; the team-invitation flow (no `kind`) unchanged                                                                     |
+| `/sign-in`                 | (existing)                 | `?redirect=` per D15; routing per D15                                                                                                                                                                                                                                                                |
+| `/account`                 | Your accounts              | loading; no companies; populated: one section per company, its clients and quotes (status, total, date); Leave                                                                                                                                                                                       |
+| `/account/quotes/$quoteId` | Quote (read only)          | loading; not found; populated                                                                                                                                                                                                                                                                        |
+| `/clients` (drawer)        | Customer account panel     | not rendered while off; no email on file; no accounts; accounts list; invitation pending; invite sent; remove confirm                                                                                                                                                                                |
+| `/settings`                | Customer accounts tab      | off; off and email confirmation off (switch disabled, explains why); on (since {date} by {name}, N linked accounts); confirm dialogs on enabling and disabling                                                                                                                                       |
 
 - **`AccountOfferCard`**: "See all your quotes from {organization} in one
   place. We'll email a link to {masked} to set up your account." Button
   **Create an account**. After sending: "Check {masked} for a link. It
   expires in 7 days."
 - **`JoinAccount`**: "{organization} invited you"; "Sign in or create an
-  account with {masked}." Create an account signs up with a random
-  password (D23) and `emailRedirectTo:
-${origin}/auth/callback?kind=account&token=…` with the
-  `accept-invite.tsx` origin allowlist; after confirmation, "Choose a
-  password" when the server answers `needs_password`. Signed in with
-  another email: "You're signed in as {email}. This invitation is for
-  {masked}." with Sign out.
+  account with {masked}." **Create an account** takes the email and a
+  password the customer picks (8–72, entered twice; D23 option b) and
+  signs up with `emailRedirectTo:
+${origin}/auth/callback?kind=account&token=…` and the
+  `accept-invite.tsx` origin allowlist. Then "Check your email: we sent a
+  confirmation link to {masked}. If you already have an account with this
+  address, sign in instead." with a **Sign in** button. After
+  confirmation, when the server answers `needs_password`: "Set your
+  password to finish. To keep your account safe, set your password once
+  more. You can use the one you just chose." After `linked`, it calls
+  `refreshSession()` and goes to `/account`. Signed in with another
+  email: "You're signed in as {email}. This invitation is for {masked}."
+  with Sign out.
 - **`AccountLayout`** (`src/routes/account.tsx`): slim header, the
   signed-in email, **Sign out**, **Go to your team** when the user also has
   memberships. Client-only guard → `/sign-in?redirect=/account…`.
@@ -939,8 +1200,9 @@ ${origin}/auth/callback?kind=account&token=…` with the
 - Stories with `play` tests: `AccountOfferCard`, `JoinAccount` (each
   state), `AccountHome`, `AccountQuote`, `CustomerAccountPanel` (each
   state, remove confirm), `CustomerAccountsSettings` (confirm dialogs,
-  confirmation-off state), and a `ClientDrawer` story with the switch off
-  asserting no panel.
+  confirmation-off state), a `ClientDrawer` story with the switch off
+  asserting no panel, and the `/auth/callback` page's `kind=account`
+  failure state (its sign-in link carries the `/account/join` redirect).
 
 ### Docs
 
@@ -959,7 +1221,9 @@ ${origin}/auth/callback?kind=account&token=…` with the
   opt-in per company as a stamped column rather than a settings key (no
   record, jsonb parsing in every check); email-on-file plus
   confirmed-email proof and its Confirm-email precondition; the password
-  guard; links written only by functions; customer writes through trusted
+  guard (own password at sign-up, set again when confirmed during the
+  invitation, other sessions signed out, links ignored by access tokens
+  issued before them) and its residual; links written only by functions; customer writes through trusted
   code with an explicit user id (extends ADR 0019); customer procedures
   scoped by portal links instead of an active org; staff can't be
   customers of their own company; client email changes remove links;
@@ -984,7 +1248,15 @@ ${origin}/auth/callback?kind=account&token=…` with the
    when the account was confirmed after the invitation was created, only
    after the customer sets a new password and other sessions are signed
    out. `granted_by`, `granted_via`, `invitation_id`, `account_email`, IP
-   hash and user agent are recorded.
+   hash and user agent are recorded. An access token issued before the
+   link doesn't see it.
+
+   5a. A new customer picks their own password at sign-up (Q12, option b).
+   One who confirms the email in another browser, or closes the tab
+   before finishing, signs in with that password and is brought back to
+   the invitation, which then finishes as in 5. No step leaves a customer
+   with a password they never chose.
+
 6. Every change of a client's email is recorded with who and when; a real
    change revokes live invitations and removes links, each recorded.
 7. No member of a company (any role or status) can be linked to, or keep a
@@ -997,8 +1269,15 @@ ${origin}/auth/callback?kind=account&token=…` with the
 10. A linked customer calling PostgREST directly can read only their
     clients, non-draft quotes and quote lines; the six closed reads and
     `approve_quote`/`decline_quote` are not executable.
-11. After sign-in, a customer-only user lands on `/account`; staff on
-    `/dashboard`; `?redirect=` accepts only `/account` paths.
+11. `/account` paths meet the customer-accounts D15 rule; all other app
+    paths go through the shared `safeRedirectPath`. (`safeRedirectPath`
+    rejects `%2f` and `%5c` in any case and `.`/`..` segments, plain or
+    `%2e`-encoded; an `/account` path must pass it too.) After sign-in,
+    once both PRs have merged: a valid `/account` redirect wins; a valid
+    other redirect wins for a user with an active membership; for a user
+    with none, D15's routing wins (`/account` when they have portal
+    companies, else `/dashboard` and from there `/onboarding`); with no
+    valid redirect a member lands on `/dashboard`.
 12. `authenticated` can't write `client_portal_users`,
     `client_portal_invitations` or `client_portal_events`, and can't read
     any token hash or IP hash.
@@ -1007,48 +1286,104 @@ ${origin}/auth/callback?kind=account&token=…` with the
 
 ## Commits
 
+Order of work: PR #144 (flatten) merges first, then PR #141 (expand PR)
+merges and deploys, then this part's branch is updated from `main` and
+built. The migration is a later file after #144's 15 files and #141's
+migration.
+
 1. `Add customer accounts plan` (planner): this file, with the audit
    revisions.
 2. `Add customer accounts migration and database tests` (main agent):
-   migration, `customer_accounts_test.sql`, `docs/database` changes, ADR 0023. Main agent only: check the Postgres version, compare
-   `list_migrations` with `supabase/migrations/`, `apply_migration` named
-   `customer_accounts`, rename, run the pgTAP files listed under Verify,
-   run the advisors.
-3. `Regenerate database types` (main agent): `pnpm db:types` inside
-   `devenv shell`, after the workflow's migration check.
-4. `Add customer account invitations and linking` (implementer): email
+   migration, `customer_accounts_test.sql`, `docs/database` changes, ADR
+   0023 (or the next free number on `main` then; see Verified facts).
+   Main agent only: compare `list_migrations` with `supabase/migrations/`
+   (the remote already has #144's flattened history), `apply_migration`
+   named `customer_accounts`, rename, run the pgTAP files listed under
+   Verify, run the advisors.
+3. `Update the approval guard test for closed portal-access writes` (main
+   agent, same push as step 2, before the pgTAP run): edit PR #141's
+   `supabase/tests/quote_approval_guard_test.sql` (on `main` by then),
+   section "A company's members can't be its portal customers" (lines
+   415–450 on `origin/feat/quote-approval-guard`), because
+   `authenticated` can no longer insert into `client_portal_users`:
+   - the six per-actor `throws_ok` cases (owner, admin, dispatcher adding
+     themselves; admin adding a worker; dispatcher adding a disabled
+     member; owner adding an invited member) run as `service_role`
+     (`set_config('role', 'service_role', true)`), keep the same targets,
+     `42501` and the member-trigger message, and their descriptions say
+     "the service role can't add {an owner, …}";
+   - "staff can still add someone outside the company" becomes a
+     `throws_ok` as the dispatcher (`authenticated`): `42501`, `permission
+denied for table client_portal_users`, "staff can't add portal access
+     directly";
+   - the row for the outsider (`…ad1`) is then inserted as `service_role`
+     with a `lives_ok` ("the service role adds someone outside the
+     company"), because the update case at lines 447–450 relies on it;
+   - "a member of another company can be a portal customer here" runs as
+     `service_role`;
+   - the existing `service_role` and update cases stay as they are.
+     The file then prints only `ok` lines. If #141 hasn't merged when this
+     branch is built, the build stops (it is a hard dependency).
+4. `Add pending types for customer accounts` (main agent; D26, Q13): while
+   #126 is open, add this migration's tables, columns, enums and functions
+   to `src/types/database-pending.ts` (#141's pattern). After #126 merges
+   (and `main` is merged in): `pnpm db:types` inside `devenv shell`, after
+   the workflow's migration check, and delete those pending entries.
+5. `Add customer account invitations and linking` (implementer): email
    config and sender, auth-settings check, trusted module, public server
    functions, redirect helper, `customerAccount` router,
    `clients.portalAccess`, `settings.customerAccounts`, permissions, unit
    and procedure tests.
-5. `Add customer account pages and staff panel` (implementer): routes,
+6. `Add customer account pages and staff panel` (implementer): routes,
    components, header and `PageShell` routing, sign-in redirect, callback
-   `kind`, stories with play tests.
-6. `Regenerate database messages` (implementer, if PR #140 has merged):
+   `kind` (with its failure copy), stories with play tests.
+7. `Regenerate database messages` (implementer, if PR #140 has merged):
    `pnpm db:messages`.
-7. `Record customer account screens` (main agent, after the running-app
+8. `Record customer account screens` (main agent, after the running-app
    check): `docs/customer-accounts/ui.md`, shots, `docs/quotes/ui.md`,
    `docs/settings/ui.md`, `docs/design/README.md` row.
-8. `Update docs held by PR #126 for customer accounts` (main agent, in this
+9. `Update docs held by PR #126 for customer accounts` (main agent, in this
    PR only if #126 merged first, after merging `main` in; otherwise a
    tracked follow-up issue opened when this PR merges and a small docs PR
    after #126): `docs/database/rls.md` (policy matrix row for
    `client_portal_users` "S; writes through functions"; the two new
    tables; accepted advisor findings for `revoke_client_portal_access`,
-   `portal_leave_client`, the `service_role` `_as` functions and the
-   triggers; portal user row); `docs/database/decisions/0009*` "Amended by
-   0023"; `docs/design/decisions.md` (the user's opt-in decision and the
-   answers to the open questions); `CLAUDE.md` Project state (one line on
-   customer accounts and the tenancy exception).
-9. `Mark the customer accounts plan implemented` (main agent): status
-   `implemented` in this file; the Definition of done in the PR body.
+   `portal_leave_client`, `portal_my_clients` (recreated), the
+   `service_role` `_as` functions and the triggers; portal user row);
+   `docs/database/decisions/0009*` "Amended by 0023";
+   `docs/design/decisions.md` (the user's opt-in decision and the answers
+   to the open questions); `CLAUDE.md` Project state (one line on customer
+   accounts and the tenancy exception). **For the security gate**: when
+   #126 is still open at review, the dispatch tells the `security` agent
+   that the `rls.md` accepted-advisor entries for this PR's definer
+   functions are deferred to that follow-up because `rls.md` belongs to
+   #126, and lists them, so their absence isn't read as an undocumented
+   definer function.
+10. `Mark the customer accounts plan implemented` (main agent): status
+    `implemented` in this file; the Definition of done in the PR body.
 
 ## Unhappy paths
 
-- **Customer opens the email in another browser**: the join page shows
-  sign-in; after sign-in the link is accepted there. A confirmation email
-  opened elsewhere lands on `/auth/callback`'s failure copy, adapted
-  ("Sign in, then open the account link again").
+- **Customer opens the invitation email in another browser**: the join
+  page shows sign-in; after sign-in the link is accepted there.
+- **Confirmation link opened in another browser, or the original tab
+  closed** (D23, option b): Supabase confirms the email, but nobody is
+  signed in there. `/auth/callback?kind=account` shows "Your email may be
+  confirmed. Sign in with the password you chose" and links to
+  `/sign-in?redirect=/account/join?token=…`; after sign-in the join page
+  asks the customer to set their password once more (confirmed during the
+  invitation) and links. Nothing leaves them with an unknown password.
+- **Address already has a confirmed account** (the customer forgot): the
+  sign-up sends nothing (`signup.go`), and the "check your email" step
+  says "If you already have an account with this address, sign in
+  instead".
+- **Address pre-registered by someone else, then confirmed in another
+  browser**: the customer's own password was discarded by Supabase, so
+  sign-in fails; the page says the email or password is wrong. Residual
+  until a password reset exists (follow-up issue); nothing is linked or
+  shown to the other person, who has no invitation token.
+- **Session lost between confirmation and "Set your password"**: sign in
+  again with the chosen password and reopen the link; the step repeats.
 - **Signed in as another user**: the join page says which (masked) email
   the invitation is for and offers Sign out; nothing is linked.
 - **Unconfirmed account**: `22023` maps to "confirm your email first"; the
@@ -1056,7 +1391,8 @@ ${origin}/auth/callback?kind=account&token=…` with the
 - **Someone signed the address up first** (D23): the customer's sign-up
   doesn't change that account's password, but confirmation then happens
   after the invitation, so acceptance asks for a new password, signs out
-  every other session, and only then links.
+  every other session, and only then links; access tokens the other
+  person already holds don't see the link (`iat` rule).
 - **Password update or sign-out fails**: nothing is linked; the page says
   to try again.
 - **Email confirmation turned off later**: invitations and acceptance are
@@ -1069,8 +1405,14 @@ ${origin}/auth/callback?kind=account&token=…` with the
   linked.
 - **Client's email changed after sending**: invitations revoked by the
   trigger; acceptance refused; staff can invite the new address.
-- **Client's email changed after linking**: links removed and recorded;
-  the customer gets a new invitation at the new address.
+- **Client's email changed after linking** (including cleared to none):
+  links removed and recorded; the customer gets a new invitation at the
+  new address.
+- **Client's email changed while a customer is accepting**: the
+  acceptance holds the client row `for share`, so the two run one after
+  the other: either the acceptance sees the new address and is refused,
+  or it commits first and the email trigger then revokes the invitation
+  and removes the new link (lock order, Schema).
 - **Already linked**: success, `already_linked`; the page says so.
 - **Member of the company accepts, or joins the team at the same moment**:
   `42501`, or the trigger removes the link (advisory lock, D10).
@@ -1083,7 +1425,9 @@ ${origin}/auth/callback?kind=account&token=…` with the
   channel; staff invitations are unaffected.
 - **Client archived**: hidden from the account (existing rule); invitations
   refused; links kept for if it is restored.
-- **Client or company deleted**: links, invitations and events cascade.
+- **Client or company deleted**: links, invitations and events cascade;
+  the removal logger skips its event when the client or organization row
+  is gone, so the delete isn't aborted.
 - **Customer's login deleted**: the link cascades and the trigger logs
   `account_deleted` with the account email.
 - **Concurrent invitations**: the client row lock serializes them; the
@@ -1098,8 +1442,11 @@ ${origin}/auth/callback?kind=account&token=…` with the
 
 - Accepting or declining in the account (part 2's plan); visits, jobs,
   invoices, payments and properties in the account (part 3's plan).
-- Customers editing their profile, email or password inside the account
-  (Supabase's own reset flow only), and deleting their login.
+- Customers editing their profile, email or password inside the account,
+  and deleting their login.
+- A password reset or emailed sign-in link (Q12 option a). The app has
+  none; a follow-up issue covers it, and with it the pre-registered,
+  other-browser residual in D23.
 - Paying invoices online, invoice PDFs; quote conversation inside the
   account; requesting new work from the account (D24).
 - Notifications to staff when a customer links.
@@ -1121,10 +1468,13 @@ pnpm lint && pnpm check && pnpm exec vitest run && pnpm exec tsc --noEmit
 
 The main agent also runs, through the Supabase MCP `execute_sql`,
 `customer_accounts_test.sql` and every existing file that touches portal
-users or quotes (`quote_conversation_test.sql`, `r2_image_upload_test.sql`,
-`services_precipitation_test.sql`, `quote_approval_guard_test.sql`,
-`quote_send_merge_test.sql`), each printing only `ok` lines and a final
-`1..N`, and the security and performance advisors.
+users or quotes, by their names on `main` at build time (their #144 names
+where #144 renamed them): `quote_conversation_test.sql`,
+`r2_image_upload_test.sql`, `services_precipitation_test.sql`,
+`quote_approval_guard_test.sql` **with Commit 3's edit**, and
+`quote_send_test.sql` (`quote_send_merge_test.sql` before #144), each
+printing only `ok` lines and a final `1..N`, and the security and
+performance advisors.
 
 ## Verification
 
@@ -1132,10 +1482,10 @@ The Definition of done from the workflow, plus:
 
 - Before the build (main agent): the TanStack Intent check
   (`pnpm dlx @tanstack/intent@latest list`, loading any matching skill);
-  `select version()` (Postgres 15+, D25); `GET /auth/v1/settings` reports
-  `mailer_autoconfirm` (D2), and the user's answer to Q10 is applied. If
-  confirmation is still off, the running-app check below expects the
-  switch to refuse.
+  the user's answer to Q10 is applied (by the user). If confirmation is
+  still off, the running-app check below expects the switch to refuse.
+  (Postgres 17.6 and the `mailer_autoconfirm` field are verified; no
+  build-time check.)
 - Running app (`pnpm dev`), in a dedicated test org (never
   `absolute-demo`), as the seeded owner: before turning anything on,
   confirm `/q`, the client drawer and a sent quote email show nothing new.
@@ -1146,6 +1496,14 @@ The Definition of done from the workflow, plus:
   user with the admin API, opens `/account/join?token=…`, signs in, links,
   and checks `/account` and the quote page. Repeat with a user confirmed
   after the invitation and check the password step.
+- **Other-browser confirmation (D23, option b)**: on the join page, sign
+  up a new `@test.local` address with a password; confirm it outside the
+  browser (admin API `updateUserById(id, { email_confirm: true })`, which
+  is what opening the link elsewhere leaves behind); open
+  `/auth/callback?kind=account&token=…` without a code and check the
+  failure copy and its sign-in link; sign in with the chosen password,
+  land back on the join page, set the password, link, and check that the
+  old password no longer works and the new one does.
 - **Auth redirect allowlist**: the sign-up from the join page sends a
   confirmation whose link returns to
   `/auth/callback?kind=account&token=…` on `localhost:3000` (and, in the
@@ -1160,10 +1518,22 @@ The Definition of done from the workflow, plus:
 
 ## Coordination with open work
 
+- **Dependency order: #144, then #141, then this part.**
+- **PR #144** (`db/flatten-migrations`): folds `main`'s migrations into 15
+  domain files and renames five pgTAP files (`quote_send_merge_test.sql`
+  → `quote_send_test.sql` is the one this plan runs). The hosted history
+  is already flattened (its repair ran 2026-12-11; the planner's SELECT
+  shows the 15 versions plus #126's and #137's). This migration is a later
+  file after #144's; file references in this plan are to `main` today and
+  map to #144's domain files. #144 also adds ADR 0019, which #141 claims
+  too, so this plan's 0023 may move (Verified facts).
 - **PR #141** (`feat/quote-approval-guard`): hard dependency (its
   `requestAudit()`, `viewer_is_staff`, member trigger, revoked
-  `approve_quote`/`decline_quote`). This part starts after its expand PR
-  merges and deploys; it doesn't need #141's contract PR.
+  `approve_quote`/`decline_quote`, `src/types/database-pending.ts`). This
+  part starts after its expand PR merges and deploys; it doesn't need
+  #141's contract PR. Commit 3 edits its `quote_approval_guard_test.sql`,
+  whose staff-insert cases this part's revoke breaks; #141's author is
+  told.
 - **PR #142** (`feat/access-control`): add the three keys above to its
   catalog and mapping table. If #142's phase 3 lands first, this
   migration uses `private.has_permission` and #142's actor-taking variant
@@ -1184,10 +1554,15 @@ exists`, so either order ends with them gone).
 - **PR #143** (`fix/captcha-fail-closed`): no change here to
   `src/server/trusted/portal.ts`. No captcha on the account card (fixed
   recipient and per-channel budgets).
-- **`feat/request-alerts`**: shares `src/server/email-config.ts` (D20), the
-  `/sign-in` return-path helper (D15) and the ADR numbering.
-- **PR #126**: file list respected; Commits step 8, with the rls.md
-  accepted-advisor entries tracked as an issue if #126 is still open.
+- **`feat/request-alerts`**: shares `src/server/email-config.ts` (D20 here;
+  its plan cites it as D20, same contract), the `/sign-in` return-path
+  helper in `src/lib/safe-redirect.ts` with the merged rule worded the
+  same in both plans (D15, criterion 11), and the ADR numbering (0022
+  there, 0023 here).
+- **PR #126**: file list respected; `src/types/database.ts` regenerated
+  only after it merges (D26, Q13); Commits step 9, with the rls.md
+  accepted-advisor entries tracked as an issue if #126 is still open, and
+  the security agent told they are deferred (Commits step 9).
 - **Wave-1 `db/access-hardening`** (planned, no branch): its T-02 item is
   covered by D7 here and PR #141.
 
@@ -1235,6 +1610,50 @@ exists`, so either order ends with them gone).
 - **Pre-existing**: `portal_my_payments` has no draft-invoice filter;
   first-password behaviour applies to every sign-up in the app (reported
   to the user, out of scope here).
+
+### Round 2 (`plan-auditor`): needs-changes
+
+| #   | Blocking finding (recurring?)                                                                                                                                                                                                                                                                                                 | Resolution (fixed / rejected: reason / escalated)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | D23 (round 1) signed new customers up with a hidden random password, so a customer who confirmed the email in another browser, or lost the session before "Choose a password", was left confirmed with a password nobody knows; the app has no reset or recovery route and `/auth/callback` is PKCE (same browser only). (no) | Fixed in the plan, choice escalated to the user as Q12 with options (a) emailed sign-in link or reset flow in this part, (b) customer picks their own password at sign-up and D23's guard asks for a new one when it applies, (c) a confirmation link that works in any browser (token-hash template + `verifyOtp`). The plan builds the recommended (b): D23's steps, the callback's `kind=account` failure copy and sign-in link back to the invitation, Unhappy paths (other browser, closed tab, lost session, already-confirmed address, pre-registered address), criterion 5a, a "Tests for option b" list in D23, stories, and a running-app other-browser check. The pre-registered, other-browser case is a recorded residual until a reset flow exists (Out of scope; no data leaks). |
+| 2   | Revoking INSERT on `client_portal_users` from `authenticated` breaks eight assertions in PR #141's `supabase/tests/quote_approval_guard_test.sql` (lines 415–450 on `origin/feat/quote-approval-guard`), and the update case at 447–450 loses its row. (no)                                                                   | Fixed: Commit 3 edits that file (checked against the branch): the six member-trigger cases run as `service_role` with the same targets and message; "staff can still add someone outside the company" becomes a `throws_ok` (`42501`, permission denied) as the dispatcher; the outsider's row is then inserted as `service_role` so the update case keeps its row; "a member of another company can be a portal customer here" runs as `service_role`. The file uses `no_plan()`, so no count changes. The file is in the Verify list "with Commit 3's edit", and the pgTAP section says so.                                                                                                                                                                                                   |
+| 3   | The redirect contract with the request-alerts plan wasn't the merged rule: criterion 11 and D15 said "must meet D15's rule" and described `safeRedirectPath` as rejecting only `..`, and which redirect wins after sign-in differed from `origin/feat/request-alerts`. (no)                                                   | Fixed: D15 and criterion 11 now carry the merged rule word for word ("`/account` paths meet the customer-accounts D15 rule; all other app paths go through the shared `safeRedirectPath`."), `safeRedirectPath` is described as request alerts defines it (`%2f`/`%5c` any case, `.`/`..` plain or `%2e`-encoded), an `/account` path must pass both checks, and the order after sign-in matches request alerts: a valid `/account` redirect wins; a valid other redirect wins for users with an active membership; for users with none, D15's routing wins. Unit tests add `/account/./x` and `%2E%2E`.                                                                                                                                                                                        |
+
+- **Non-blocking, adopted**: PR #144 in Coordination and the dependency
+  order #144, then #141, then this part (Commits, Assumptions); pgTAP
+  files named "or their #144 names" (Verify); the live history recorded as
+  already flattened (15 versions `20261210160001`…`20261210160015`, plus
+  `20261210165505` and `20261211142218`); ADR 0023 may move because #141
+  and #144 both claim 0019 (Verified facts, Commit 2); D14 tests
+  `lower(btrim(old.email)) is distinct from lower(btrim(new.email))`, with
+  a pgTAP case for clearing the email to null; the email trigger vs
+  acceptance race is closed by locking (acceptance takes the client row
+  `for share` before it checks the email; Lock order); the after-delete
+  logger also skips when the organization row is gone, with a pgTAP case
+  deleting a company that has linked customers (D8, Schema 4, pgTAP); the
+  access-token residual is closed by ignoring links for JWTs whose `iat`
+  is before `granted_at` (D23, Schema 6), with the same-second residual
+  recorded; `requested_same_network` is null when either hash is missing,
+  like #141's `approval_same_network` (D3, Schema 9, pgTAP); the join
+  page's "If you already have an account with this address, sign in
+  instead" (D23, UI); `portal_my_clients` gains the company's currency so
+  `customerAccount.quotes` gets `organization_id` and `currency` by
+  joining on `client_id` (Schema 19, Procedures); D2's
+  `mailer_autoconfirm` field (`internal/api/settings.go`) and the
+  pre-registration behaviour (`internal/api/signup.go` keeps the existing
+  unconfirmed user) are marked verified from the primary source, which
+  settles round 1's unresolved item; Postgres 17.6, so the build-time
+  check for `on delete set null (col)` is dropped (D25); in
+  `customer-accounts-approval.md`, D1 now takes the customer's optional
+  line selections (as #141's `portal_token_accept_quote` does) and sets
+  `approval_staff_session`; the email-config cross-reference is D20 in
+  both plans (request alerts at `749f6e7`); the `rls.md` accepted-advisor
+  entries are deferred to the #126 follow-up and the `security` agent is
+  told so (Commits step 9); generated types follow #141's pending-types
+  pattern until #126 merges, as a user question (D26, Q13); and whether to
+  turn on "Confirm email" before this part deploys is the user's question
+  (Q10).
+- **Unresolved**: none new. The open questions (Q1–Q13) wait on the user.
 
 ## Scope-change log
 

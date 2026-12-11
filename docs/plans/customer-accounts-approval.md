@@ -37,11 +37,22 @@ account {email}". The old `approve_quote` / `decline_quote` are removed.
 Inherits part 1's decisions and answers. Agent defaults:
 
 - **D1 Account approvals mirror the link**: the same effects and rules as
-  `portal_token_accept_quote` (optional lines cleared, request status
-  synced, expiry by org-local date), `approved_via = 'customer_account'`,
-  `approved_by_user_id` = the customer's user id, user agent, same-network
-  flag, and an IP-hash row in `quote_approval_networks`. No optional-line
-  selection (the link has none).
+  PR #141's `portal_token_accept_quote(p_token_hash,
+p_selected_optional_line_ids, p_session_user_id, p_ip_hash,
+p_user_agent)`: the customer picks the optional lines to include
+  (`is_selected` set from `p_selected_optional_line_ids`, the rest
+  cleared), the client is filled from the request when missing, the
+  request status is synced, and expiry follows the link's rule.
+  `approved_via = 'customer_account'`, `approved_by_user_id` = the
+  customer's user id, `approval_user_agent` (truncated to 256),
+  `approval_same_network` (null when the IP hash is missing or none of the
+  quote's links has an `issued_ip_hash`, as #141), and an IP-hash row in
+  `quote_approval_networks`. `approval_staff_session` is set to `false`:
+  #141 sets it when the browser holds an invited or disabled membership,
+  and an account with any membership row in the company is refused
+  outright here (part 1 D10), so it can't be true. #141's
+  `quotes_approval_fields` check allows these values for any channel
+  other than `staff_phone`.
 - **D2 New names**: `portal_account_accept_quote_as` /
   `portal_account_decline_quote_as` (PR #141 D15 style); `approve_quote` /
   `decline_quote` are dropped, and PR #141's pgTAP assertion on them
@@ -65,8 +76,8 @@ Inherits part 1's decisions and answers. Agent defaults:
    under the service role); `23514` otherwise. `staff_phone` keeps PR
    #141's rule.
 2. `portal_account_accept_quote_as(p_user_id uuid, p_quote_id uuid,
-p_ip_hash text default null, p_user_agent text default null) returns
-void`, `service_role` only: find the quote through
+p_selected_optional_line_ids uuid[], p_ip_hash text default null,
+p_user_agent text default null) returns void`, `service_role` only: find the quote through
    `private.portal_clients_of(p_user_id)` and lock it (`P0002` otherwise;
    covers off, archived and member); `42501` (PR #141 D4 message) if the
    user has any membership row in the quote's company; `22023` if the
@@ -84,17 +95,18 @@ p_ip_hash, p_user_agent)`, `service_role` only: same lookup and refusals;
 `supabase/tests/customer_account_approval_test.sql`: each refusal above;
 audit columns set; `quote_approval_networks` row; same-network flag when
 the IP hash equals a send-time hash; `approved_by_user_id` = customer; the
-trigger refuses `customer_account` without an approver; a concurrent
+trigger refuses `customer_account` without an approver; selected optional
+lines are kept and the others cleared; `approval_staff_session` is false; a concurrent
 second decision → `55000`; the old functions don't exist (and PR #141's
 `quote_approval_guard_test.sql` assertion changed to
 `to_regprocedure(...) is null`).
 
 ### Procedures
 
-| Procedure                      | Input                           | Output          | Who                          |
-| ------------------------------ | ------------------------------- | --------------- | ---------------------------- |
-| `customerAccount.acceptQuote`  | `{ quoteId }`                   | refreshed quote | signed-in user (trusted, D3) |
-| `customerAccount.declineQuote` | `{ quoteId, reason? }` (≤ 1000) | refreshed quote | same                         |
+| Procedure                      | Input                                  | Output          | Who                          |
+| ------------------------------ | -------------------------------------- | --------------- | ---------------------------- |
+| `customerAccount.acceptQuote`  | `{ quoteId, selectedOptionalLineIds }` | refreshed quote | signed-in user (trusted, D3) |
+| `customerAccount.declineQuote` | `{ quoteId, reason? }` (≤ 1000)        | refreshed quote | same                         |
 
 `quotes.get`: for `customer_account` approvals, adds
 `approval.accountEmail` from `client_portal_users.account_email` (active
@@ -103,7 +115,8 @@ org filter), or "a removed customer account" when the link is gone.
 ### Routes and UI
 
 `/account/quotes/$quoteId` gains Accept / Decline with the same copy as
-`/q` (pending, error, decided); `ApprovalSource` gets the account copy.
+`/q` (pending, error, decided), including the optional-line choices the
+link offers; `ApprovalSource` gets the account copy.
 
 ## Commits
 
