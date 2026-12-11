@@ -359,8 +359,10 @@ pnpm lint && pnpm check && pnpm exec vitest run --project unit && pnpm exec tsc 
 
 plus, for the schema, from the repo root. It compares the working tree with
 the merge base of `HEAD` and `origin/main` (the last `main` merged in, which
-still has the old files and any trailing ones), adds Nick's photos migration
-and test only when neither side has them, and exits non-zero on any failed
+still has the old files and any trailing ones), then repeats both replays
+with the migrations that are on the hosted project but not yet on `main`
+(#126's photos, #137's invite check) on top, with their tests, unless a side
+already has them, and exits non-zero on any failed
 file, pgTAP check, seed or teardown, or fingerprint difference:
 
 ```
