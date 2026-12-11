@@ -221,6 +221,7 @@ function CrewColumn({
                 <input
                   key={crew.name}
                   defaultValue={crew.name}
+                  maxLength={100}
                   autoFocus={focusName}
                   onFocus={(e) => focusName && e.target.select()}
                   aria-label="Crew name"
@@ -318,6 +319,7 @@ function CrewColumn({
             <input
               key={crew.vehicle ?? ''}
               defaultValue={crew.vehicle ?? ''}
+              maxLength={200}
               placeholder="Assign a vehicle"
               aria-label="Crew vehicle"
               onBlur={(e) =>
