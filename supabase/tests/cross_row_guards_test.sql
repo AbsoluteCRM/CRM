@@ -1,4 +1,6 @@
--- pgTAP tests for the followup_hardening migration. Hermetic: its own orgs
+-- pgTAP tests for the guards that span rows: payments vs void invoices,
+-- billing vs visit status, routing vs rescheduling, and optimizer runs naming
+-- only their own org's crews and visits. Hermetic: its own orgs
 -- ('pgtap-c', 'pgtap-d'). Concurrency itself can't be exercised on one
 -- connection; these check the observable rules the locks protect.
 -- See supabase/tests/README.md.

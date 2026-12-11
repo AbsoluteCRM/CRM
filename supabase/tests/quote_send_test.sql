@@ -1,4 +1,5 @@
--- Merge regression: request-only recipients and normalized sent totals coexist.
+-- send_quote: a quote with no client goes to the request's email, and the sent
+-- total counts no optional lines.
 -- Dedicated fixtures only; every write rolls back.
 begin;
 set local search_path = extensions, public;

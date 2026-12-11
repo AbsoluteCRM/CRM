@@ -1,4 +1,5 @@
--- Recovered hosted member metadata must retain defaults and bounds.
+-- Member metrics (certifications, jobs completed, hours, rating) keep their
+-- defaults and bounds.
 begin;
 set local search_path = extensions, public;
 select plan(6);

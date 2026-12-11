@@ -1,5 +1,7 @@
--- pgTAP tests for the review_fixes migration (reviewer and security gates on
--- the rebaseline PR). Hermetic: its own org ('pgtap-b') and users.
+-- pgTAP tests for visit generation and schedule resets (office-role checks),
+-- several workers timing one visit, invitations that target an owner, and the
+-- invoice guards (archived tax rates, empty visit lists, payment terms).
+-- Hermetic: its own org ('pgtap-b') and users.
 -- See supabase/tests/README.md.
 
 begin;
