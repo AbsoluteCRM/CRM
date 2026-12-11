@@ -3,7 +3,7 @@
 - **Slug / branch**: `ci-database-tests` / `chore/ci-database-tests` (issue #83)
 - **Tier**: full. The change amends ADR 0001 with a new ADR, and it spans CI,
   a test runner, test files, and the database docs.
-- **Status**: draft
+- **Status**: approved
 - **Confidence**: 85%. The strategy was left to the agent ("You decide."), and
   every repo fact below was read in the repo or on the hosted project with
   read-only `select`s. Four technical facts can only be settled by running the
@@ -33,7 +33,7 @@ job. The job starts the Supabase CLI's local Postgres, applies whatever is in
 `supabase/migrations/` in order, runs each `supabase/tests/*.sql` file, and
 fails on a SQL error, a `not ok` line, or a missing or unmet plan line. A
 developer runs the same thing locally with one command, `pnpm db:test`. A new
-ADR 0017 records that tests run on a disposable local database, while the
+ADR 0018 records that tests run on a disposable local database, while the
 hosted project stays the only place migrations are applied (ADR 0001 holds).
 
 ## Decisions
@@ -63,9 +63,12 @@ Agent defaults (made under Q1; the user may veto any of them):
   than `supabase test db` (pg_prove). Reasons: the CLI docs say `supabase test
 db` needs the full `supabase start` stack (about ten containers) where we
   only need Postgres; the runner enforces the issue's exact pass rule (plan
-  line present and met, no `not ok`, no SQL error) on both output styles the
-  files use (`_tap` plus `string_agg`, and `hosted_member_metrics_test.sql`'s
-  direct `select plan(6)`); and it adds no container image or Perl dependency.
+  line present and met, no `not ok`, no SQL error) on all three output styles
+  the files use (a `_tap` table printed as one `string_agg` cell; a `_tap`
+  table printed as one `select line from _tap order by n` row per line, in
+  `crew_lifecycle_test.sql`; and direct selects, as in
+  `hosted_member_metrics_test.sql`'s `select plan(6)`); and it adds no
+  container image or Perl dependency.
 - **D4**: Each run resets the local database with `supabase db reset
 --no-seed`, so the schema is exactly `supabase/migrations/` and the database
   holds no seed or developer data. CI and local runs use the same script and
@@ -84,27 +87,30 @@ db` needs the full `supabase start` stack (about ten containers) where we
 - **D8**: Add `pkgs.postgresql_17` to `devenv.nix` for a local `psql`. CI uses
   the runner image's preinstalled `psql` (a v16 client works against a v17
   server for plain SQL files).
-- **D9**: Fix the one known live-data dependency in the tests (see Changes,
-  Tests) in the same PR, so every file passes both on the clean CI database
-  and through the MCP on the hosted project.
-- **D10**: Number the ADR 0017, as the main agent directed. The December
-  codebase audit (`docs/audit/2026-12-codebase-audit/e-db-docs.md`) proposes
-  an ADR 0017 for the migration flatten too. Whichever PR merges second
-  renumbers its ADR (see Open questions).
+- **D9**: Fix the one known live-data dependency that breaks a test (see
+  Changes, Tests) in the same PR, so that file passes both on the clean CI
+  database and through the MCP on the hosted project. Other unscoped name
+  lookups exist in the tests; they are harmless in CI, whose database holds
+  only each file's own fixtures, and are left alone.
+- **D10**: Number the ADR 0018. PR #140 adds
+  `0017-client-visible-database-messages.md`. If 0018 is taken on
+  `origin/main` when this PR is finished, use the next free number. The ADR
+  gets a row in `docs/database/decisions/README.md`'s index and ADR 0001 gets
+  a status note.
 
 ## Open questions
 
+These are for the PR to surface. The default until the user answers: the job
+runs on every PR and is not a required check.
+
 - **Required check (user only)**: should the new `Database tests (pgTAP)` job
-  become a required status check in `main`'s branch protection? That is a
-  repository setting the agents don't change. Recommended: yes, once it has
+  become a required status check in `main`'s branch protection later? That is
+  a repository setting the agents don't change. Recommended: yes, once it has
   been green on `main` for a few runs.
 - **CI minutes (user only)**: the job adds an estimated 3 to 6 minutes of
   runner time per push (image pulls plus migrations), in parallel with the
-  existing jobs. Recommended: accept it (D6). Say so if you'd rather limit it
-  to PRs that touch `supabase/**`.
-- **ADR number (coordination, not a user decision)**: if the migration-flatten
-  PR lands an ADR 0017 first, this PR renames its ADR to 0018 and updates
-  links before merge, and vice versa.
+  existing jobs. Recommended: accept it (D6). Say so if you'd rather run it
+  only on PRs that touch `supabase/**`.
 
 ## Assumptions
 
@@ -128,7 +134,7 @@ db` needs the full `supabase start` stack (about ten containers) where we
 
 - [ ] Migration (`supabase/migrations/…`)
 - [x] RLS policies / pgTAP tests (one test file's fixture lookups)
-- [x] `docs/database` (ADR 0017, ADR 0001 status line, README toolchain)
+- [x] `docs/database` (ADR 0018, ADR index, ADR 0001 status line, README toolchain)
 - [ ] Types (`pnpm db:types`)
 - [ ] Middleware
 - [ ] tRPC procedures
@@ -149,6 +155,11 @@ Files changed by open PR #126 that this plan leaves alone: `CLAUDE.md`,
 `docs/design/decisions.md`, `src/types/database.ts`,
 `src/integrations/trpc/test/fake-supabase.ts`, and the others on that list.
 Their updates are under Follow-ups.
+
+`package.json` is also changed by open PRs #138 and #140, and
+`docs/database/README.md` and `docs/database/decisions/README.md` by #140.
+This PR adds one script line and one index row, so whichever merges second
+resolves a one-line conflict.
 
 ## Changes
 
@@ -176,8 +187,9 @@ name). Steps:
    first), then
    `supabase db reset --no-seed --yes`. Either failing (a migration that
    doesn't apply) fails the run; the CLI's output names the migration.
-4. `DB_URL` from the environment if set, otherwise from
-   `supabase status -o env`. Then two guards, as `postgres`:
+4. `DB_URL` always from `supabase status -o env` (never inherited from the
+   environment, so a developer's shell can't point the run at another
+   database). Then two guards, as `postgres`:
    - **Migration set**: the versions in
      `supabase_migrations.schema_migrations` equal the file versions in
      `supabase/migrations/` (both ways). This copes with #126's
@@ -189,8 +201,8 @@ name). Steps:
    `PGOPTIONS='-c client_min_messages=warning -c statement_timeout=300000' psql "$DB_URL" -X -q -A -t -v ON_ERROR_STOP=1 -f <file>`,
    capturing stdout and stderr to a temp file. Unaligned, tuples-only output
    prints a `string_agg` cell's embedded newlines as separate lines, and
-   prints direct `select ok(…)` rows one per line, so both test styles give
-   plain TAP lines. The file **fails** when any of these holds:
+   prints `select line from _tap` rows and direct `select ok(…)` rows one per
+   line, so all three test styles give plain TAP lines. The file **fails** when any of these holds:
    - `psql` exits non-zero (a SQL error, including an error the file itself
      didn't catch);
    - the number of lines matching `^1\.\.[0-9]+$` isn't exactly one ("missing
@@ -278,7 +290,7 @@ runner needs no Node).
 
 ### Docs
 
-- **New `docs/database/decisions/0017-local-database-tests.md`**, in the
+- **New `docs/database/decisions/0018-local-database-tests.md`**, in the
   format of 0010 and 0016: Status Accepted, **Amends** 0001 (its "There is no
   local Supabase stack for now" and "There's no sandbox" points, for tests
   only). Context: issue #83, tests only ran by MCP, CI had no database job,
@@ -291,13 +303,16 @@ runner needs no Node).
   database now fails CI; tests must be self-contained; hosted-only drift (for
   example a migration applied on the hosted project but not on `main`) is not
   caught by this job; the local image's minor versions can differ from the
-  hosted project's.
+  hosted project's. It also mentions the existing Supabase GitHub integration
+  (the `Supabase Preview` check, currently failing on `main` because the
+  hosted project has PR #126's migration) and says it is left as is.
+- **`docs/database/decisions/README.md`**: an index row for 0018.
 - **`docs/database/decisions/0001-supabase-sql-source-of-truth.md`**: status
   line only, adding "the local-stack point is amended by
-  [0017](0017-local-database-tests.md)".
+  [0018](0018-local-database-tests.md)".
 - **`docs/database/README.md`**, Toolchain and workflow: step 4 becomes "Run
   `pnpm db:test` (Docker; CI runs the same job on every PR)", and the intro
-  cites ADR 0017.
+  cites ADR 0018.
 - **`supabase/tests/README.md`**: rewrite Running (`pnpm db:test` inside
   `devenv shell` with Docker running; what it resets; `supabase stop`; the
   pinned CLI version; running one file with
@@ -305,7 +320,9 @@ runner needs no Node).
   as the secondary way, with its caveat that live data can break unscoped
   lookups. Add the pass rule the runner enforces, and two writing rules: a
   test may not depend on rows it didn't create (CI's database is empty), and
-  fixture lookups made as `postgres` must filter by the fixture org.
+  fixture lookups made as `postgres` must filter by the fixture org. Note that
+  devenv's `supabase-cli` may be older than the keys in `config.toml`; if it
+  rejects the config, use the pinned CLI version.
 
 ### Acceptance criteria
 
@@ -328,8 +345,9 @@ runner needs no Node).
    `bash scripts/db-test.sh supabase/tests/<file>.sql`.
 6. `optimizer_apply_results_test.sql` passes in CI, and its `postgres`-role
    fixture lookups read only rows from its fixture orgs.
-7. ADR 0017 exists and amends 0001; ADR 0001's status line, the database
-   README and `supabase/tests/README.md` match the new workflow.
+7. ADR 0018 exists, is in the ADR index, and amends 0001; ADR 0001's status
+   line, the database README and `supabase/tests/README.md` match the new
+   workflow.
 8. `pnpm lint`, `pnpm check`, `pnpm exec tsc --noEmit` and the unit tests still
    pass, and the two existing CI jobs are unchanged.
 9. The PR body reports the job's wall time and the pinned CLI version.
@@ -344,13 +362,14 @@ runner needs no Node).
    `supabase/tests/optimizer_apply_results_test.sql`.
 4. `Run the pgTAP tests in CI` (implementer): the `database` job in
    `.github/workflows/ci.yml`, with the pinned CLI version.
-5. `Record local database tests in ADR 0017` (implementer): the new ADR, the
-   ADR 0001 status line, `docs/database/README.md`,
+5. `Record local database tests in ADR 0018` (implementer): the new ADR, the
+   ADR index row, the ADR 0001 status line, `docs/database/README.md`,
    `supabase/tests/README.md`.
 
-If the implementer has no Docker, commit 4 is pushed early and the CI run on
-the PR is the test bed for commits 2 and 3. A failing run is fixed in a new
-commit, never by weakening a check.
+Push after commit 2 (and after every later commit). If the implementer has no
+Docker, commit 4 is pushed early and the CI run on the PR is the test bed for
+commits 2 and 3. A failing run is fixed in a new commit, never by weakening a
+check.
 
 ## Unhappy paths
 
@@ -417,12 +436,14 @@ pnpm db:test
 And on the PR head in CI (the gate when the verifying session has no Docker):
 
 ```
-sha=$(git rev-parse origin/chore/ci-database-tests)
-until out=$(gh api "repos/AbsoluteCRM/CRM/commits/$sha/check-runs" --jq '.check_runs[] | select(.name=="Database tests (pgTAP)") | .status + " " + (.conclusion // "")') && [ "${out%% *}" = completed ]; do sleep 30; done; echo "$out"; [ "$out" = "completed success" ]
+sha=$(gh api repos/AbsoluteCRM/CRM/pulls/139 --jq .head.sha)
+for i in $(seq 50); do out=$(gh api "repos/AbsoluteCRM/CRM/commits/$sha/check-runs" --jq '.check_runs[] | select(.name=="Database tests (pgTAP)") | .status + " " + (.conclusion // "")') && [ "${out%% *}" = completed ] && break; sleep 30; done; echo "$sha: $out"; [ "$out" = "completed success" ]
 ```
 
-It polls every 30 seconds until the check run finishes, then must print
-`completed success`. (`gh pr checks` uses GraphQL, which these sessions
+It takes the PR's head sha from GitHub, polls every 30 seconds for at most 50
+tries (25 minutes) until the check run finishes, then must print
+`completed success`. If it runs out of tries while the job is still running,
+run it again. (`gh pr checks` uses GraphQL, which these sessions
 can't reach, so the REST check-runs endpoint is used.)
 
 ## Verification
@@ -466,6 +487,15 @@ Not tied to #126:
 
 - **Non-blocking**: adopted during the build (ADR index row and the 0001 status note; D3's third output style; always read `supabase status -o env`; push after commit 2; soften D9; note package.json overlap with #138; README note on the devenv CLI version). ADR number: 0017 went to PR #140, so this ADR is 0018.
 - **Confidence**: stays at 85% because the runtime assumptions A1 to A4 can only be settled by the first CI run, and each has a stop rule. No user answer can raise it.
+
+### Round 2 (`plan-auditor`): pass, confidence high, non-blocking adopted
+
+- **Non-blocking**, adopted into this text: the round-1 notes above are now in
+  the body (D3, runner step 4, Commits, D9, the PR overlap note, the README
+  note); ADR 0018 everywhere with its index row; the Verify loop reads the head
+  sha from the PR and is capped at 50 tries; ADR 0018 notes the Supabase
+  GitHub integration's `Supabase Preview` check and leaves it as is; the two
+  user questions are in Open questions with their default.
 
 ### Review (`reviewer`): pending
 
