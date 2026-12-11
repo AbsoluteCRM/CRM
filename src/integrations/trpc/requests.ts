@@ -210,9 +210,7 @@ export const requestsRouter = {
         .eq('id', input.id)
         .select(REQUEST_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Request')
-      }
+      if (data.length === 0) throw notFound('Request')
       return data[0]
     }),
 
@@ -231,9 +229,7 @@ export const requestsRouter = {
         .eq('id', input.id)
         .select(REQUEST_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Request')
-      }
+      if (data.length === 0) throw notFound('Request')
       return data[0]
     }),
 } satisfies TRPCRouterRecord

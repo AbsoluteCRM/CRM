@@ -153,9 +153,7 @@ export const availabilityRouter = {
         .eq('id', input.memberId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Team member')
-      }
+      if (data.length === 0) throw notFound('Team member')
       return { id: input.memberId }
     }),
 } satisfies TRPCRouterRecord
