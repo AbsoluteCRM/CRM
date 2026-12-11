@@ -417,8 +417,13 @@ pnpm db:test
 And on the PR head in CI (the gate when the verifying session has no Docker):
 
 ```
-gh pr checks chore/ci-database-tests --watch
+sha=$(git rev-parse origin/chore/ci-database-tests)
+until out=$(gh api "repos/AbsoluteCRM/CRM/commits/$sha/check-runs" --jq '.check_runs[] | select(.name=="Database tests (pgTAP)") | .status + " " + (.conclusion // "")') && [ "${out%% *}" = completed ]; do sleep 30; done; echo "$out"; [ "$out" = "completed success" ]
 ```
+
+It polls every 30 seconds until the check run finishes, then must print
+`completed success`. (`gh pr checks` uses GraphQL, which these sessions
+can't reach, so the REST check-runs endpoint is used.)
 
 ## Verification
 
@@ -453,11 +458,14 @@ Not tied to #126:
 
 ## Audit log
 
-### Round 1 (`plan-auditor`): pending
+### Round 1 (`plan-auditor`): needs-changes, confidence medium
 
-| #   | Blocking finding (recurring?) | Resolution |
-| --- | ----------------------------- | ---------- |
-|     |                               |            |
+| #   | Blocking finding (recurring?)                                                           | Resolution                                                                                        |
+| --- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1   | The Docker-free gate `gh pr checks` uses GraphQL, which these sessions can't reach (no) | fixed: the Verify command polls the REST check-runs endpoint for the `Database tests (pgTAP)` run |
+
+- **Non-blocking**: adopted during the build (ADR index row and the 0001 status note; D3's third output style; always read `supabase status -o env`; push after commit 2; soften D9; note package.json overlap with #138; README note on the devenv CLI version). ADR number: 0017 went to PR #140, so this ADR is 0018.
+- **Confidence**: stays at 85% because the runtime assumptions A1 to A4 can only be settled by the first CI run, and each has a stop rule. No user answer can raise it.
 
 ### Review (`reviewer`): pending
 
