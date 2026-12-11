@@ -7,8 +7,8 @@ allowBuilds:
 # Security floors for transitive dependencies flagged by `pnpm audit`.
 # Remove an entry once every parent depends on a fixed version.
 overrides:
-  seroval: '>=1.6.8'
-  ws: '>=8.23.0'
-  source-map-js: '>=1.2.2'
-  cross-spawn: '>=7.1.1'
-  mysql2: '>=3.22.0'
+  seroval: '^1.6.8'
+  ws: '^8.23.0'
+  source-map-js: '^1.2.2'
+  cross-spawn: '^7.1.1'
+  mysql2: '^3.22.0'
