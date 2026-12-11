@@ -44,9 +44,14 @@ and the email, never the staff member who asks for the send.
 
 ## Consequences
 
-- Staff can no longer mint or choose a customer link. A staff member who
-  opens a link they were sent is refused at accept and decline (see
-  `docs/database/tables/quotes.md`).
+- Staff can no longer mint or choose a customer link through the app (the
+  old `send_quote(uuid, text)` and `rotate_quote_token(uuid, text)` stay
+  callable until the contract migration drops them). A staff member who
+  opens a link while signed in to an active membership of the quote's
+  organization is refused at accept and decline; signed out, for example in
+  a private window, they get through as a customer, and only the audit
+  trail (the same-network flag and the link's recipient) can point to it
+  (see `docs/database/tables/quotes.md`).
 - RLS doesn't guard these calls; the SQL actor check does. Each such function
   needs pgTAP tests for the actor check (each role, inactive members, another
   organization).
