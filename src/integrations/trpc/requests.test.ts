@@ -507,8 +507,7 @@ describe('requests (staff)', () => {
         staffCaller().requests.setStatus({
           organizationId: ORG,
           id: REQ,
-          // @ts-expect-error: only staff-owned statuses are accepted
-          status,
+          status: status as never,
         }),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
       expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
