@@ -10,7 +10,8 @@ screen-spec conventions.
 **Route**: `/calendar`
 
 **Roles**: Authenticated users. The `_authed` route guard requires sign-in.
-There are no role-specific Calendar variations.
+Only people who can manage jobs reschedule stops, edit crew notes or see
+"New job"; workers see notes read-only (see Updating a stop).
 
 **Layout**: The cream page surface contains a weekly date-range header with
 previous-week, Today, and next-week controls. Seven day tiles show the weekday,
@@ -51,9 +52,8 @@ states.
 carries its property's `location` (lon/lat), and the yard is the first crew
 yard on the board. Saving an update reschedules the visit, edits its notes or
 starts or completes it through the jobs procedures. Storybook uses
-`getMockWeekRoutes(anchor)` from
-`src/components/calendar/mock-routes.ts`, whose addresses carry approximate
-Calgary coordinates.
+`getMockWeekRoutes(anchor)` from `src/components/calendar/mock-routes.ts`,
+whose addresses carry approximate Calgary coordinates.
 
 **Origin**: Built without a mock.
 
