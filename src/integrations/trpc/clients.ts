@@ -82,7 +82,13 @@ const propertyFields = {
     .toUpperCase()
     .regex(/^[A-Z]{2}$/),
   access_notes: z.string().max(2000).nullable().optional(),
-  lot_size_sqft: z.number().int().positive().nullable().optional(),
+  lot_size_sqft: z
+    .number()
+    .int()
+    .positive()
+    .max(100_000_000)
+    .nullable()
+    .optional(),
 }
 
 // Stored as "(403) 555-0188", or "+1 (403) 555-0188" when typed with the

@@ -89,19 +89,22 @@ export function useServiceMutations() {
   const create = useMutation(
     trpc.services.create.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't add the service: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't add the service: ${e.message}`, 'warning'),
     }),
   )
   const update = useMutation(
     trpc.services.update.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't save the service: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't save the service: ${e.message}`, 'warning'),
     }),
   )
   const setArchived = useMutation(
     trpc.services.setArchived.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't update the service: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't update the service: ${e.message}`, 'warning'),
     }),
   )
 

@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { ROLE_LABEL, isOrgRole } from '#/integrations/organization/permissions'
+
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export function invitationConfig() {
@@ -62,12 +64,19 @@ export function invitationMessage(input: {
   role: string
   inviteLink: string
   expiresAt: string
+  /** The organization's IANA time zone, for the expiry date. */
+  timezone?: string | null
 }) {
-  const text = `You have been invited to join ${input.organization} as ${input.role}.\n\nSign in or create an account with the invited email, then choose Accept invitation.\n${input.inviteLink}\n\nThis invitation expires ${input.expiresAt} (seven days). Only the latest invitation link works. If you were not expecting this invitation, ignore it.`
+  const role = isOrgRole(input.role) ? ROLE_LABEL[input.role] : input.role
+  const expires = new Intl.DateTimeFormat('en-CA', {
+    timeZone: input.timezone || 'America/Edmonton',
+    dateStyle: 'long',
+  }).format(new Date(input.expiresAt))
+  const text = `You have been invited to join ${input.organization} as ${role}.\n\nSign in or create an account with the invited email, then choose Accept invitation.\n${input.inviteLink}\n\nThis invitation expires on ${expires} (seven days). Only the latest invitation link works. If you were not expecting this invitation, ignore it.`
   return {
     subject: 'Your team invitation',
     text,
-    html: `<p>You have been invited to join <strong>${escapeHtml(input.organization)}</strong> as ${escapeHtml(input.role)}.</p><p>Sign in or create an account with the invited email, then choose Accept invitation.</p><p><a href="${escapeHtml(input.inviteLink)}">Review invitation</a></p><p>This invitation expires ${escapeHtml(input.expiresAt)} (seven days). Only the latest invitation link works. If you were not expecting this invitation, ignore it.</p>`,
+    html: `<p>You have been invited to join <strong>${escapeHtml(input.organization)}</strong> as ${escapeHtml(role)}.</p><p>Sign in or create an account with the invited email, then choose Accept invitation.</p><p><a href="${escapeHtml(input.inviteLink)}">Review invitation</a></p><p>This invitation expires on ${escapeHtml(expires)} (seven days). Only the latest invitation link works. If you were not expecting this invitation, ignore it.</p>`,
   }
 }
 

@@ -55,13 +55,15 @@ export function useSettingsMutations() {
   const profile = useMutation(
     trpc.settings.updateProfile.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't save the company profile: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't save the company profile: ${e.message}`, 'warning'),
     }),
   )
   const settings = useMutation(
     trpc.settings.updateSettings.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't save your settings: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't save your settings: ${e.message}`, 'warning'),
     }),
   )
   const activeOrganization = useRef({ id: organizationId })

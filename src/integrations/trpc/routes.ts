@@ -300,7 +300,7 @@ export const routesRouter = {
       z.object({
         routeId: z.uuid(),
         visitId: z.uuid(),
-        position: z.number().int().min(1).optional(),
+        position: z.number().int().min(1).max(10_000).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -320,7 +320,7 @@ export const routesRouter = {
       z.object({
         stopId: z.uuid(),
         toRouteId: z.uuid(),
-        position: z.number().int().min(1),
+        position: z.number().int().min(1).max(10_000),
       }),
     )
     .mutation(async ({ ctx, input }) => {

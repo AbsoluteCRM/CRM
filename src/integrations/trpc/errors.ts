@@ -8,7 +8,7 @@ type ErrorCode = TRPCError['code']
 //   23505, 55000                   → CONFLICT     (duplicate; wrong status for the action)
 //   42501                          → FORBIDDEN    (RLS, grants, or a role check in a function)
 //   23514, 23503, 23502, 22023,
-//   22P02                          → BAD_REQUEST  (check, foreign key, not null, bad value)
+//   22P02, 22003, 22001            → BAD_REQUEST  (check, foreign key, not null, bad value, out of range, too long)
 //   anything else                  → INTERNAL_SERVER_ERROR
 const CODES: Partial<Record<string, ErrorCode>> = {
   P0002: 'NOT_FOUND',
@@ -19,6 +19,8 @@ const CODES: Partial<Record<string, ErrorCode>> = {
   '23503': 'BAD_REQUEST',
   '23502': 'BAD_REQUEST',
   '22023': 'BAD_REQUEST',
+  '22003': 'BAD_REQUEST',
+  '22001': 'BAD_REQUEST',
   '22P02': 'BAD_REQUEST',
 }
 
@@ -32,7 +34,7 @@ const GENERIC: Partial<Record<ErrorCode, string>> = {
 // Messages Postgres writes itself (constraint, RLS and grant failures) name
 // tables and constraints. Messages our SQL functions raise never match this.
 const SYSTEM_MESSAGE =
-  /violates|permission denied|row-level security|query returned|relation "|constraint "|invalid input/i
+  /violates|permission denied|row-level security|query returned|relation "|constraint "|invalid input|out of range|overflow|too long/i
 
 // Clients see the message only when one of our SQL functions raised it on
 // purpose; otherwise a short generic message per code. `messages` overrides

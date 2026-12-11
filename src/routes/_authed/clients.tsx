@@ -49,6 +49,10 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
+import {
+  saveInlineEdit,
+  saveThenNotify,
+} from '#/integrations/clients/inline-save'
 import { fmtDate, fmtPhone, fmtTime, money } from '#/components/crm/format'
 import {
   clientAddressLines,
@@ -585,6 +589,7 @@ function ClientProfile({
   onClose: () => void
 }) {
   const access = useRole()
+  const { saveClient } = useClientMutations()
   const [tab, setTab] = useState<ProfileTab>('overview')
   const history = useClientHistory(client.id)
   const h = history.data
@@ -675,10 +680,11 @@ function ClientProfile({
         <SelectInput
           value={client.status}
           onChange={(e) => {
-            updateClient(client.id, {
-              status: e.target.value as ClientStatus,
-            })
-            toast(`Marked ${e.target.value}`, 'info')
+            const status = e.target.value as ClientStatus
+            void saveThenNotify(
+              () => saveClient(client.id, { status }),
+              () => toast(`Marked ${status}`, 'info'),
+            )
           }}
           className="w-40"
           aria-label="Client status"
@@ -690,7 +696,7 @@ function ClientProfile({
       }
     >
       {tab === 'overview' && (
-        <OverviewTab client={client} updateClient={updateClient} />
+        <OverviewTab client={client} saveClient={saveClient} />
       )}
       {tab === 'notes' && (
         <NotesTab client={client} updateClient={updateClient} />
@@ -739,39 +745,50 @@ function InlineEdit({
   placeholder,
 }: {
   value: string
-  onSave: (v: string) => void
+  onSave: (v: string) => void | Promise<unknown>
   label: string
   type?: string
   multiline?: boolean
   placeholder?: string
 }) {
+  // Keyed on the server value so the input follows it; a rejected save puts
+  // the server value back.
+  const save = (el: HTMLInputElement | HTMLTextAreaElement) =>
+    saveInlineEdit(el, value, onSave)
   return multiline ? (
     <TextArea
+      key={value}
       aria-label={label}
       defaultValue={value}
       placeholder={placeholder}
-      onBlur={(e) => e.target.value !== value && onSave(e.target.value)}
+      onBlur={(e) => save(e.target)}
       className="min-h-16"
     />
   ) : (
     <TextInput
+      key={value}
       aria-label={label}
       type={type}
       defaultValue={value}
       placeholder={placeholder}
-      onBlur={(e) => e.target.value !== value && onSave(e.target.value)}
+      onBlur={(e) => save(e.target)}
     />
   )
 }
 
 function OverviewTab({
   client,
-  updateClient,
+  saveClient,
 }: {
   client: ClientRow
-  updateClient: ReturnType<typeof useClientMutations>['updateClient']
+  saveClient: ReturnType<typeof useClientMutations>['saveClient']
 }) {
-  const saved = () => toast('Saved', 'info')
+  // The hook's onError shows the warning, so a rejection only skips "Saved".
+  const save = (patch: Parameters<typeof saveClient>[1]) =>
+    saveThenNotify(
+      () => saveClient(client.id, patch),
+      () => toast('Saved', 'info'),
+    )
   return (
     <div className="space-y-4">
       <Card className="p-5">
@@ -783,10 +800,7 @@ function OverviewTab({
             <InlineEdit
               label="Name"
               value={client.display_name}
-              onSave={(v) => {
-                updateClient(client.id, { display_name: v })
-                saved()
-              }}
+              onSave={(v) => save({ display_name: v })}
             />
           </Field>
           <Field label="Type">
@@ -794,14 +808,13 @@ function OverviewTab({
               value={client.kind}
               onChange={(e) => {
                 const nextKind = e.target.value as ClientKind
-                updateClient(client.id, {
+                save({
                   kind: nextKind,
                   // D1: auto-supply company_name so the DB's non-empty-for-company check never trips from this page.
                   ...(nextKind === 'company' && {
                     company_name: client.display_name,
                   }),
                 })
-                saved()
               }}
             >
               <option value="individual">Residential</option>
@@ -815,10 +828,7 @@ function OverviewTab({
               type="tel"
               value={client.phone ?? ''}
               placeholder="(403) 555-0100"
-              onSave={(v) => {
-                updateClient(client.id, { phone: v.trim() ? fmtPhone(v) : '' })
-                saved()
-              }}
+              onSave={(v) => save({ phone: v.trim() ? fmtPhone(v) : '' })}
             />
           </Field>
           <Field label="Email">
@@ -826,10 +836,7 @@ function OverviewTab({
               label="Email"
               type="email"
               value={client.email ?? ''}
-              onSave={(v) => {
-                updateClient(client.id, { email: v })
-                saved()
-              }}
+              onSave={(v) => save({ email: v })}
             />
           </Field>
         </div>

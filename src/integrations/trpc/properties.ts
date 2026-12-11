@@ -2,7 +2,8 @@ import * as Sentry from '@sentry/tanstackstart-react'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { protectedProcedure, requireOrgPermission } from './init'
+import { dbError } from './errors'
+import { organizationProcedure, requireOrgPermission } from './init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -10,16 +11,6 @@ export const PROPERTY_COLUMNS =
   'id, organization_id, client_id, name, address_line1, address_line2, city, region, postal_code, country, latitude, longitude, geocode_source, access_notes, lot_size_sqft, created_at, updated_at'
 
 const manageClients = requireOrgPermission('manageClients')
-
-function toTRPCError(error: { message: string; code?: string }) {
-  const code =
-    error.code === '42501'
-      ? 'FORBIDDEN'
-      : error.code === '23503' || error.code === '23514'
-        ? 'BAD_REQUEST'
-        : 'INTERNAL_SERVER_ERROR'
-  return new TRPCError({ code, message: error.message, cause: error })
-}
 
 const optionalText = (max: number) =>
   z
@@ -85,20 +76,18 @@ const detailsInput = {
 
 export const propertiesRouter = {
   // Every active property in the org. RLS limits rows to office staff.
-  list: protectedProcedure
-    .input(z.object({ organizationId: z.uuid() }))
-    .query(({ ctx, input }) =>
-      Sentry.startSpan({ name: 'properties.list' }, async () => {
-        const { data, error } = await ctx.supabase
-          .from('properties')
-          .select(PROPERTY_COLUMNS)
-          .eq('organization_id', input.organizationId)
-          .is('archived_at', null)
-          .order('created_at', { ascending: true })
-        if (error) throw toTRPCError(error)
-        return data
-      }),
-    ),
+  list: organizationProcedure.query(({ ctx }) =>
+    Sentry.startSpan({ name: 'properties.list' }, async () => {
+      const { data, error } = await ctx.supabase
+        .from('properties')
+        .select(PROPERTY_COLUMNS)
+        .eq('organization_id', ctx.organizationId)
+        .is('archived_at', null)
+        .order('created_at', { ascending: true })
+      if (error) throw dbError(error)
+      return data
+    }),
+  ),
 
   create: manageClients
     .input(
@@ -123,7 +112,7 @@ export const propertiesRouter = {
           .select(PROPERTY_COLUMNS)
           .single()
         // A client id from another org fails the composite foreign key.
-        if (error) throw toTRPCError(error)
+        if (error) throw dbError(error)
         return data
       }),
     ),
@@ -161,7 +150,7 @@ export const propertiesRouter = {
           .eq('id', input.propertyId)
           .is('archived_at', null)
           .select(PROPERTY_COLUMNS)
-        if (error) throw toTRPCError(error)
+        if (error) throw dbError(error)
         if (data.length === 0) {
           throw new TRPCError({
             code: 'NOT_FOUND',
@@ -184,7 +173,7 @@ export const propertiesRouter = {
           .eq('id', input.propertyId)
           .is('archived_at', null)
           .select('id')
-        if (error) throw toTRPCError(error)
+        if (error) throw dbError(error)
         if (data.length === 0) {
           throw new TRPCError({
             code: 'NOT_FOUND',
