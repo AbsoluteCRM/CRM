@@ -134,6 +134,12 @@ These rules apply to every table unless its reference doc says otherwise.
   known gap that main shares.
 - **Workers** have no table policies on domain data. They use `worker_*` RPCs
   that return crew-safe columns ([ADR 0011](decisions/0011-worker-rpcs.md)).
+- **Errors for clients**: raise a message meant for the client as
+  `raise exception '<plain text>' [, values] using errcode = '<SQLSTATE>'`,
+  with a SQLSTATE that `CODES` in `src/integrations/trpc/errors.ts` maps to a
+  non-500 code. Never put `sqlerrm` or other Postgres text in a client-facing
+  message. Then run `pnpm db:messages` and commit the result; CI fails until
+  you do ([ADR 0017](decisions/0017-client-visible-database-messages.md)).
 
 ## Toolchain and workflow
 
