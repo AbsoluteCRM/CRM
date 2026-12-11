@@ -2,8 +2,9 @@
 
 - **Slug / branch**: `db-error-allowlist` / `fix/db-error-allowlist`
 - **Tier**: full. It changes `src/integrations/trpc/**`, a security-gated path, so the `security` agent gates the merge.
-- **Status**: draft
-- **Confidence**: 95%. The approach (an allowlist built from the migrations, checked by a test, no database change) is the user's decision. Every current `raise` in `supabase/migrations/` was read and parsed (273 statements, 136 distinct messages), and a throwaway prototype of the new `dbError` passed every existing unit test. The prototype was reverted. The remaining choices are agent defaults (D1 to D9), and none of them changes the approach.
+- **Status**: approved
+- **Confidence**: 95%. The approach (an allowlist built from the migrations, checked by a test, no database change) is the user's decision. Every current `raise` in `supabase/migrations/` was read and parsed (276 `raise` statements: 273 `raise exception`, 2 `raise warning` and 1 bare `raise;`; 136 distinct messages), and a throwaway prototype of the new `dbError` passed every existing unit test. The prototype was reverted. The remaining choices are agent defaults (D1 to D9), and none of them changes the approach.
+- **Plan-mode file**: none; no native plan mode in this session.
 - **Issue**: #77 (the one item left: "replace the word match with an explicit marker for user-facing errors").
 
 ## Original request
@@ -48,6 +49,7 @@ Agent defaults (minor; the user may veto them):
   - Clients now get `Some of the values are not valid` for these two.
   - The tRPC input already validates GeoJSON with zod (`serviceAreas.ts` `areaInput`, and the "GeoJSON validation" tests), so this database path is a backstop that the UI rarely reaches.
   - The generator fails on any `get stacked diagnostics` (none exist today), because that is the other way to put Postgres text into a variable.
+  - The generator also fails on any `sqlerrm` outside a raise statement's argument list (none exist today), because `v := sqlerrm` or `select sqlerrm into v` would carry Postgres text into a variable that a later allowlisted `%` could show. This applies to `sqlerrm` only: `sqlstate` outside a raise is legitimate (`when sqlstate '22023' then raise;`).
 - **D6: The generator fails loudly.** It throws, naming `file:line` and the fix, on any `raise` it can't fully parse. It never skips one. See [Generator rules](#generator-rules).
 - **D7: Formatting.** The generator formats its output with the repo's prettier and prettier config, through prettier's API. `pnpm check` and the pre-commit hook then leave the file unchanged, and the staleness test can compare strings exactly.
 - **D8: Where the code lives.** Everything lives in `src/integrations/trpc/db-messages/`, so its tests run in the existing `unit` Vitest project (`src/**/*.test.ts`) with no `vite.config.ts` change. `scripts/gen-db-messages.ts` is a thin CLI, run the way `geocode:backfill` runs (`node --import ./scripts/register-ts.mjs`). App code imports only `match.ts`, `messages.gen.ts` and `types.ts`. The `node:fs` and `prettier` imports stay in `generate.ts`, which only the script and tests import. `errors.ts` is imported only by server code; no file outside `src/integrations/trpc/` imports it.
@@ -59,13 +61,13 @@ Agent defaults (minor; the user may veto them):
 
 ## Assumptions
 
-| Assumption                                                                                                                                                                                                                                                                | User-confirmed?         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| supabase-js reports the Postgres SQLSTATE in `error.code` for RPC and trigger errors. `dbError` already relies on this.                                                                                                                                                   | no (verified in code)   |
-| Every PL/pgSQL body in the migrations is dollar-quoted. Verified: 354 `$$` and 6 `$cron$` delimiters, and no single-quoted `as '…'` bodies. A flattened `pg_dump` baseline also dollar-quotes bodies (`$$` or `$_$`) and keeps their text verbatim.                       | no (verified in repo)   |
-| No current `raise` builds its message with `format()`, concatenation, `using message =`, a condition name, or an `E'…'` string. Verified by parsing all 273 statements: every one is `raise exception '<literal>' [, args] [using errcode = '<5 chars>']`.                | no (verified in repo)   |
-| Seed files (`supabase/seed.sql`, `supabase/seed/*.sql`) are not scanned. Their two raises run only when seeding and never reach `dbError`.                                                                                                                                | no                      |
-| Open PR #126 adds `20261210165505_visit_completion_photos.sql`, which raises `Visit not found` (P0002), `Upload request conflicts with an existing photo` (23505) and the already-listed `Upload target is not permitted` (42501). Its tests assert only codes for these. | no (read on its branch) |
+| Assumption                                                                                                                                                                                                                                                                                                                                   | User-confirmed?         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| supabase-js reports the Postgres SQLSTATE in `error.code` for RPC and trigger errors. `dbError` already relies on this.                                                                                                                                                                                                                      | no (verified in code)   |
+| Every PL/pgSQL body in the migrations is dollar-quoted. Verified: 354 `$$` and 6 `$cron$` delimiters, and no single-quoted `as '…'` bodies. A flattened `pg_dump` baseline also dollar-quotes bodies (`$$` or `$_$`) and keeps their text verbatim.                                                                                          | no (verified in repo)   |
+| No current `raise` builds its message with `format()`, concatenation, `using message =`, a condition name, or an `E'…'` string. Verified by parsing all 276 `raise` statements (273 `raise exception`, 2 `raise warning`, 1 bare `raise;`): every `raise exception` is `raise exception '<literal>' [, args] [using errcode = '<5 chars>']`. | no (verified in repo)   |
+| Seed files (`supabase/seed.sql`, `supabase/seed/*.sql`) are not scanned. Their two raises run only when seeding and never reach `dbError`.                                                                                                                                                                                                   | no                      |
+| Open PR #126 adds `20261210165505_visit_completion_photos.sql`, which raises `Visit not found` (P0002), `Upload request conflicts with an existing photo` (23505) and the already-listed `Upload target is not permitted` (42501). Its tests assert only codes for these.                                                                    | no (read on its branch) |
 
 ## Design refs
 
@@ -96,6 +98,8 @@ Files not touched, because open PR #126 changes them: `src/integrations/trpc/job
 ### Schema
 
 - None.
+
+The template's Middleware section is dropped: nothing in auth, organization scope or `ctx.supabase` changes.
 
 ### Generator (`src/integrations/trpc/db-messages/`)
 
@@ -163,7 +167,7 @@ export const WITHHELD_DB_MESSAGES: ReadonlyArray<WithheldDbMessage> = [
 The lexer walks each file once and tracks these states:
 
 - `'…'` literals, with `''` as an escaped quote;
-- `E'…'` escape-string literals, with backslash escapes;
+- `E'…'` escape-string literals, with backslash escapes. A literal is an `E'…'` literal only when no identifier character comes immediately before the `E`;
 - `"…"` quoted identifiers;
 - `-- …` line comments;
 - `/* … */` block comments, which may be nested.
@@ -179,13 +183,14 @@ Outside literals and comments, it looks for the keyword `raise` as a whole word:
 | `raise [exception] '<literal>' [, <arg>…] [using <opt> = <expr> [, …]];`                                         | Recorded. Without a level keyword, the level is `exception`.                                      |
 | the format is an `E'…'` literal                                                                                  | Throws: escape strings aren't supported.                                                          |
 | no string literal after the level (`using message =`, `sqlstate '…'`, a condition name, a variable, `format(…)`) | Throws: write `raise exception '<text>' … using errcode = '<SQLSTATE>'`.                          |
-| arguments counted at paren depth 0 ≠ the number of single `%` in the format                                      | Throws. PL/pgSQL rejects this too, so a mismatch means the parser has a bug.                      |
+| arguments counted at depth 0 (tracking both `(…)` and `[…]`) ≠ the number of single `%` in the format            | Throws. PL/pgSQL rejects this too, so a mismatch means the parser has a bug.                      |
 | `using errcode = '<5 chars [0-9A-Z]>'`                                                                           | That SQLSTATE.                                                                                    |
 | `using errcode =` anything else (a condition name such as `'unique_violation'`, or a variable)                   | Throws: use the 5-character SQLSTATE.                                                             |
 | no `errcode`                                                                                                     | `P0001`.                                                                                          |
 | other `using` options (`detail`, `hint`, `column`, `constraint`, `datatype`, `table`, `schema`)                  | Allowed and ignored, because `dbError` never shows them. `message` throws. Any other name throws. |
 | an argument expression mentions `sqlerrm` or `sqlstate` (case-insensitive, whole word)                           | Withheld (D5).                                                                                    |
 | `get stacked diagnostics` anywhere                                                                               | Throws, naming D5.                                                                                |
+| `sqlerrm` anywhere outside a raise statement's argument list (including its `using` options)                     | Throws, naming D5. `sqlstate` elsewhere is allowed.                                               |
 
 A `raise` inside dynamic SQL (`execute '… raise …'`) sits inside a literal, so it isn't scanned. That fails safe: such a message is masked, not leaked. The ADR says so.
 
@@ -230,6 +235,9 @@ No raise message is masked today (checked: none of the 136 contains a `SYSTEM_ME
 - a format with `;` inside the literal;
 - a `raise` word inside a comment or a string literal (ignored);
 - an identifier such as `raise_count` (ignored);
+- `sqlerrm` outside a raise's argument list (`v := sqlerrm`, `select sqlerrm into v`, `using detail = sqlerrm`) throws, while `when sqlstate '22023' then raise;` doesn't;
+- an argument with an array constructor (`array[a, b]`) counts as one argument;
+- an identifier ending in `e` before a literal (`time'12:00'`) isn't an `E'…'` literal;
 - an unterminated literal (throws with the opening line);
 - pg_dump-style upper case;
 - deduplication across two files;
@@ -342,7 +350,15 @@ The Definition of done from the workflow, plus:
 
 ## Audit log
 
-_No rounds yet._
+### Round 1 (`plan-auditor`): pass, confidence high
+
+| #   | Blocking finding (recurring?) | Resolution |
+| --- | ----------------------------- | ---------- |
+| —   | none                          | —          |
+
+- **Non-blocking**: adopted. (1) The generator throws on any `sqlerrm` outside a raise statement's argument list, not only on `get stacked diagnostics` (D5 and the Generator rules). (2) The argument counter tracks `[…]` depth as well as parentheses. (3) `E'…'` detection requires no identifier character immediately before the `E`. (4) The statement count now reads 276 `raise` statements (273 `raise exception`, 2 `raise warning`, 1 bare `raise;`). (5) Added the `Plan-mode file` line and the reason for dropping the Middleware section.
+- **Unresolved**: none.
+- **Pre-existing**: none noted.
 
 ## Scope-change log
 
