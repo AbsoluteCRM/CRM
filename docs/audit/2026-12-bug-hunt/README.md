@@ -68,6 +68,7 @@ See the area files: workers see `default_price_cents` with `workers_see_prices` 
 | 9   | Quote totals with one-time and recurring lines? | **Break down by frequency** (e.g. "$500 one-time + $50/week").                                                                                             |
 | 10  | Tax on approval by a tax-exempt client?         | **Drop the tax at approval.**                                                                                                                              |
 | 11  | Calendar "notes for the crew"?                  | **Per-visit; workers can add notes too.**                                                                                                                  |
+| 12  | Should dispatchers see quote totals?            | **Dispatchers don't build quotes.** Quote create, edit and send leave the dispatcher role, so they see no money anywhere (2026-12-11).                     |
 
 ### Still open
 
