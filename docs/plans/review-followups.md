@@ -174,6 +174,19 @@ together.
   proposes removing `@types/geojson`; the README's batch 1 status matches the
   P1 row.
 
+### Round 2 (`plan-auditor`, on 3f61ffb): pass, confidence high
+
+- **Non-blocking, noted**: the shipped `code` alpha is 0.9196 before and
+  0.9216 after (Lightning CSS precomputes the mix), still under one 8-bit
+  step; A-06, A-11 and A-15 sit in the P1 row while the status sends them to
+  batch 3; add the self-guard test once #126 merges.
+
+### Review round 2 (`reviewer` and `security`, on 3f61ffb): both pass
+
+- Every commit builds on its own (tsc on each commit's tree).
+- `z.uuid().toLowerCase().nullable()` behaves like the old transform for
+  null, upper-case, malformed and non-string input.
+
 ## Scope-change log
 
 _None._
