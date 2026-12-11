@@ -7,7 +7,7 @@ import type {
   RouteStop,
   StopStatus,
   StopUpdate,
-} from '#/components/calendar/mock-routes'
+} from '#/components/calendar/types'
 import { useRole } from '#/integrations/organization/use-role'
 import {
   serviceNames,

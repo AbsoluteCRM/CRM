@@ -2,7 +2,7 @@ import { Clock, MapPin, PencilLine, StickyNote } from 'lucide-react'
 
 import { cn } from '#/lib/utils'
 import { fmtTime } from '#/components/crm/format'
-import type { RouteStop, StopStatus } from './mock-routes'
+import type { RouteStop, StopStatus } from './types'
 import { STATUS_LABEL } from './StopUpdateModal'
 import { FIXED_TONE } from '#/components/crm/ui'
 

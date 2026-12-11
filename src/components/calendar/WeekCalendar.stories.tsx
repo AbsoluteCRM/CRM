@@ -1,12 +1,20 @@
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
+import { useState } from 'react'
+
+import { getMockWeekRoutes } from './mock-routes'
+import type { StopUpdate } from './types'
 import { WeekCalendar } from './WeekCalendar'
 
 const meta = {
   title: 'Calendar/WeekCalendar',
   component: WeekCalendar,
-  args: { initialDate: new Date(2026, 9, 7) },
+  args: {
+    initialDate: new Date(2026, 9, 7),
+    getWeekRoutes: getMockWeekRoutes,
+    onUpdateStop: fn(() => Promise.resolve(true)),
+  },
 } satisfies Meta<typeof WeekCalendar>
 
 export default meta
@@ -41,6 +49,25 @@ export const RouteMapShown: Story = {
 }
 
 export const UpdateStop: Story = {
+  // Keeps saved updates in state, as the calendar page does through the server.
+  render: function UpdateStopRender(args) {
+    const [edits, setEdits] = useState<Record<string, StopUpdate>>({})
+    return (
+      <WeekCalendar
+        {...args}
+        getWeekRoutes={(anchor) =>
+          getMockWeekRoutes(anchor).map((d) => ({
+            ...d,
+            stops: d.stops.map((s) => ({ ...s, ...edits[s.id] })),
+          }))
+        }
+        onUpdateStop={(stop, update) => {
+          setEdits((e) => ({ ...e, [stop.id]: update }))
+          return Promise.resolve(true)
+        }}
+      />
+    )
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: /8 jobs/ }))
