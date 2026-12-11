@@ -20,6 +20,7 @@ test('mix blends two colours', () => {
 test('textOn picks readable text', () => {
   expect(textOn('#11301f')).toBe('#ffffff')
   expect(textOn('#c6ef6a')).toBe('#13241a')
+  expect(textOn('#e7ecdf')).toBe('#13241a')
 })
 
 describe('app themes', () => {
@@ -53,6 +54,14 @@ describe('app themes', () => {
       '--leaf-600': '#245a7a',
       '--lime': '#8fd8f5',
     })
+    expect(themeCss(themeFor('#245a7a'))).toMatch(
+      /^:root\{--leaf-950:#[0-9a-f]{6};/,
+    )
+  })
+
+  test('every preset name and brand colour is unique', () => {
+    expect(new Set(APP_THEMES.map((t) => t.name)).size).toBe(APP_THEMES.length)
+    expect(new Set(APP_THEMES.map((t) => t.brand)).size).toBe(APP_THEMES.length)
   })
 })
 
