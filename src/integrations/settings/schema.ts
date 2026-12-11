@@ -170,7 +170,6 @@ export const companySettingsPatchSchema = z.object({
     .partial()
     .optional(),
 })
-export type CompanySettingsPatch = z.input<typeof companySettingsPatchSchema>
 
 const asRecord = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

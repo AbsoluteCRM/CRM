@@ -248,7 +248,7 @@ Re-audit on 2026-12-11 against origin/main at 1590e2e (previous pass: 1f4c553). 
 
 ### A-17 `package.json`: unused and duplicated dependencies
 
-- Where: package.json:26 (`@faker-js/faker`), :27 (`@geoman-io/leaflet-geoman-free`), :47 (`leaflet`), :55 (`react-leaflet`), :74 (`@types/geojson`), :75 (`@types/leaflet`); `dotenv-cli` in both deps :46 and devDeps :84. `class-variance-authority` :43 and `radix-ui` :52 are reachable only from the unused shadcn files (owner of components/ui decides).
+- Where: package.json:26 (`@faker-js/faker`), :27 (`@geoman-io/leaflet-geoman-free`), :47 (`leaflet`), :55 (`react-leaflet`), :75 (`@types/leaflet`); `dotenv-cli` in both deps :46 and devDeps :84. `class-variance-authority` :43 and `radix-ui` :52 are reachable only from the unused shadcn files (owner of components/ui decides).
 - Category: dead code
 - Severity: low
 - Proposal: remove the six packages and the runtime `dotenv-cli`. Remove `eslint-plugin-unicorn` (:87) too if A-34 is taken. knip's "unlisted `aws4fetch`" is a false positive: it is the Deno import map's.
@@ -328,7 +328,7 @@ Re-audit on 2026-12-11 against origin/main at 1590e2e (previous pass: 1f4c553). 
   - Rewrite the comment as "The client's email, else the request contact's; `unavailable` when the linked client is archived or hidden".
   - Use `const { unavailable: _, ...rest } = recipient` and return `recipient: rest`, keeping the "no client before approval" comment on `resolveQuoteRecipient.isClient`.
 - Est. lines removed: ~10
-- Behaviour risk: low
+- Behaviour risk: low. The three checks are defence in depth on the email-send path, so dropping them needs the security review.
 - Confidence: med
 
 ### A-24 Minor verbosity in plan/runner/requests/toast/teams

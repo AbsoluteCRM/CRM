@@ -22,7 +22,7 @@ vi.mock('#/integrations/organization/context', () => ({
 vi.mock('@tanstack/react-router', () => ({
   Navigate: ({ to }: { to: string }) => `redirect:${to}`,
 }))
-vi.mock('#/components/layout/Footer', () => ({ AppFooter: () => null }))
+vi.mock('#/components/layout/AppFooter', () => ({ AppFooter: () => null }))
 
 const { default: PageShell } = await import('./PageShell')
 

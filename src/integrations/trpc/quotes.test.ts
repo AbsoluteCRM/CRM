@@ -648,7 +648,10 @@ describe('quotes writes', () => {
     const update = state.calls.find(
       ([key]) => key === 'quote_line_items.update',
     )
-    expect(update?.[1]).not.toHaveProperty('frequency')
+    // As sent: JSON drops undefined keys.
+    expect(JSON.parse(JSON.stringify(update?.[1]))).not.toHaveProperty(
+      'frequency',
+    )
     expect(state.calls.some(([key]) => key.startsWith('services.'))).toBe(false)
   })
 

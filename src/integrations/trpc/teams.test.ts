@@ -339,6 +339,22 @@ describe('team member access', () => {
     ])
   })
 
+  it('compares member ids in lower case, as the database returns them', async () => {
+    const upper = { ...base, memberId: MEMBER.toUpperCase() }
+    await caller().updateMember({ ...upper, status: 'disabled' })
+    await caller().removeMember(upper)
+    expect(fake.callsTo('organization_members.eq')).toContainEqual([
+      'organization_members.eq',
+      'id',
+      MEMBER,
+    ])
+    expect(
+      fake
+        .callsTo('organization_members.eq')
+        .some(([, , v]) => v === upper.memberId),
+    ).toBe(false)
+  })
+
   it('says to disable someone with work history', async () => {
     fake.result = {
       data: null,
