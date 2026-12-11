@@ -57,7 +57,7 @@ export const applyMove = (
     return { ...c, crew_members: others }
   })
 
-export const applyLead = (
+const applyLead = (
   crews: CrewList,
   crewId: string,
   memberId: string | null,

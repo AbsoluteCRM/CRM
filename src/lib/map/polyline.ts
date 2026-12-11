@@ -9,7 +9,7 @@ import type { LonLat } from './geo'
 const PRECISION = 1e5
 
 /** Longest polyline we will decode, so a corrupt value cannot hang the page. */
-export const MAX_POLYLINE_LENGTH = 2_000_000
+const MAX_POLYLINE_LENGTH = 2_000_000
 
 function encodeNumber(value: number): string {
   let v = value < 0 ? ~(value << 1) : value << 1

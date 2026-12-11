@@ -19,7 +19,7 @@ export type Weekday = (typeof WEEKDAYS)[number]
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 
-export const dayHoursSchema = z
+const dayHoursSchema = z
   .object({ closed: z.boolean(), open: time, close: time })
   .refine((d) => d.closed || d.open < d.close, {
     message: 'Closing time must be after opening time',
@@ -27,7 +27,7 @@ export const dayHoursSchema = z
   })
 export type DayHours = z.infer<typeof dayHoursSchema>
 
-export const businessHoursSchema = z.object(
+const businessHoursSchema = z.object(
   Object.fromEntries(WEEKDAYS.map((d) => [d, dayHoursSchema])) as Record<
     Weekday,
     typeof dayHoursSchema
@@ -35,14 +35,14 @@ export const businessHoursSchema = z.object(
 )
 export type BusinessHours = z.infer<typeof businessHoursSchema>
 
-export const brandColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+const brandColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
 /**
  * Public request page colours. `primary` is the top bar, buttons and headings
  * accent; `secondary` the light tint behind the intro and footer; `accent` the
  * highlight on the primary colour (the header button, mission rule).
  */
-export const paletteSchema = z.object({
+const paletteSchema = z.object({
   primary: brandColorSchema,
   secondary: brandColorSchema,
   accent: brandColorSchema,
@@ -56,9 +56,7 @@ export const DEFAULT_PALETTE: PortalPalette = {
   accent: '#c6ef6a',
 }
 
-export const serviceAreasSchema = z
-  .array(z.string().trim().min(1).max(80))
-  .max(50)
+const serviceAreasSchema = z.array(z.string().trim().min(1).max(80)).max(50)
 
 const optionalText = (max: number) =>
   z
@@ -87,7 +85,7 @@ export const originSchema = z
     }
   })
 
-export const embedSchema = z.object({
+const embedSchema = z.object({
   /** When false, other sites can't frame the `?embed=true` view. */
   enabled: z.boolean(),
   /** `inline` embeds the form in an iframe; `button` links out to the page. */
@@ -105,7 +103,7 @@ export const embedSchema = z.object({
 })
 export type EmbedSettings = z.infer<typeof embedSchema>
 
-export const onlineRequestsSchema = z.object({
+const onlineRequestsSchema = z.object({
   /** Accept requests from the public page. Off blocks submissions server-side. */
   enabled: z.boolean(),
   tagline: optionalText(140),
@@ -120,7 +118,7 @@ export const onlineRequestsSchema = z.object({
 })
 export type OnlineRequestSettings = z.infer<typeof onlineRequestsSchema>
 
-export const DEFAULT_BRAND_COLOR = '#2f7350'
+const DEFAULT_BRAND_COLOR = '#2f7350'
 
 // Open every day, 8 to 5, until the company changes it in Settings → Hours.
 export const DEFAULT_BUSINESS_HOURS: BusinessHours = {

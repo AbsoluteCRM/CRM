@@ -67,7 +67,7 @@ export type CrewOption = {
 }
 
 /** What the service area map draws: the selected route and the day's others. */
-export type RouteBuilderMap = {
+type RouteBuilderMap = {
   route: RouteOverlay | null
   /** The other routes with placed stops, drawn faded. */
   others: Array<MapRouteSummary>
@@ -84,7 +84,7 @@ export type RouteOverlay = {
   path: Array<LonLat>
 }
 
-export type RouteBuilderActions = {
+type RouteBuilderActions = {
   /** Resolves with the new route's id. */
   createRoute: (crewId: string) => Promise<string>
   /** Resolves with the id of the route that replaces this one. */

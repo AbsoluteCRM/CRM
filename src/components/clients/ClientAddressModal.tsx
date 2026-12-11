@@ -14,7 +14,7 @@ import type {
 } from '#/integrations/clients/clients'
 
 /** The client's saved billing_* address as form boxes. */
-export function clientAddressParts(c: ClientRow): AddressParts {
+function clientAddressParts(c: ClientRow): AddressParts {
   return {
     line1: c.billing_address_line1 ?? '',
     line2: c.billing_address_line2 ?? '',

@@ -1,7 +1,7 @@
-export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 export const LOGO_MAX_BYTES = 10 * 1024 * 1024
 
-export function isPublicLogo(reference: string) {
+function isPublicLogo(reference: string) {
   return reference.startsWith('https://')
 }
 

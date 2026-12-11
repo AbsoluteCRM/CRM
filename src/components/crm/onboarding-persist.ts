@@ -1,6 +1,6 @@
 import type { BusinessHours } from '#/integrations/settings/schema'
 
-export type OnboardingServiceInput = {
+type OnboardingServiceInput = {
   name: string
   description: string | null
   unit: 'monthly' | 'hour' | 'visit' | 'sqft' | 'linear_ft' | 'yard' | 'bag'

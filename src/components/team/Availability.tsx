@@ -609,9 +609,9 @@ export function MyAvailability({
 }
 
 /** What a manager can record: a kind of time off, or "available again". */
-export type RecordKind = TimeOff['kind'] | 'available'
+type RecordKind = TimeOff['kind'] | 'available'
 
-export function TimeOffModal({
+function TimeOffModal({
   mode,
   members = [],
   defaults,
@@ -783,7 +783,7 @@ export function TimeOffModal({
   )
 }
 
-export function ScheduleModal({
+function ScheduleModal({
   member,
   hours,
   busy,

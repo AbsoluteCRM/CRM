@@ -8,8 +8,8 @@ import type { LonLat } from '#/lib/map/geo'
 import type { Database } from '#/types/database'
 
 export type VisitStatus = Database['public']['Enums']['visit_status']
-export type InvoiceStatus = Database['public']['Enums']['invoice_status']
-export type RouteStatus = Database['public']['Enums']['route_status']
+type InvoiceStatus = Database['public']['Enums']['invoice_status']
+type RouteStatus = Database['public']['Enums']['route_status']
 
 /**
  * What the screens show. `scheduled` is a visit with no crew yet and
@@ -24,13 +24,13 @@ export type JobStatus =
   | 'skipped'
   | 'no_show'
 
-export interface JobService {
+interface JobService {
   id: string | null
   name: string
   color: string | null
 }
 
-export interface JobInvoice {
+interface JobInvoice {
   id: string
   number: string
   status: InvoiceStatus

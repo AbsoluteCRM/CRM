@@ -27,7 +27,7 @@ export function compactMoney(cents: number) {
   return `$${Math.round(dollars)}`
 }
 
-export function pad(n: number) {
+function pad(n: number) {
   return String(n).padStart(2, '0')
 }
 
@@ -78,18 +78,6 @@ export function previousMonthToDate(today: string) {
   const lastDay = addDays(startOfMonth(today), -1)
   const matching = addDays(from, Number(today.slice(8, 10)) - 1)
   return { from, to: matching < lastDay ? matching : lastDay }
-}
-
-export function addMonths(iso: string, months: number) {
-  const d = parseDate(iso)
-  d.setDate(1)
-  d.setMonth(d.getMonth() + months)
-  return toISODate(d)
-}
-
-export function isWeekend(iso: string) {
-  const day = parseDate(iso).getDay()
-  return day === 0 || day === 6
 }
 
 export function fmtDate(
