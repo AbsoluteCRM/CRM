@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { createClient } from '@supabase/supabase-js'
 
 import { env } from '#/env'
-import type { Database } from '#/types/database'
+import type { Database } from '#/types/database-client'
 
 // Service-role client: bypasses RLS. Trusted server code only (ADR 0009).
 export function createSupabaseAdminClient() {

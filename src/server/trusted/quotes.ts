@@ -104,11 +104,11 @@ export async function recordQuoteDelivery(
     {
       p_token_id: z.uuid().parse(tokenId),
       p_status: outcome.status,
-      // SQL accepts null for these optional result fields; generated args omit it.
-      p_message_id: outcome.messageId as string,
-      p_error: (outcome.status === 'failed'
-        ? 'Delivery was not confirmed. Retry with a new link.'
-        : null) as string,
+      p_message_id: outcome.messageId,
+      p_error:
+        outcome.status === 'failed'
+          ? 'Delivery was not confirmed. Retry with a new link.'
+          : null,
     },
   )
   if (error) throw new Error('Delivery recording failed')

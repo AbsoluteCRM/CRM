@@ -51,7 +51,7 @@ export const availabilityRouter = {
         p_kind: input.kind,
         p_start: input.start,
         p_end: input.end,
-        p_note: input.note as string,
+        p_note: input.note,
       })
       if (error) throw dbError(error)
       return { id: data }
@@ -72,7 +72,7 @@ export const availabilityRouter = {
         p_kind: input.kind,
         p_start: input.start,
         p_end: input.end,
-        p_note: input.note as string,
+        p_note: input.note,
       })
       if (error) throw dbError(error)
       return { id: data }
@@ -108,7 +108,7 @@ export const availabilityRouter = {
       const { error } = await ctx.supabase.rpc('review_time_off', {
         p_id: input.id,
         p_approve: input.approve,
-        p_note: input.note as string,
+        p_note: input.note,
       })
       if (error) throw dbError(error)
       return { id: input.id }
