@@ -57,7 +57,7 @@ Each batch is one PR through [the feature workflow](../../process/feature-workfl
 | 4   | `chore/react-cleanup`     | P2 React cleanup                                                  | Batch 3                                                   |
 | 5   | `chore/split-route-files` | P3 route-file split (#80)                                         | Batches 1–4                                               |
 | 6   | `chore/test-fixtures`     | P3 test and story fixtures                                        | Batches 1–5                                               |
-| 7   | `chore/docs-trim`         | P3 docs drift                                                     | #126 (it edits CLAUDE.md, `rls.md` and the workflow doc)  |
+| 7   | `chore/docs-trim`         | P3 docs drift and the dead seed add-ons (E-03)                    | #126 (it edits CLAUDE.md, `rls.md` and the workflow doc)  |
 | —   | per decision              | Mock store, `PropertyModal`, shadcn, migration flatten            | The owner's decision                                      |
 
 #126 is the appointment-completion-photos PR. Its migration is already on the hosted project, so any batch touching the files it changes waits for it to merge and then rebases onto it.
