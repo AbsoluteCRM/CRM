@@ -3,9 +3,11 @@
 - **Slug / branch**: `quote-approval-guard` / `feat/quote-approval-guard`
 - **Tier**: full. It changes schema, functions and grants, trusted server
   code, tRPC procedures, the public `/q/$token` route and staff UI.
-- **Status**: approved for building (audit round 3 passed; the user
-  approved building with the recommended defaults on 2026-12-11, see "Open
-  questions"). Not `implemented` until the merge precondition below holds.
+- **Status**: built; plan audit round 5 is the clean round (pass, no
+  blocking findings). The user approved building with the recommended
+  defaults on 2026-12-11 (see "Open questions and decisions"). Not
+  `implemented` until the merge precondition below holds and Commits step 4
+  is done.
 - **Confidence**: 90%. The approach (option 2) is the user's choice, and the
   facts below were read from the repo and from the live database
   (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema` grants, read
@@ -18,7 +20,11 @@
 - **Merge precondition (D1)**: the user approves D1 by name, and that
   approval (their words and the date) is logged in Decisions. Until then
   the PR stays a draft, Status stays short of `implemented`, and the merge
-  gate is not met, whatever the reviewer and security gate return.
+  gate is not met, whatever the reviewer and security gate return. Once D1
+  is approved, ADR 0019's Status and its row in
+  `docs/database/decisions/README.md` change from Proposed to Accepted,
+  with the date. If the user rejects D1, stop and re-plan: that is a scope
+  change, not a fix.
 - **Plan-mode file**: none. Written by a planning subagent in the worktree
   `/home/user/wt-quote-approval-guard`.
 - **Two PRs (expand, then contract)**: this PR adds the new functions beside
@@ -113,7 +119,7 @@ visit). The staff quote view shows how each quote was approved.
   `service_role`. They admit any user listed in `client_portal_users` for
   the quote's client. **No code calls them**: `git grep` over `src`,
   `supabase/tests`, `supabase/seed.sql` and `scripts` on this branch and on
-  every open PR branch (#112, #126, #136 to #142) finds them only in
+  every open PR branch (#112, #126, #136 to #149) finds them only in
   migrations and the generated `src/types/database.ts`.
 - `client_portal_users`: RLS insert policy "Office staff can grant portal
   access" lets owner/admin/dispatcher insert any `user_id`, their own or a
@@ -167,7 +173,7 @@ key)`, with a pgTAP test that no public function body keeps a role
   worktree. Deploys: `.github/workflows/deploy.yml` builds on every push to
   `main` and rolls the server only when the repo variable
   `DEPLOY_ENABLED` is `true`.
-- Every open PR branch (#112, #126, #136 to #142) calls the five current
+- Every open PR branch (#112, #126, #136 to #149) calls the five current
   signatures (`send_quote(uuid,text)`, `rotate_quote_token(uuid,text)`,
   `portal_token_get_quote(text)`, `portal_token_approve(text,uuid[])`,
   `portal_token_decline(text,text)`) from `src/` and from pgTAP, because
@@ -233,10 +239,12 @@ Agent defaults (the user may veto any of them; none is a question):
   `42501`, message `team accounts can't accept or decline their own
 company's quotes` (plain text, so it fits PR #140's allowlist). Trusted
   code matches SQLSTATE and message.
-- **D5 Session check on `/q`**: only when a Supabase auth cookie (`sb-…`) is
-  present, call `auth.getUser()` server-side. A failed or invalid session is
-  treated as no session (the same as a private window, and still audited),
-  and reported to Sentry.
+- **D5 Session check on `/q`**: only when a Supabase session cookie is
+  present (name matching `/^sb-.+-auth-token(?:\.\d+)?$/`, whole or
+  chunked; the PKCE `-code-verifier` cookie doesn't count), call
+  `auth.getUser()` server-side. A failed or invalid session is treated as
+  no session (the same as a private window, and still audited). A missing
+  session is not reported to Sentry; other failures are (e3d92e5).
 - **D6 IP hash**: new `auditIpHash(headers)` beside `hashClientIp` in
   `src/server/trusted/portal.ts`: HMAC-SHA256 with `PORTAL_IP_HMAC_KEY` over
   `'quote-audit:' + rateLimitSubject(ip)` (domain-separated from the
@@ -298,12 +306,13 @@ company's quotes` (plain text, so it fits PR #140's allowlist). Trusted
   `portal_token_approve` (still called by deployed `main` and other
   branches) doesn't set it.
 
-## Open questions
+## Open questions and decisions
 
-All answered. The coordinator asked the user (2026-12-11) whether to build
-with the plan's recommended defaults: block staff posting as "Customer"
-(yes), and the two-step order for removing the old send functions (yes).
-The user's answer, verbatim:
+One item is open: D1 (below). Everything else is answered. The
+coordinator asked the user (2026-12-11) whether to build with the plan's
+recommended defaults: block staff posting as "Customer" (yes), and the
+two-step order for removing the old send functions (yes). The user's
+answer, verbatim:
 
 > Yes please run the things and get PRs open so I can merge
 
@@ -318,9 +327,9 @@ The user's answer, verbatim:
   the old `send_quote(uuid, text)` and `rotate_quote_token(uuid, text)` stay
   callable by signed-in staff until the contract PR drops them; this PR's
   migration doesn't revoke them.
-- **D1 is not yet approved by name.** The user approved the build with the
-  recommended defaults but did not name D1 (service-role minting behind a
-  staff procedure, ADR 0019). It is built as planned. Merging waits for the
+- **Open: D1 is not yet approved by name.** The user approved the build
+  with the recommended defaults but did not name D1 (service-role minting
+  behind a staff procedure, ADR 0019). It is built as planned. Merging waits for the
   user's approval of D1 by name, logged in Decisions (header, "Merge
   precondition (D1)").
 
@@ -362,18 +371,20 @@ an unvetoed agent default; "no" otherwise, with the reason.
 - [ ] Middleware (none: existing `requireOrgPermission`)
 - [x] tRPC procedures (`quotes.send`, `quotes.retryDelivery`, `quotes.get`,
       new `quotes.recordPhoneApproval`)
-- [x] Routes / server functions (`/q/$token` wrappers)
+- [x] Routes / server functions (`/q/$token` wrappers, and
+      `src/routes/q/$token.tsx` itself: the conversation's `readOnlyNote`
+      for team accounts)
 - [x] UI components
 - [x] Stories
 - [x] Tests
-- [x] Sentry (spans already wrap the server functions; add capture for
-      failed session checks)
+- [x] Sentry (spans already wrap the server functions; failed session
+      checks are captured, except a missing session)
 - [x] Design record (`docs/quotes/ui.md`, shots)
 
 Security-gated paths touched: `supabase/migrations/**`,
 `src/integrations/trpc/**`, `src/integrations/organization/permissions.ts`,
-`src/server/**`, `src/routes/**` (no change expected to `q/$token.tsx`
-itself; its server functions live in `src/integrations/quotes/`).
+`src/server/**`, `src/routes/**` (`q/$token.tsx` passes `readOnlyNote` to
+the conversation; its server functions live in `src/integrations/quotes/`).
 The `security` agent gates the merge.
 
 Files this plan must **not** change (open PR #126): `CLAUDE.md`,
@@ -720,8 +731,10 @@ issuedIpHash })` → admin `rpc('send_quote_as' |
   - `requestAudit()`: reads `getRequestHeaders()`; `userAgent` from
     `user-agent`; `ipHash = auditIpHash(headers)`; `sessionUserId` = the
     `auth.getUser()` id from `createSupabaseServerClient()`, called only
-    when a cookie whose name starts with `sb-` and contains `-auth-token`
-    is present; any error → null and `Sentry.captureException`.
+    when a cookie name matches `/^sb-.+-auth-token(?:\.\d+)?$/` (a whole
+    or chunked session cookie, not the PKCE code verifier); any error →
+    null, and `Sentry.captureException` unless it is a missing session
+    (`isAuthSessionMissingError`), as built in e3d92e5.
   - `publicQuoteRequest` maps `Team accounts cannot decide` to the message
     "You're signed in to this company's team account. Customers accept or
     decline from their own link. If the customer approved by phone, an
@@ -915,6 +928,9 @@ Stories with `play` tests (all under `src/components/`):
 - `docs/database/tables/clients.md`: the `client_portal_users` guard and
   the missing `granted_by` (left to issue #46).
 - `docs/database/erd.md`: new token and quote columns, the new table.
+- `docs/database/seed.md`: the seed's quote links come from
+  `send_quote_as`, and approvals and declines go through
+  `portal_token_accept_quote` / `portal_token_decline_quote`.
 
 ### Acceptance criteria
 
@@ -961,8 +977,8 @@ Stories with `play` tests (all under `src/components/`):
 1. `Add quote approval guard plan` (planner): this file. Done.
 2. `Revise quote approval guard plan after audit round 1` (planner) and
    `Revise quote approval guard plan after audit round 2` (main agent):
-   done; a third revision records round 3, and a fourth the round 4
-   fixes.
+   done; a third revision records round 3, a fourth the round 4
+   fixes, and a fifth round 5 and its notes.
 3. `Add quote approval guard migration and database tests` (main agent):
    the migration file, the new pgTAP file, the four updated pgTAP files,
    `supabase/seed.sql`, and the `docs/database` changes under Docs. Done
@@ -1004,13 +1020,16 @@ Stories with `play` tests (all under `src/components/`):
    (implementer): trusted code, `quote-public.ts`, public server functions
    and schemas, `database-client.ts`, `quotes.send`/`retryDelivery`/`get`
    with `DeliverCtx`, remove `generateQuoteToken`, unit and procedure
-   tests.
+   tests. Done (e4f1e57, with review fixes in 74fadc0, f4ef96b, e3d92e5).
 6. `Add phone approval and approval source to quotes` (implementer):
    permission key, `quotes.recordPhoneApproval`, hook, `PhoneApprovalDialog`,
    `ApprovalSource`, `RequestWorkspace`/`requests.tsx` wiring,
-   `PublicQuote` states, stories with play tests.
+   `PublicQuote` states, stories with play tests. Done (a88e2fa, with
+   review fixes in d319893, 222e162, 66002ca).
 7. `Record quote approval screens` (main agent or implementer after the
-   running-app check): `docs/quotes/ui.md` section and shots.
+   running-app check): `docs/quotes/ui.md` section and shots. Not done:
+   it waits on step 4, because the running app needs the migration
+   applied.
 8. `Regenerate database messages` (whichever of this PR and PR #140 merges
    `main` second): `pnpm db:messages` and commit `messages.gen.ts`, so the
    new `raise` messages (D4, (11), (12)) are listed. #140's staleness test
@@ -1094,6 +1113,12 @@ opt-in) must, before any portal account can approve or decline:
   rows directly or only through a definer function tied to the opt-in;
 - keep the `client_portal_user_not_member` trigger.
 
+Issue #46's plan is open as PR #148 (`feat/customer-accounts`), and it
+plans to edit `supabase/tests/quote_approval_guard_test.sql` (this PR's
+file). Whichever of the two merges second merges `main` in and keeps both
+sets of assertions; the expand guard in that file stays until the
+contract PR flips it.
+
 ## Coordination with PR #142 (access control)
 
 - Catalog: add `quotes.record_phone_approval` (Quotes group, "Record a
@@ -1135,8 +1160,11 @@ opt-in) must, before any portal account can approve or decline:
   sets `approval_same_network`; the link's `recipient_email` shows if the
   link went to a staff address.
 - **Session check fails** (Auth outage, expired session): treated as no
-  session, audited the same way, reported to Sentry. Not a refusal, so a
-  customer with a stale cookie can still approve.
+  session and audited the same way. Reported to Sentry, except a missing
+  session (`isAuthSessionMissingError`), which is just a signed-out viewer.
+  Only session cookies (`/^sb-.+-auth-token(?:\.\d+)?$/`) trigger the
+  check. Not a refusal, so a customer with a stale cookie can still
+  approve.
 - **No `PORTAL_IP_HMAC_KEY` or no `X-Real-IP`**: no `quote_approval_networks`
   row and `approval_same_network` null; approval proceeds.
 - **Customer and office on one network** (customer visits the office): the
@@ -1144,8 +1172,9 @@ opt-in) must, before any portal account can approve or decline:
   "staff approved".
 - **Concurrent customer approval and phone approval**: both lock the quote;
   the second sees `approved` and gets `55000` (phone) or `P0002` (link
-  resolve requires `sent`). The dialog shows "This quote is no longer
-  waiting for approval" and refreshes.
+  resolve requires `sent`). The dialog shows the error ("This quote is no
+  longer waiting for approval"), and the quote view updates through its
+  polling.
 - **Phone approval on an expired or pulled-back quote**: `55000`, shown in
   the dialog.
 - **Request without contact email** (no client, no email):
@@ -1211,8 +1240,9 @@ The main agent also runs, through the Supabase MCP `execute_sql`, each of
 `supabase/tests/quote_approval_guard_test.sql`,
 `quote_send_merge_test.sql`, `quote_request_link_test.sql`,
 `quote_conversation_test.sql` and `quote_line_frequency_test.sql`; each
-must print only `ok` lines ending in `1..N`. (Once PR #139 lands, CI runs
-them too.)
+must print only `ok` lines ending in `1..N`. CI already runs the pgTAP
+files: this branch merged `origin/chore/ci-database-tests` (PR #139) at
+8360866, so until #139 merges this PR's diff also shows #139's commits.
 
 ## Verification
 
@@ -1339,6 +1369,34 @@ Audits the plan as built, including Q-E and the user's go-ahead.
   `approved_by_user_id` is described as the phone approver (66002ca);
   ADR 0019 says a staff member is refused at accept and decline only while
   signed in (with this log).
+
+### Round 5 (`plan-auditor`): pass
+
+Audits the plan as built, after the review fixes. No blocking findings.
+
+- **Non-blocking, adopted** (this commit):
+  - The merge precondition now says that, once D1 is approved, ADR 0019
+    and its row in `docs/database/decisions/README.md` become Accepted
+    with the date, and that a rejected D1 means stopping to re-plan.
+  - D5, the trusted-code section and the "Session check fails" unhappy
+    path described the old cookie test and Sentry reporting; they now
+    describe e3d92e5 (session cookies matching
+    `/^sb-.+-auth-token(?:\.\d+)?$/`; a missing session isn't reported).
+  - Layers touched: `src/routes/q/$token.tsx` does change (`readOnlyNote`).
+  - The Verify command notes that CI already runs pgTAP, and that the diff
+    shows PR #139's commits (merged at 8360866) until #139 merges.
+  - Commits steps 5 and 6 are marked done; step 7 waits on step 4.
+  - The "Open questions and decisions" section leads with D1 as the one
+    open item.
+  - The "Concurrent customer approval and phone approval" path says the
+    dialog shows the error and the view updates through polling (wording
+    only; no code change).
+  - Verified facts count open PRs as #112, #126 and #136 to #149; the
+    Handover section mentions PR #148, which plans to edit
+    `quote_approval_guard_test.sql`.
+  - The Docs list adds `docs/database/seed.md`.
+- **Unresolved**: none in the plan. D1's approval by name and Commits
+  step 4 are open, so Status stays short of `implemented`.
 
 ## Scope-change log
 
