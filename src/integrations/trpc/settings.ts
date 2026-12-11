@@ -53,25 +53,6 @@ const profileFields = z
   })
   .partial()
 
-type OrgRow = {
-  id: string
-  name: string
-  slug: string
-  timezone: string
-  currency: string
-  country: string
-  email: string | null
-  phone: string | null
-  address_line1: string | null
-  address_line2: string | null
-  city: string | null
-  region: string | null
-  postal_code: string | null
-  logo_path: string | null
-  settings: unknown
-  updated_at: string
-}
-
 export const settingsRouter = {
   /** The active organization's profile and parsed settings. Any member can read it (RLS). */
   get: organizationProcedure.query(async ({ ctx }) => {
@@ -84,14 +65,13 @@ export const settingsRouter = {
     if (!data) {
       throw notFound('Organization')
     }
-    const row = data as OrgRow
-    const logoUrl = await resolveLogoUrl(row.logo_path, async (path) => {
+    const logoUrl = await resolveLogoUrl(data.logo_path, async (path) => {
       const signed = await ctx.supabase.storage
         .from('org-files')
         .createSignedUrl(path, 60 * 60)
       return signed.data?.signedUrl ?? null
     })
-    const { settings, ...profile } = row
+    const { settings, ...profile } = data
     return {
       ...profile,
       logo_url: logoUrl,
