@@ -4,7 +4,7 @@
 - **Tier**: full (every schema file, the hosted project's migration
   history, and the security-gated paths `supabase/migrations/**` and
   `src/server/**`)
-- **Status**: draft
+- **Status**: audited
 - **Confidence**: 95%, because the user approved the flatten and the
   history-only rollout, the coordinator relayed the defaults the user
   accepted (later-added columns go inside `create table`), and the repo and
@@ -59,8 +59,9 @@ Agent defaults (minor; the user may veto them):
 - **D3**: The superseded fix-file headers, the history narration in
   comments ("Same as 2026… except") and the repeated `revoke`/`grant` after a
   `create or replace` go. "Why" comments stay, taken from the final
-  definition. Function bodies are otherwise copied byte for byte from their
-  final definition, so no behaviour can change.
+  definition. Function bodies, including every comment inside `$$ … $$`,
+  are copied byte for byte from their final definition (the fingerprint
+  hashes them), so no behaviour can change.
 - **D4**: Five pgTAP files named after fix migrations (rather than a
   feature) are renamed
   (`git mv`; contents unchanged except comments that cite file names):
@@ -264,7 +265,8 @@ migration or test file names; they cite the domain file instead.
    and the comments in test files that cite migration names.
 4. `Point comments and docs at the domain files` (main agent): code
    comments, `docs/database` README and tables, ADR 0019.
-5. `Record the flatten audit and review verdicts` (main agent).
+5. `Record the flatten audit and review verdicts` (main agent). Sets the
+   Status to `implemented` once the review passes.
 6. (After Eric's yes, before the merge) the hosted history repair, step 8
    below. It is not a commit; the PR body and this plan record when it ran.
 
@@ -329,7 +331,9 @@ so it doesn't void their passes (the reviewer re-checks the diff if asked).
   `optimizer_apply_results_test.sql`. Whichever lands second resolves the
   conflicts. #137 edits `review_fixes_test.sql`, which D4 renames; after a
   merge, check its edit sits in `billing_scheduling_test.sql`.
-- **Old branches** `features/public-request` and `features/teams` carry a
+- **Old branches** `claude/quirky-sagan-fdf9td` and
+  `features/minor-connections` carry copies of files now on `main`, and
+  `features/public-request` and `features/teams` carry a
   `20261030220000_member_performance.sql` that was never applied (the hosted
   history doesn't have it). They are abandoned; nothing here changes for
   them.
@@ -401,6 +405,20 @@ bash /mnt/project-files/flatten/prove.sh .
   (above).
 - **Pre-existing**: Supabase Preview fails on `main` because of Nick's
   remote-only version.
+
+### Round 3 (`plan-auditor`): pass, confidence high
+
+- **Non-blocking, adopted**: `prove.sh` reads the trailing files only when
+  it needs them and now covers #137's `20261211142218` as well as Nick's
+  (the coordinator asked for the same); D3 says comments inside bodies stay
+  byte for byte; the two other old branches are listed; Commit 5 sets
+  `implemented`.
+- **Non-blocking, noted for the PR**: #139, #140, #136 and #137 also touch
+  `docs/database/README.md` or `tables/*.md`, so whichever lands second
+  resolves those conflicts; provenance lines are re-pointed rather than
+  dropped (both meet E-08); the repair's payload size and dollar tag are
+  checked before asking Eric; the unit-only Verify command is explained in
+  the PR's Definition of done (no UI or stories change).
 
 ### Round 2 (`plan-auditor`): needs-changes, confidence high
 
