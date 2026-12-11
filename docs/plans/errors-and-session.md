@@ -4,7 +4,7 @@
 
 - **Slugs / branches**: `ui-lost-edits` / `fix/ui-lost-edits`, `errors-and-session` / `fix/errors-and-session`, `portal-hardening` / `fix/portal-hardening`
 - **Tier**: full (tRPC, routes, server and deploy changes; all three touch security-gated paths → `security` gates each merge)
-- **Status**: approved (2026-12-10; user waived a 4th audit round after round 3)
+- **Status**: implemented (2026-12-11; user waived a 4th audit round after round 3)
 - **Confidence**: 95%. The behaviour choices rest on the user's 11 recorded decisions and on repo facts verified by me and the auditor (wave 1 is schema-free: the auditor checked every item against existing procedures, columns and settings). Remaining assumptions are listed and are minor UI choices.
 
 ## Original request
@@ -206,6 +206,12 @@ Definition of done per PR: the verify command on the PR head in the main checkou
 
 - **Non-blocking adopted**: U-20 no-membership redirect; D4 lazy queries + placeholder; D2 billing tab and map sizing; `docs/quotes/ui.md`; PR 2 design notes; I-04/properties commit; U-10 filter; Playwright note. Noted: moving onboarding defaults out of `mocks` (audit dead-code batch).
 - **Escalation**: three rounds reached; escalated to the user. **User waived a 4th round (2026-12-10)** and asked to see the plan.
+
+### Implementation review (2026-12-11)
+
+- `reviewer`: needs-changes on the first pass (U-19, U-08 and U-06 had no tests); fixed with helper unit tests; second pass: pass. Remaining non-blocking: no component or story test for the React wiring; `NotesTab` still saves fire-and-forget; `clients.update` has no `onError` rollback (pre-existing).
+- `security`: pass on both passes, no findings.
+- CI: one storybook run failed on an unrelated RouteBuilder timing check and passed on the single re-run.
 
 ## Scope-change log
 
