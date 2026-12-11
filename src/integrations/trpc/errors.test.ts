@@ -57,6 +57,48 @@ describe('dbError', () => {
     expect(error.message).not.toMatch(/"|table/)
   })
 
+  it.each([
+    [
+      '42501',
+      'must be owner of table clients',
+      'You do not have permission to do that',
+    ],
+    [
+      '22023',
+      'time zone "Mars/Olympus" not recognized',
+      'Some of the values are not valid',
+    ],
+    ['23505', 'quote not found', 'That conflicts with existing data'],
+    [
+      '22023',
+      'boundary is not valid GeoJSON: unknown type',
+      'Some of the values are not valid',
+    ],
+  ])(
+    'replaces %s %s, which none of our raises gives under that code',
+    (code, message, generic) => {
+      expect(dbError({ message, code })).toMatchObject({ message: generic })
+    },
+  )
+
+  it('fills the values of one of our messages', () => {
+    expect(
+      dbError({ message: 'this visit is already completed', code: '55000' }),
+    ).toMatchObject({
+      code: 'CONFLICT',
+      message: 'this visit is already completed',
+    })
+  })
+
+  it('lets an override win over one of our messages', () => {
+    expect(
+      dbError(
+        { message: 'only a sent quote can be pulled back', code: '55000' },
+        { CONFLICT: 'Reload and try again' },
+      ),
+    ).toMatchObject({ code: 'CONFLICT', message: 'Reload and try again' })
+  })
+
   it('lets a caller override the message per code', () => {
     expect(
       dbError(

@@ -1,5 +1,7 @@
 import { TRPCError } from '@trpc/server'
 
+import { isOwnRaise } from './db-messages/match'
+
 type ErrorCode = TRPCError['code']
 
 // The one mapping from Postgres (supabase-js) error codes to tRPC codes:
@@ -31,14 +33,12 @@ const GENERIC: Partial<Record<ErrorCode, string>> = {
   BAD_REQUEST: 'Some of the values are not valid',
 }
 
-// Messages Postgres writes itself (constraint, RLS and grant failures) name
-// tables and constraints. Messages our SQL functions raise never match this.
-const SYSTEM_MESSAGE =
-  /violates|permission denied|row-level security|query returned|relation "|constraint "|invalid input|out of range|overflow|too long/i
-
-// Clients see the message only when one of our SQL functions raised it on
-// purpose; otherwise a short generic message per code. `messages` overrides
-// the message for a code. The original error is always the cause, for Sentry.
+// Clients see a database message only when it is one of ours: a message our
+// SQL functions raise on purpose, listed in db-messages/messages.gen.ts
+// (regenerate with `pnpm db:messages`), under the same SQLSTATE. Anything
+// else, such as Postgres's own messages naming tables and constraints, gets a
+// short generic message per code. `messages` overrides the message for a code.
+// The original error is always the cause, for Sentry.
 export function dbError(
   error: { message: string; code?: string },
   messages: Partial<Record<ErrorCode, string>> = {},
@@ -48,9 +48,9 @@ export function dbError(
     messages[code] ??
     (code === 'INTERNAL_SERVER_ERROR'
       ? 'Database error'
-      : SYSTEM_MESSAGE.test(error.message)
-        ? GENERIC[code]
-        : error.message)
+      : isOwnRaise(error.code, error.message)
+        ? error.message
+        : GENERIC[code])
   return new TRPCError({ code, message, cause: error })
 }
 
