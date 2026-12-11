@@ -47,3 +47,14 @@ it('returns the initial fallback for a missing reference', async () => {
   expect((await getPortal('acme')).logo_url).toBeNull()
   expect(state.sign).not.toHaveBeenCalled()
 })
+it('does not sign a logo path outside the organization', async () => {
+  state.logo = 'other-org/branding/x.png'
+  expect((await getPortal('acme')).logo_url).toBeNull()
+  state.logo = 'org/private/secret.png'
+  expect((await getPortal('acme')).logo_url).toBeNull()
+  expect(state.sign).not.toHaveBeenCalled()
+})
+it('signs the organization own branding path', async () => {
+  state.logo = 'org/branding/x.png'
+  expect((await getPortal('acme')).logo_url).toBe('signed:org/branding/x.png')
+})
