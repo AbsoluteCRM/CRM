@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { localToday, orgTimezone } from './client-history'
 import { dbError, notFound } from './errors'
+import { hasChanges } from './patch'
 import { protectedProcedure, requireOrgPermission } from './init'
 import {
   generateInviteToken,
@@ -120,13 +121,7 @@ export const teamsRouter = {
             .max(30)
             .optional(),
         })
-        .refine(
-          (v) =>
-            v.role !== undefined ||
-            v.status !== undefined ||
-            v.certifications !== undefined,
-          { message: 'Nothing to update' },
-        ),
+        .refine(hasChanges('memberId'), { message: 'Nothing to update' }),
     )
     .mutation(async ({ ctx, input }) => {
       const { memberId, role, status, certifications } = input
@@ -140,11 +135,9 @@ export const teamsRouter = {
         })
       }
       const patch = {
-        ...(role !== undefined && { role }),
-        ...(status !== undefined && { status }),
-        ...(certifications !== undefined && {
-          certifications: [...new Set(certifications)],
-        }),
+        role,
+        status,
+        certifications: certifications && [...new Set(certifications)],
       }
       const { data, error } = await ctx.supabase
         .from('organization_members')

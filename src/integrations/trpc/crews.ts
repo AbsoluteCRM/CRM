@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { dbError, notFound } from './errors'
+import { blankToNull, hasChanges } from './patch'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { assertInOrg } from './scope'
 
@@ -59,18 +60,14 @@ export const crewsRouter = {
           name: z.string().trim().min(1).max(100).optional(),
           vehicle: z.string().trim().max(200).nullable().optional(),
         })
-        .refine((v) => v.name !== undefined || v.vehicle !== undefined, {
-          message: 'Nothing to update',
-        }),
+        .refine(hasChanges('crewId'), { message: 'Nothing to update' }),
     )
     .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase
         .from('crews')
         .update({
-          ...(input.name !== undefined && { name: input.name }),
-          ...(input.vehicle !== undefined && {
-            vehicle: input.vehicle || null,
-          }),
+          name: input.name,
+          vehicle: blankToNull(input.vehicle),
         })
         .eq('organization_id', ctx.organizationId)
         .eq('id', input.crewId)

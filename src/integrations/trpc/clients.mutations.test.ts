@@ -210,8 +210,11 @@ describe('client address (billing_* columns)', () => {
     postal_code: 't3g 2r2',
     country: 'ca',
   }
+  // The body as postgrest-js sends it: JSON drops undefined fields.
   const write = (name: string) =>
-    fake.calls.find((c) => c[0] === name)?.[1] as Record<string, unknown>
+    JSON.parse(
+      JSON.stringify(fake.calls.find((c) => c[0] === name)?.[1]),
+    ) as Record<string, unknown>
 
   it('saves an address with a new client', async () => {
     fake.result = { data: { id: CLIENT }, error: null }

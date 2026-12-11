@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { dbError, notFound } from './errors'
+import { blankToNull, hasChanges } from './patch'
 import { clientHistoryRouter } from './client-history'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { getGeocoder } from '#/server/geo'
@@ -98,9 +99,6 @@ const phoneField = z
   .max(40)
   .transform((v) => (v ? fmtPhone(v) : v))
   .optional()
-
-const blankToNull = (v: string | null | undefined) =>
-  v === undefined ? undefined : v || null
 
 // Trimmed + lowercased to match the DB's `email = lower(email)` check; blank normalizes to null.
 const emailField = z
@@ -207,36 +205,19 @@ export const clientsRouter = {
           /** Null removes the address. */
           address: clientAddressInput.nullable().optional(),
         })
-        .refine(
-          (v) =>
-            v.display_name !== undefined ||
-            v.kind !== undefined ||
-            v.status !== undefined ||
-            v.email !== undefined ||
-            v.phone !== undefined ||
-            v.notes !== undefined ||
-            v.company_name !== undefined ||
-            v.address !== undefined,
-          { message: 'Nothing to update' },
-        ),
+        .refine(hasChanges('clientId'), { message: 'Nothing to update' }),
     )
     .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase
         .from('clients')
         .update({
-          ...(input.display_name !== undefined && {
-            display_name: input.display_name,
-          }),
-          ...(input.kind !== undefined && { kind: input.kind }),
-          ...(input.status !== undefined && { status: input.status }),
-          ...(input.email !== undefined && { email: input.email || null }),
-          ...(input.phone !== undefined && { phone: input.phone || null }),
-          ...(input.notes !== undefined && {
-            notes: input.notes || null,
-          }),
-          ...(input.company_name !== undefined && {
-            company_name: input.company_name || null,
-          }),
+          display_name: input.display_name,
+          kind: input.kind,
+          status: input.status,
+          email: blankToNull(input.email),
+          phone: blankToNull(input.phone),
+          notes: blankToNull(input.notes),
+          company_name: blankToNull(input.company_name),
           ...(input.address !== undefined && billingColumns(input.address)),
         })
         .eq('organization_id', ctx.organizationId)
@@ -274,14 +255,14 @@ export const clientsRouter = {
       )
       .mutation(async ({ ctx, input }) => {
         const fields = {
-          name: blankToNull(input.name) ?? null,
+          name: input.name || null,
           address_line1: input.address_line1,
-          address_line2: blankToNull(input.address_line2) ?? null,
+          address_line2: input.address_line2 || null,
           city: input.city,
-          region: blankToNull(input.region) ?? null,
-          postal_code: blankToNull(input.postal_code) ?? null,
+          region: input.region || null,
+          postal_code: input.postal_code || null,
           country: input.country,
-          access_notes: blankToNull(input.access_notes) ?? null,
+          access_notes: input.access_notes || null,
           lot_size_sqft: input.lot_size_sqft ?? null,
         }
         const geocoded = await geocodeForSave(toAddress(fields))
@@ -309,13 +290,7 @@ export const clientsRouter = {
             city: propertyFields.city.optional(),
             country: propertyFields.country.optional(),
           })
-          .refine(
-            ({ propertyId: _id, ...rest }) =>
-              Object.values(rest as Record<string, unknown>).some(
-                (v) => v !== undefined,
-              ),
-            { message: 'Nothing to update' },
-          ),
+          .refine(hasChanges('propertyId'), { message: 'Nothing to update' }),
       )
       .mutation(async ({ ctx, input }) => {
         const current = await ctx.supabase
