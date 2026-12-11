@@ -93,3 +93,20 @@ already on the job).
 `src/components/crm/RouteMap.tsx`.
 
 **Shots** (drawer and the original single-route map): pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/jobs-desktop-routes.png` and `shots/jobs-desktop-drawer-route.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
+
+## Drawer drafts, crew picker and photos
+
+- The Overview and "Photos & completion" panels stay mounted, so a typed date,
+  time, completion note or picked photo survives switching tabs. Closing the
+  drawer (X, backdrop or Escape) with unsaved edits asks "Discard unsaved
+  changes?". Escape first blurs the focused field so blur-saved fields save.
+- The crew select hides disabled crews (they take no new work). The visit's
+  current crew stays listed even if it is disabled, so the select never goes
+  blank.
+- Before-/after-photo previews are released when a photo is removed or the
+  drawer closes, and choosing the same file again works.
+- Completing a job from the drawer sends the typed completion notes; leaving
+  the box untouched keeps the existing notes.
+
+**Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
+(`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).

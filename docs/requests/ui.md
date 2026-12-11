@@ -128,3 +128,21 @@ for the `monthly` unit, replacing the former “per job” option. Monthly
 services remain available to internal Requests and its quote workflow; the
 internal request list does not add a pricing-unit column. Pricing units are
 independent of the service's visit frequency.
+
+## Linking to a request
+
+`/requests?id=<request id>` opens that request's drawer. If the default "Open"
+filter would hide it (for example a rejected or converted request), the list
+switches to "All". Links from the header search, the notification menu and the
+dashboard use this.
+
+## Header search
+
+The header search box is backed by the company's real clients and requests and
+links to them (`/clients?id=` and `/requests?id=`). It is shown only to roles
+that can manage clients or requests, its lists load when the box is first
+focused, and its placeholder no longer mentions jobs. Workers do not see it.
+
+**Code**: `src/routes/_authed/requests.tsx`,
+`src/components/requests/RequestsPanel.tsx`,
+`src/components/layout/Header.tsx`, `src/components/layout/global-search.ts`.

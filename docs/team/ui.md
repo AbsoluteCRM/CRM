@@ -79,3 +79,12 @@ Captured locally on 2026-10-21 in the running app with dedicated test organizati
 Running-app checks passed for wrong-account rejection, no membership before the explicit Accept click, existing-user acceptance, active-team selection for a multi-org user, replay rejection, malformed links, provider-failure fallback, and new-account acceptance. Signup's confirmation-required response and subsequent confirmation were simulated for the dedicated new account; a real confirmation-email callback is not claimed verified. Separate live database checks rejected cross-tenant writes and expired/rotated/reused tokens, then accepted the current token.
 
 The real Resend API accepted a team invitation from the configured sender to its documented `delivered+crm-invite-test@resend.dev` test mailbox. This verifies API/sender acceptance, not delivery to a personal inbox. All other browser-test email calls were intercepted locally. The invitation response returned `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+
+## Archiving a crew
+
+The archive confirmation checks the crew's history and, when it has upcoming
+routes, shows a warning ("This crew has N upcoming routes") before the
+Archive crew button. If the history can't be loaded the dialog works as
+before, without the warning.
+
+**Code**: `src/components/team/CrewBuilder.tsx` (`ArchiveCrewModal`).

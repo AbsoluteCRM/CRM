@@ -179,3 +179,24 @@ Existing catalog-backed lines show their saved cadence. This supersedes the
 earlier catalog design that allowed several frequency badges on one service.
 
 See the [single service frequency plan](../plans/single-service-frequency.md).
+
+## 2026-12-10 — Lost-edit fixes: agent defaults D1 to D6
+
+These small choices were made by the implementing agent in the lost-edit fixes
+([plan](../plans/ui-lost-edits.md)); the user may veto them.
+
+- **D1**: until crew notes can be written per visit, the calendar's "Notes for
+  the crew" is read-only for workers with the hint "Ask the office to change
+  crew notes", and completing from the calendar never writes or blanks
+  completion notes (`jobs.complete` takes optional notes).
+- **D2**: Settings and the job drawer keep their tab panels mounted (hidden) so
+  drafts survive tab switches; the Subscription tab still mounts only for
+  billing managers; leaving or closing with unsaved edits asks to confirm.
+- **D3**: the dashboard "New request" button links to Requests (no create
+  screen exists); `?new=true` is dropped.
+- **D4**: header search uses the real clients and requests lists, is shown only
+  to roles that manage clients or requests, loads on first focus, and no longer
+  mentions jobs.
+- **D5**: onboarding's team-size question is removed because nothing stores it.
+- **D6**: the job drawer's crew picker hides disabled crews except the visit's
+  current crew.

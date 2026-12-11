@@ -62,3 +62,20 @@ Calgary coordinates. No server procedure is called.
 `src/components/calendar/RouteMap.tsx`, and `src/components/map/`.
 
 **Shots**: pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/calendar-desktop-route-map.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
+
+## Updating a stop
+
+The success toast ("moved", "marked completed", "updated") shows only after the
+save succeeds. If it fails, the error shows as a warning toast and the modal
+stays open with what was typed. Completing a stop from the calendar never
+writes or blanks completion notes. Workers see "Notes for the crew" read-only
+with the hint "Ask the office to change crew notes." until crew notes become a
+per-visit worker-writable field (a later change).
+
+"New job" opens the (demo-only) job form only for people who can manage jobs,
+including from `?new`, and saving it says "Demo only, not saved to your
+company".
+
+**Code**: `src/routes/_authed/calendar.tsx`,
+`src/components/calendar/WeekCalendar.tsx`,
+`src/components/calendar/StopUpdateModal.tsx`.
