@@ -3,17 +3,22 @@
 - **Slug / branch**: `quote-approval-guard` / `feat/quote-approval-guard`
 - **Tier**: full. It changes schema, functions and grants, trusted server
   code, tRPC procedures, the public `/q/$token` route and staff UI.
-- **Status**: approved (audit round 3 passed; the user approved building
-  with the recommended defaults on 2026-12-11, see "Open questions")
-- **Confidence**: 95%. The approach (option 2) is the user's choice, and the
+- **Status**: approved for building (audit round 3 passed; the user
+  approved building with the recommended defaults on 2026-12-11, see "Open
+  questions"). Not `implemented` until the merge precondition below holds.
+- **Confidence**: 90%. The approach (option 2) is the user's choice, and the
   facts below were read from the repo and from the live database
   (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema` grants, read
   only on 2026-12-11). The user answered both open questions (Q-E: block
   staff posting as "Customer"; the window: keep the two-step order). The
-  agent defaults (D1 to D16) stand as written. **D1 still awaits the user's
-  explicit approval at review**: it is a service-role call behind a staff
-  procedure (ADR 0019), an exception to the CLAUDE.md tenancy rule, and the
-  user's go-ahead did not name it.
+  agent defaults (D1 to D16) stand as written. **Confidence is capped below
+  95% by D1**: a service-role call behind a staff procedure (ADR 0019), an
+  exception to the CLAUDE.md tenancy rule, which the user's go-ahead did not
+  name. It is also capped by the Assumptions rows still marked unconfirmed.
+- **Merge precondition (D1)**: the user approves D1 by name, and that
+  approval (their words and the date) is logged in Decisions. Until then
+  the PR stays a draft, Status stays short of `implemented`, and the merge
+  gate is not met, whatever the reviewer and security gate return.
 - **Plan-mode file**: none. Written by a planning subagent in the worktree
   `/home/user/wt-quote-approval-guard`.
 - **Two PRs (expand, then contract)**: this PR adds the new functions beside
@@ -310,8 +315,9 @@ The user's answer, verbatim:
   migration doesn't revoke them.
 - **D1 is not yet approved by name.** The user approved the build with the
   recommended defaults but did not name D1 (service-role minting behind a
-  staff procedure, ADR 0019). It is built as planned and awaits the user's
-  explicit approval at review.
+  staff procedure, ADR 0019). It is built as planned. Merging waits for the
+  user's approval of D1 by name, logged in Decisions (header, "Merge
+  precondition (D1)").
 
 ## Assumptions
 
@@ -973,6 +979,10 @@ new fields, plus a sent-quote story with and without the permission.
 Q-E's parts go with the commit of their layer: its function in step 3,
 its trusted code and server function in step 5, and the `/q` composer in
 step 6.
+
+No step here takes the PR out of draft or marks the plan `implemented`
+until the user has approved D1 by name and it is logged in Decisions
+(header, "Merge precondition (D1)").
 
 ## Contract PR (`db/quote-approval-guard-contract`)
 
