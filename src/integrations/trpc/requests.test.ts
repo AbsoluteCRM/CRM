@@ -401,6 +401,7 @@ describe('portal.submit', () => {
     })
     expect(verify).not.toHaveBeenCalled()
     expect(state.rpcCalls).toHaveLength(0)
+    expect(state.adminCalls).toHaveLength(0)
   })
 
   it('rejects a filled honeypot without calling the database', async () => {
