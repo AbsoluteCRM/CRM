@@ -111,3 +111,16 @@ already on the job).
 
 **Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
 (`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).
+
+## Schedule a job
+
+The Dashboard’s **Schedule job** and the Calendar and Jobs **New job** buttons open
+the same modal. Office users can select an active client and one of that
+client’s service addresses. **New client** opens an inline form with name, type,
+and optional phone and email. **Add address** opens the shared address fields
+for the selected client. Each successful save selects the new record and keeps
+the scheduling draft open. Failed saves retain the entered values for retry.
+
+Client and address saves use the active organization’s existing client and
+property procedures. Services and crews are labeled as sample data. The
+**Schedule job** button is disabled while appointment saving is unavailable.
