@@ -104,7 +104,7 @@ const portal: Portal = {
       default_price_cents: 6500,
       default_duration_minutes: 30,
       color: '#7d5ba6',
-      frequency: 'one_time',
+      frequency: 'as_needed',
       season_start_month: 11,
       season_end_month: 3,
     },
@@ -146,6 +146,10 @@ export const FullPage: Story = {
       0,
     )
     await expect(page().getByText('$199.98')).toBeVisible()
+    const snowService = page()
+      .getByRole('heading', { name: /Snow Removal/ })
+      .closest('li')!
+    await expect(within(snowService).getByText(/As needed/)).toBeVisible()
   },
 }
 

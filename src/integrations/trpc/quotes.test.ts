@@ -615,20 +615,40 @@ describe('quotes writes', () => {
     ])
   })
 
-  it('uses the active organization service frequency for a new quote line', async () => {
-    state.results.services = [{ data: { frequency: 'weekly' }, error: null }]
+  it.each(['weekly', 'as_needed'])(
+    'uses the active organization service frequency %s for a new quote line',
+    async (frequency) => {
+      state.results.services = [{ data: { frequency }, error: null }]
+      state.results.quote_line_items = [
+        { data: [], error: null },
+        { data: { id: LINE }, error: null },
+        { data: { id: LINE }, error: null },
+      ]
+      await caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE })
+
+      expect(state.calls).toContainEqual([
+        'services.eq',
+        'organization_id',
+        ORG,
+      ])
+      expect(state.calls).toContainEqual(['services.eq', 'id', SERVICE])
+      expect(state.calls).toContainEqual([
+        'quote_line_items.insert',
+        expect.objectContaining({ service_id: SERVICE, frequency }),
+      ])
+    },
+  )
+
+  it('accepts the as-needed frequency on a custom quote line', async () => {
     state.results.quote_line_items = [
       { data: [], error: null },
       { data: { id: LINE }, error: null },
       { data: { id: LINE }, error: null },
     ]
-    await caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE })
-
-    expect(state.calls).toContainEqual(['services.eq', 'organization_id', ORG])
-    expect(state.calls).toContainEqual(['services.eq', 'id', SERVICE])
+    await caller().quotes.upsertLine({ ...lineInput, frequency: 'as_needed' })
     expect(state.calls).toContainEqual([
       'quote_line_items.insert',
-      expect.objectContaining({ service_id: SERVICE, frequency: 'weekly' }),
+      expect.objectContaining({ service_id: null, frequency: 'as_needed' }),
     ])
   })
 

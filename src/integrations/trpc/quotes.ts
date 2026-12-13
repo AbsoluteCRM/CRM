@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import { SERVICE_FREQUENCIES } from '#/integrations/services/types'
 
 import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
@@ -313,7 +314,7 @@ export const quotesRouter = {
           quantity: z.number().positive().max(99999999).multipleOf(0.01),
           unitPriceCents: z.number().int().min(0).max(MAX_CENTS),
           isOptional: z.boolean(),
-          frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
+          frequency: z.enum(SERVICE_FREQUENCIES),
           seasonStartMonth: z.number().int().min(1).max(12).nullable(),
           seasonEndMonth: z.number().int().min(1).max(12).nullable(),
           taxRateIds: z.array(z.uuid()).max(10),

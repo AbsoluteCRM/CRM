@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import { SERVICE_FREQUENCIES } from '#/integrations/services/types'
 
 import { localToday, orgTimezone } from './client-history'
 import { dbError, notFound } from './errors'
@@ -52,7 +53,7 @@ const fields = {
   default_duration_minutes: z.number().int().min(1).max(1440).nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   equipment: z.array(z.string().trim().min(1).max(100)).max(50),
-  frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
+  frequency: z.enum(SERVICE_FREQUENCIES),
   // Both months or neither; start after end wraps over new year.
   season_start_month: month.nullable(),
   season_end_month: month.nullable(),
