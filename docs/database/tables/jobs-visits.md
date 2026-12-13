@@ -1,8 +1,7 @@
 # Jobs & visits
 
-A **job** is an agreement to do work at a property. It is either one-off or
-recurring (iCal RRULE). A **visit** is one concrete trip to the property on a
-given day. Visits are what crews get routed to, what workers complete, and
+A **job** is an agreement to do work at a property. It is either one-off, recurring (iCal RRULE), or as needed. A **visit** is one concrete trip to the property on a
+given day. Standing as-needed work keeps the job open and creates a visit on explicit route deployment. Visits are what crews get routed to, what workers complete, and
 what invoices bill. Recurring jobs **materialize** visits a rolling N weeks
 ahead (see [ADR 0005](../decisions/0005-rrule-materialized-visits.md)).
 
@@ -12,7 +11,7 @@ Standard columns are described in the [README](../README.md#conventions).
 
 | Enum               | Values                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------- |
-| `job_kind`         | `one_off`, `recurring`                                                                    |
+| `job_kind`         | `one_off`, `recurring`, `as_needed`                                                       |
 | `job_status`       | `active`, `on_hold`, `completed`, `cancelled`                                             |
 | `job_billing_mode` | `per_visit`, `periodic`                                                                   |
 | `billing_period`   | `monthly` (more may be added)                                                             |
@@ -79,33 +78,51 @@ API inserts.
 
 ## `visits`
 
-| Column                   | Type           | Null | Default       | Notes                                                                                    |
-| ------------------------ | -------------- | ---- | ------------- | ---------------------------------------------------------------------------------------- |
-| `job_id`                 | `uuid`         | no   |               | Composite FK → `jobs`, on delete cascade                                                 |
-| `property_id`            | `uuid`         | no   |               | Composite FK → `properties`. Copied from the job so routing needs no join                |
-| `occurrence_date`        | `date`         | yes  |               | The RRULE date this visit came from. Null for manually added visits                      |
-| `status`                 | `visit_status` | no   | `'scheduled'` |                                                                                          |
-| `scheduled_date`         | `date`         | yes  |               | Day it will happen (org timezone). Null only when `unscheduled` (check)                  |
-| `window_start`           | `timestamptz`  | yes  |               | Arrival window, resolved to instants in the org timezone                                 |
-| `window_end`             | `timestamptz`  | yes  |               | Check `> window_start`                                                                   |
-| `duration_minutes`       | `integer`      | no   |               | Check `> 0`. Expected time on site, fed to the optimizer                                 |
-| `is_exception`           | `boolean`      | no   | `false`       | Set when a person moves or edits a generated visit. Regeneration never touches it        |
-| `instructions`           | `text`         | yes  |               | Visit-specific additions to the job instructions                                         |
-| `actual_start`           | `timestamptz`  | yes  |               | Set when the crew starts                                                                 |
-| `actual_end`             | `timestamptz`  | yes  |               | Check `>= actual_start`, and requires `actual_start` (constraint `visits_actuals_check`) |
-| `completed_by_member_id` | `uuid`         | yes  |               | Composite FK → `organization_members`                                                    |
-| `completion_notes`       | `text`         | yes  |               |                                                                                          |
+| Column                   | Type           | Null | Default       | Notes                                                                                         |
+| ------------------------ | -------------- | ---- | ------------- | --------------------------------------------------------------------------------------------- |
+| `job_id`                 | `uuid`         | no   |               | Composite FK → `jobs`, on delete cascade                                                      |
+| `property_id`            | `uuid`         | no   |               | Composite FK → `properties`. Copied from the job so routing needs no join                     |
+| `occurrence_date`        | `date`         | yes  |               | The RRULE date this visit came from. Null for manually added visits                           |
+| `standing_service_date`  | `date`         | yes  |               | Original date for a visit generated from a standing job. It stays fixed when the visit moves. |
+| `status`                 | `visit_status` | no   | `'scheduled'` |                                                                                               |
+| `scheduled_date`         | `date`         | yes  |               | Day it will happen (org timezone). Null only when `unscheduled` (check)                       |
+| `window_start`           | `timestamptz`  | yes  |               | Arrival window, resolved to instants in the org timezone                                      |
+| `window_end`             | `timestamptz`  | yes  |               | Check `> window_start`                                                                        |
+| `duration_minutes`       | `integer`      | no   |               | Check `> 0`. Expected time on site, fed to the optimizer                                      |
+| `is_exception`           | `boolean`      | no   | `false`       | Set when a person moves or edits a generated visit. Regeneration never touches it             |
+| `instructions`           | `text`         | yes  |               | Visit-specific additions to the job instructions                                              |
+| `actual_start`           | `timestamptz`  | yes  |               | Set when the crew starts                                                                      |
+| `actual_end`             | `timestamptz`  | yes  |               | Check `>= actual_start`, and requires `actual_start` (constraint `visits_actuals_check`)      |
+| `completed_by_member_id` | `uuid`         | yes  |               | Composite FK → `organization_members`                                                         |
+| `completion_notes`       | `text`         | yes  |               |                                                                                               |
 
 Constraints and indexes:
 
 - `unique (organization_id, id)`
 - `unique (job_id, occurrence_date)`: makes generation idempotent (`insert … on conflict do nothing`)
+- `unique (organization_id, job_id, standing_service_date)` prevents two generated standing visits for one job and original service date.
 - `(organization_id, scheduled_date, status)`: the dispatch board and optimizer input
 - `(organization_id, job_id)`, `(organization_id, property_id)`
 
 A visit's crew comes from its row in
 [`route_stops`](crews-routing.md#route_stops). A visit without a stop is
 unassigned.
+
+### Service jobs from Route Builder
+
+`create_route_service_job` takes an existing client, property, and active
+catalog service. It writes the work agreement, price line, and current service
+tax defaults in one transaction. The catalog frequency determines the job's
+available cadence. As-needed jobs have no RRULE or initial visit. Completing or
+cancelling an individual visit leaves the agreement active.
+
+When a dispatcher deploys, eligible scheduled visits are reused. A missing
+standing visit gets the selected service date and a stable
+`standing_service_date`. A missing supported recurring visit gets an
+`occurrence_date` matching the job schedule. Moving a projected run keeps that
+original key and sets `is_exception`. Job duration and visit windows use the
+organization's time zone. See [saved routes](crews-routing.md#saved-routes-and-deployments)
+and [ADR 0005](../decisions/0005-rrule-materialized-visits.md).
 
 ### Visit generation
 

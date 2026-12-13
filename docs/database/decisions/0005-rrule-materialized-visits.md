@@ -39,3 +39,15 @@ rule.
   unrouted visits.
 - Visits past the horizon don't exist yet, so long-range reports must expand
   the rule.
+
+## Exact-day route deployment
+
+A dispatcher can explicitly deploy a saved route for a single date. That
+transaction may materialize missing due work without advancing
+`jobs.generated_through`. Preview and commit use the same bounded SQL matcher
+for weekly and biweekly rules with one weekday and monthly rules with one
+positive day of month. Existing materialized appointments and moved or closed
+occurrences take precedence. Legacy seed dates that shifted Sunday monthly
+appointments or changed biweekly parity remain authoritative for their affected
+visits. Rules outside this subset can supply existing materialized visits.
+The rolling-horizon design above continues to use app-side RRULE expansion.
