@@ -111,3 +111,10 @@ already on the job).
 
 **Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
 (`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).
+
+## Standing service visits
+
+A deployed snow visit appears on the Jobs board like other scheduled visits.
+The visit drawer describes the standing job's instructions as applying to
+each visit. Completing one visit keeps the underlying agreement available
+for future deployments.

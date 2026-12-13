@@ -1,0 +1,589 @@
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { Archive, ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
+import { useId, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { inferRouterOutputs } from '@trpc/server'
+
+import {
+  Alert,
+  Btn,
+  Field,
+  IconBtn,
+  Modal,
+  SearchInput,
+  SelectInput,
+  TextInput,
+} from '#/components/crm/ui'
+import type { Crew } from '#/integrations/crews/crews'
+import type { OrgScope } from '#/integrations/routes/routes'
+import { useInvalidateSavedRoutes } from '#/integrations/routes/saved-routes'
+import { useTRPC } from '#/integrations/trpc/react'
+import type { TRPCRouter } from '#/integrations/trpc/router'
+import { RouteServiceJobForm } from './RouteServiceJobForm'
+import type { RouteJob } from './RouteServiceJobForm'
+
+type Definition = inferRouterOutputs<TRPCRouter>['routes']['savedDetail']
+type Cadence = 'weekly' | 'biweekly' | 'monthly'
+type RouteType = 'as_needed' | Cadence
+
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const fullWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+]
+
+export function SavedRouteEditor({
+  id,
+  scope,
+  crews,
+  today,
+  onClose,
+  onSaved,
+}: {
+  id?: string
+  scope: OrgScope
+  crews: Array<Crew>
+  today: string
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const trpc = useTRPC()
+  const detail = useQuery({
+    ...trpc.routes.savedDetail.queryOptions({
+      ...scope.input,
+      savedRouteId: id ?? '',
+    }),
+    enabled: scope.enabled && !!id,
+  })
+  const [formVersion, setFormVersion] = useState(0)
+  if (id && !detail.data) {
+    return (
+      <Modal title="Edit saved route" open onClose={onClose}>
+        {detail.isError ? (
+          <Alert
+            tone="danger"
+            title="Couldn’t load the saved route"
+            action={
+              <Btn
+                size="sm"
+                variant="outline"
+                onClick={() => void detail.refetch()}
+              >
+                Retry
+              </Btn>
+            }
+          >
+            {detail.error.message}
+          </Alert>
+        ) : (
+          <p role="status">Loading saved route…</p>
+        )}
+      </Modal>
+    )
+  }
+  return (
+    <SavedRouteForm
+      key={formVersion}
+      definition={detail.data}
+      scope={scope}
+      crews={crews}
+      today={today}
+      onClose={onClose}
+      onSaved={onSaved}
+      onReload={async () => {
+        const result = await detail.refetch()
+        if (result.isSuccess) setFormVersion((version) => version + 1)
+      }}
+    />
+  )
+}
+
+function SavedRouteForm({
+  definition,
+  scope,
+  crews,
+  today,
+  onClose,
+  onSaved,
+  onReload,
+}: {
+  definition?: Definition
+  scope: OrgScope
+  crews: Array<Crew>
+  today: string
+  onClose: () => void
+  onSaved: () => void
+  onReload: () => Promise<void>
+}) {
+  const formId = useId()
+  const trpc = useTRPC()
+  const [name, setName] = useState(definition?.name ?? '')
+  const [crewId, setCrewId] = useState(definition?.defaultCrewId ?? '')
+  const [cadence, setCadence] = useState<RouteType>(
+    definition?.schedule?.cadence ?? 'as_needed',
+  )
+  const schedule = definition?.schedule
+  const [days, setDays] = useState(
+    schedule && schedule.cadence !== 'monthly' ? schedule.weekdays : [],
+  )
+  const [monthDay, setMonthDay] = useState(
+    String(schedule?.cadence === 'monthly' ? schedule.monthDay : 1),
+  )
+  const [startDate, setStartDate] = useState(
+    definition?.schedule?.startDate ?? today,
+  )
+  const [endDate, setEndDate] = useState(definition?.schedule?.endDate ?? '')
+  const [jobs, setJobs] = useState<Array<RouteJob>>(definition?.jobs ?? [])
+  const [search, setSearch] = useState('')
+  const [formMode, setFormMode] = useState<'edit' | 'job' | 'archive'>('edit')
+  const [validationError, setValidationError] = useState('')
+  const [orderFeedback, setOrderFeedback] = useState('')
+  const jobOptions = useInfiniteQuery({
+    ...trpc.routes.savedJobOptions.infiniteQueryOptions(
+      { ...scope.input, search: search.trim().slice(0, 120) },
+      { getNextPageParam: (last) => last.nextCursor ?? undefined },
+    ),
+    enabled: scope.enabled && formMode === 'edit',
+  })
+  const save = useMutation(
+    trpc.routes.saveDefinition.mutationOptions({ onSuccess: onSaved }),
+  )
+  const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
+  const createJob = useMutation(
+    trpc.jobs.createServiceJob.mutationOptions({
+      onSuccess: () => invalidate({ jobOptions: true }),
+    }),
+  )
+  const archive = useMutation(
+    trpc.routes.archiveDefinition.mutationOptions({ onSuccess: onSaved }),
+  )
+  const error = save.error ?? archive.error
+  const pending = save.isPending || archive.isPending || createJob.isPending
+  const activeCrews = crews.filter((crew) => !crew.disabled_at)
+  const activeCrewId = activeCrews.some((crew) => crew.id === crewId)
+    ? crewId
+    : ''
+  const chosen = new Set(jobs.map((job) => job.id))
+  const availableJobs =
+    jobOptions.data?.pages.flatMap((page) => page.items) ?? []
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    if (cadence !== 'as_needed' && cadence !== 'monthly' && days.length === 0) {
+      setValidationError('Select at least one weekday for the schedule.')
+      return
+    }
+    if (cadence !== 'as_needed' && endDate && endDate < startDate) {
+      setValidationError('The end date must fall on or after the start date.')
+      return
+    }
+    setValidationError('')
+    save.mutate({
+      ...scope.input,
+      ...(definition && {
+        savedRouteId: definition.id,
+        revision: definition.revision,
+      }),
+      name: name.trim(),
+      defaultCrewId: activeCrewId || null,
+      jobIds: jobs.map((job) => job.id),
+      schedule:
+        cadence === 'as_needed'
+          ? null
+          : cadence === 'monthly'
+            ? {
+                cadence,
+                startDate,
+                endDate: endDate || null,
+                monthDay: Number(monthDay),
+              }
+            : { cadence, startDate, endDate: endDate || null, weekdays: days },
+    })
+  }
+
+  function reorder(index: number, offset: number) {
+    const destination = index + offset
+    const job = jobs[index]
+    if (destination < 0 || destination >= jobs.length) return
+    setJobs((current) => {
+      const next = [...current]
+      next.splice(index, 1)
+      next.splice(destination, 0, job)
+      return next
+    })
+    setOrderFeedback(
+      `${job.title} moved to stop ${destination + 1} of ${jobs.length}.`,
+    )
+  }
+
+  const editingJob = formMode === 'job'
+  const archiving = formMode === 'archive'
+  const editing = formMode === 'edit'
+  return (
+    <Modal
+      open
+      width={720}
+      title={
+        editingJob
+          ? 'Create a service job'
+          : archiving
+            ? 'Archive saved route'
+            : definition
+              ? 'Edit saved route'
+              : 'Create saved route'
+      }
+      onClose={() => {
+        if (pending) return
+        if (editing) onClose()
+        else setFormMode('edit')
+      }}
+      footer={
+        <>
+          <Btn
+            variant="outline"
+            disabled={pending}
+            onClick={editing ? onClose : () => setFormMode('edit')}
+          >
+            {editing ? 'Cancel' : 'Back'}
+          </Btn>
+          {archiving && definition ? (
+            <Btn
+              variant="danger"
+              disabled={pending}
+              onClick={() =>
+                archive.mutate({
+                  ...scope.input,
+                  savedRouteId: definition.id,
+                  revision: definition.revision,
+                })
+              }
+            >
+              {pending ? 'Archiving…' : 'Archive route'}
+            </Btn>
+          ) : (
+            <Btn
+              type="submit"
+              form={formId}
+              disabled={pending || (!editingJob && !name.trim())}
+            >
+              {pending
+                ? 'Saving…'
+                : editingJob
+                  ? 'Create and add job'
+                  : 'Save route'}
+            </Btn>
+          )}
+        </>
+      }
+    >
+      {error && !editingJob && (
+        <Alert
+          tone="danger"
+          title="Couldn’t update the saved route"
+          className="mb-4"
+          action={
+            error.data?.code === 'CONFLICT' && definition ? (
+              <Btn size="sm" variant="outline" onClick={() => void onReload()}>
+                Reload saved version
+              </Btn>
+            ) : undefined
+          }
+        >
+          {error.message}
+        </Alert>
+      )}
+      {archiving && (
+        <p className="text-sm text-(--ink-2)">
+          Archive {definition?.name}? Future projections will be removed. Daily
+          routes and deployment history remain available.
+        </p>
+      )}
+      {editingJob && (
+        <RouteServiceJobForm
+          formId={formId}
+          scope={scope}
+          today={today}
+          createJob={createJob.mutateAsync}
+          pending={createJob.isPending}
+          error={createJob.error?.message}
+          onCreated={(job) => {
+            setJobs((current) => [...current, job])
+            setFormMode('edit')
+          }}
+        />
+      )}
+      {editing && (
+        <form id={formId} onSubmit={submit} className="space-y-5">
+          {validationError && <Alert tone="danger" title={validationError} />}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Route name" htmlFor={`${formId}-name`}>
+              <TextInput
+                id={`${formId}-name`}
+                required
+                maxLength={120}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <Field label="Default crew" htmlFor={`${formId}-crew`}>
+              <SelectInput
+                id={`${formId}-crew`}
+                value={activeCrewId}
+                onChange={(e) => setCrewId(e.target.value)}
+              >
+                <option value="">No default crew</option>
+                {activeCrews.map((crew) => (
+                  <option key={crew.id} value={crew.id}>
+                    {crew.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          </div>
+          <Field label="Schedule" htmlFor={`${formId}-schedule`}>
+            <SelectInput
+              id={`${formId}-schedule`}
+              value={cadence}
+              onChange={(e) => setCadence(e.target.value as RouteType)}
+            >
+              <option value="as_needed">As needed</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Every other week</option>
+              <option value="monthly">Monthly</option>
+            </SelectInput>
+          </Field>
+          {cadence !== 'as_needed' && (
+            <div className="space-y-3 rounded-2xl border border-(--line) p-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Schedule start" htmlFor={`${formId}-start`}>
+                  <TextInput
+                    id={`${formId}-start`}
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field
+                  label="Schedule end (optional)"
+                  htmlFor={`${formId}-end`}
+                >
+                  <TextInput
+                    id={`${formId}-end`}
+                    type="date"
+                    min={startDate || undefined}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </Field>
+              </div>
+              {cadence === 'monthly' ? (
+                <Field label="Day of the month" htmlFor={`${formId}-monthday`}>
+                  <TextInput
+                    id={`${formId}-monthday`}
+                    type="number"
+                    min={1}
+                    max={31}
+                    step={1}
+                    value={monthDay}
+                    onChange={(e) => setMonthDay(e.target.value)}
+                    required
+                  />
+                </Field>
+              ) : (
+                <fieldset>
+                  <legend className="mb-2 text-[13px] font-semibold text-(--ink-2)">
+                    Weekdays
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {weekdays.map((day, index) => (
+                      <Btn
+                        key={day}
+                        size="sm"
+                        aria-label={fullWeekdays[index]}
+                        aria-pressed={days.includes(index + 1)}
+                        variant={
+                          days.includes(index + 1) ? 'primary' : 'outline'
+                        }
+                        onClick={() => {
+                          const weekday = index + 1
+                          setDays((current) =>
+                            current.includes(weekday)
+                              ? current.filter((n) => n !== weekday)
+                              : [...current, weekday].sort((a, b) => a - b),
+                          )
+                        }}
+                      >
+                        {day}
+                      </Btn>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+          )}
+          <section className="space-y-3" aria-label="Route stops">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-semibold">Route stops</h3>
+              <Btn
+                variant="outline"
+                size="sm"
+                icon={Plus}
+                disabled={jobs.length >= 500}
+                onClick={() => {
+                  save.reset()
+                  createJob.reset()
+                  setFormMode('job')
+                }}
+              >
+                Create a service job
+              </Btn>
+            </div>
+            {jobs.length === 0 && (
+              <p className="text-sm text-(--ink-3)">
+                Add service jobs below to set the stop order.
+              </p>
+            )}
+            <ol className="space-y-1.5">
+              {jobs.map((job, index) => (
+                <li
+                  key={job.id}
+                  className="flex items-center gap-2 rounded-xl border border-(--line) px-3 py-2"
+                >
+                  <span className="shrink-0 px-1 text-xs font-semibold text-(--ink-3)">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{job.title}</p>
+                    <p className="text-xs text-(--ink-3)">
+                      {[job.clientName, job.address]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0">
+                    <IconBtn
+                      label={`Move ${job.title} up`}
+                      icon={ArrowUp}
+                      disabled={index === 0}
+                      onClick={() => reorder(index, -1)}
+                    />
+                    <IconBtn
+                      label={`Move ${job.title} down`}
+                      icon={ArrowDown}
+                      disabled={index === jobs.length - 1}
+                      onClick={() => reorder(index, 1)}
+                    />
+                    <IconBtn
+                      label={`Remove ${job.title}`}
+                      icon={X}
+                      onClick={() =>
+                        setJobs((current) =>
+                          current.filter((item) => item.id !== job.id),
+                        )
+                      }
+                    />
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="sr-only" aria-live="polite">
+              {orderFeedback}
+            </p>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search service jobs"
+            />
+            {jobOptions.isPending && (
+              <p role="status" className="text-sm text-(--ink-3)">
+                Loading service jobs…
+              </p>
+            )}
+            {jobOptions.isError && (
+              <Alert
+                tone="danger"
+                title="Couldn’t load service jobs"
+                action={
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void jobOptions.refetch()}
+                  >
+                    Retry
+                  </Btn>
+                }
+              >
+                {jobOptions.error.message}
+              </Alert>
+            )}
+            {availableJobs.length > 0 ? (
+              <ul className="crm-scroll max-h-48 divide-y divide-(--line) overflow-y-auto rounded-xl border border-(--line)">
+                {availableJobs.map((job) => (
+                  <li
+                    key={job.id}
+                    className="flex items-center justify-between gap-3 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{job.title}</p>
+                      <p className="text-xs text-(--ink-3)">
+                        {[job.clientName, job.address]
+                          .filter(Boolean)
+                          .join(' · ')}{' '}
+                        · {job.number}
+                      </p>
+                    </div>
+                    <Btn
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Add ${job.title}`}
+                      disabled={chosen.has(job.id) || jobs.length >= 500}
+                      onClick={() => setJobs((current) => [...current, job])}
+                    >
+                      {chosen.has(job.id) ? 'Added' : 'Add'}
+                    </Btn>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              jobOptions.isSuccess && (
+                <p className="text-sm text-(--ink-3)">
+                  No matching service jobs.
+                </p>
+              )
+            )}
+            {jobOptions.hasNextPage && (
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={jobOptions.isFetchingNextPage}
+                onClick={() => void jobOptions.fetchNextPage()}
+              >
+                {jobOptions.isFetchingNextPage ? 'Loading…' : 'Show more jobs'}
+              </Btn>
+            )}
+          </section>
+          {definition && (
+            <Btn
+              variant="ghost"
+              size="sm"
+              icon={Archive}
+              onClick={() => {
+                save.reset()
+                setFormMode('archive')
+              }}
+            >
+              Archive route
+            </Btn>
+          )}
+        </form>
+      )}
+    </Modal>
+  )
+}

@@ -2,7 +2,7 @@
 
 - **Slug / branch** `reusable-route-deployments` / `feat/reusable-route-deployments`
 - **Tier** Full. The feature spans data, job setup, dispatch, and the Route Builder.
-- **Status** Approved. The user replied “Approved” after the audited draft was presented.
+- **Status** Approved. The user approved the audited draft. Local implementation is in draft PR #146.
 - **Confidence** 95%. The user confirmed the deployment, crew, and visit behavior. The current schema and call sites confirm the operational constraints. Product defaults and implementation checks are listed below.
 - **Plan-mode file** `docs/plans/reusable-route-deployments.md` (uncommitted draft).
 
@@ -185,3 +185,22 @@ The auditor verified the five Round 1 resolutions against the revised plan. The 
 ## Scope-change log
 
 - Planning moved from route types to reusable definitions with optional recurrence. Dispatch explicitly deploys every run, and the target is the crew's existing daily route whenever one already exists.
+
+## Local implementation evidence
+
+The saved-route migrations ran in a disposable Postgres database restored from
+the local CRM schema. The existing and new pgTAP suites passed. The new suite
+covers exact-date creation, legacy schedule exceptions, retry, role filtering,
+published consent, and rollback before writing when the preview becomes stale.
+A concurrent PostgREST check created one crew route and appended the second
+request's visit after refreshing its preview.
+
+A signed-in office user used the Route Builder to set up snow and weekly lawn
+work, save both routes, deploy and publish the snow route, and append the
+projected lawn run to the published crew route with explicit confirmation.
+The screenshot record uses that local test organization.
+
+Hosted application and final hosted type regeneration remain gated. The hosted
+migration history was flattened by the work tracked in PR #144. The parity check
+identified the new baseline and exited without applying the feature migrations.
+The branch's current types were generated from the locally verified schema.

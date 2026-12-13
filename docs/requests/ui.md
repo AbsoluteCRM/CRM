@@ -147,3 +147,9 @@ focused, and its placeholder no longer mentions jobs. Workers do not see it.
 **Code**: `src/routes/_authed/requests.tsx`,
 `src/components/requests/RequestsPanel.tsx`,
 `src/components/layout/Header.tsx`, `src/components/layout/global-search.ts`.
+
+## As-needed catalog services
+
+The request portal labels catalog services with **As needed** when their work
+depends on a dispatcher deciding when service is required. Customers can still
+select the service using the existing request workflow.
