@@ -412,6 +412,58 @@ async function closeOneOff(
 const visitInput = z.object({ visitId: z.uuid() })
 
 export const jobsRouter = {
+  createServiceJob: manageJobs
+    .input(
+      z
+        .object({
+          clientId: z.uuid(),
+          propertyId: z.uuid(),
+          serviceId: z.uuid(),
+          kind: z.enum(['as_needed', 'recurring']),
+          startDate: z.iso.date(),
+          endDate: z.iso.date().nullish(),
+          priceCents: z.number().int().min(0).max(999_999_999),
+          durationMinutes: z.number().int().min(1).max(1440),
+          instructions: z.string().trim().max(4000).nullish(),
+          windowStart: hhmm.nullish(),
+          windowMinutes: z.number().int().min(1).max(1440).nullish(),
+        })
+        .refine(({ startDate, endDate }) => !endDate || endDate >= startDate, {
+          path: ['endDate'],
+          message: 'End date must be on or after the start date',
+        })
+        .refine(
+          ({ windowStart, windowMinutes }) =>
+            (windowStart == null) === (windowMinutes == null),
+          {
+            path: ['windowStart'],
+            message: 'Provide a start time and length for the arrival window',
+          },
+        ),
+    )
+    .output(z.object({ id: z.uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc(
+        'create_route_service_job',
+        {
+          p_org: ctx.organizationId,
+          p_client: input.clientId,
+          p_property: input.propertyId,
+          p_service: input.serviceId,
+          p_kind: input.kind,
+          p_start: input.startDate,
+          p_end: input.endDate ?? null,
+          p_price: input.priceCents,
+          p_duration: input.durationMinutes,
+          p_instructions: input.instructions ?? null,
+          p_window_start: input.windowStart ?? null,
+          p_window_minutes: input.windowMinutes ?? null,
+        },
+      )
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
+
   /**
    * Visits between `from` and `to` (inclusive, company dates), with the
    * crews, members and routes needed to show them. Office staff read tables
