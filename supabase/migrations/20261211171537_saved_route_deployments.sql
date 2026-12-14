@@ -410,10 +410,10 @@ begin
 
       if reason is null and v.id is not null then
         select route_id into assigned_route from public.route_stops where organization_id = p_org and visit_id = v.id;
-        if v.scheduled_date = p_date and assigned_route is not null and assigned_route = target.id then
-          action := 'attached';
-        elsif v.status <> 'scheduled' then
+        if v.status <> 'scheduled' then
           reason := 'visit_closed';
+        elsif v.scheduled_date = p_date and assigned_route is not null and assigned_route = target.id then
+          action := 'attached';
         elsif assigned_route is not null then
           reason := 'visit_routed';
         elsif v.scheduled_date = p_date then
@@ -744,7 +744,7 @@ begin
     select c.saved_route_id, sr.name, sr.revision, c.occurrence_date,
       coalesce(o.deployment_date, c.occurrence_date) as day,
       case when o.occurrence_date is not null and o.deployment_date is null then 'skipped' else 'projected' end as status,
-      null::uuid as route_id, null::uuid as crew_id, null::uuid as deployment_id
+      null::uuid as route_id, null::uuid as crew_id, null::uuid as deployment_id, false as archived
     from candidates c
     join public.saved_routes sr on sr.organization_id = p_org and sr.id = c.saved_route_id and sr.archived_at is null
     left join public.saved_route_occurrence_overrides o on o.organization_id = p_org
@@ -763,7 +763,7 @@ begin
       when d.result->>'status' = 'covered' then 'covered'
       when r.status = 'optimized' then 'draft'
       else r.status::text end as status,
-      r.id as route_id, r.crew_id, d.id as deployment_id
+      r.id as route_id, r.crew_id, d.id as deployment_id, sr.archived_at is not null as archived
     from public.saved_route_deployments d
     join public.saved_routes sr on sr.organization_id = d.organization_id and sr.id = d.saved_route_id
     left join public.routes r on r.organization_id = d.organization_id and r.id = d.route_id
@@ -771,7 +771,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'savedRouteId', saved_route_id, 'name', name, 'revision', revision, 'occurrenceDate', occurrence_date,
-    'date', day, 'status', status, 'routeId', route_id, 'crewId', crew_id, 'deploymentId', deployment_id
+    'date', day, 'status', status, 'routeId', route_id, 'crewId', crew_id, 'deploymentId', deployment_id, 'archived', archived
   ) order by day, name, saved_route_id, occurrence_date, deployment_id), '[]') into entries
   from (select * from projections where day >= p_month and day < month_end union all select * from deployments) collected;
 

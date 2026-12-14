@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createTRPCClient, TRPCClientError } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
@@ -96,6 +96,7 @@ const december: DeploymentMonth = {
       routeId: null,
       crewId: null,
       deploymentId: null,
+      archived: false,
     },
   ],
   routes: [],
@@ -147,15 +148,19 @@ function StoryServer({
   onDeploy,
   published,
   monthData = december,
+  storyQueryClient,
 }: {
   children: ReactNode
   onSave?: (data: OpInput) => void
   onDeploy?: (data: OpInput) => void
   published?: boolean
   monthData?: DeploymentMonth
+  storyQueryClient?: QueryClient
 }) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    () =>
+      storyQueryClient ??
+      new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   )
   const [client] = useState(() =>
     createTRPCClient<TRPCRouter>({
@@ -298,6 +303,49 @@ export const OrderedStops: Story = {
   },
 }
 
+const staleDraftSaved = fn()
+const staleDraftClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+})
+
+export const BackgroundRefreshPreservesDraftRevision: Story = {
+  render: () => (
+    <StoryServer onSave={staleDraftSaved} storyQueryClient={staleDraftClient}>
+      <SavedRouteEditor
+        id={SNOW}
+        scope={SCOPE}
+        crews={crews}
+        today={DATE}
+        onClose={fn()}
+        onSaved={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = await canvas.findByRole('textbox', { name: 'Route name' })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'My draft name')
+    await act(async () => {
+      const updated = staleDraftClient.setQueriesData(
+        { queryKey: [['routes', 'savedDetail']] },
+        { ...definitions[0], revision: 4, jobs: [...jobs].reverse() },
+      )
+      expect(updated).toHaveLength(1)
+    })
+    await userEvent.click(canvas.getByRole('button', { name: 'Save route' }))
+    await waitFor(() =>
+      expect(staleDraftSaved).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'My draft name',
+          revision: 3,
+          jobIds: [FIRST, SECOND],
+        }),
+      ),
+    )
+  },
+}
+
 const projected = fn()
 function MonthStory() {
   const [month, setMonth] = useState('2026-12-01')
@@ -353,6 +401,19 @@ const coveredMonth: DeploymentMonth = {
       routeId: ROUTE,
       crewId: NORTH,
       deploymentId: id('12'),
+      archived: false,
+    },
+    {
+      savedRouteId: SNOW,
+      name: 'Archived snow loop',
+      revision: 2,
+      occurrenceDate: DATE,
+      date: DATE,
+      status: 'changed',
+      routeId: ROUTE,
+      crewId: NORTH,
+      deploymentId: id('13'),
+      archived: true,
     },
   ],
   routes: [
@@ -386,7 +447,11 @@ export const ReviewAnAlreadyCoveredRun: Story = {
       }),
     )
     await agenda.findByText('Already covered', { exact: true })
-    await agenda.findByText('Published', { exact: true })
+    await agenda.findByText('Archived snow loop', { exact: true })
+    expect(agenda.getAllByText('Published', { exact: true })).toHaveLength(2)
+    expect(
+      agenda.getAllByRole('button', { name: 'Review deployment' }),
+    ).toHaveLength(1)
     await userEvent.click(
       await agenda.findByRole('button', { name: 'Review deployment' }),
     )

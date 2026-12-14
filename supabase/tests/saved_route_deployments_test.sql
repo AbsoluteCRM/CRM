@@ -237,6 +237,12 @@ select is(
   'changed', 'a supplemental deployment retains missing coverage from a previously deleted visit'
 );
 
+update public.visits set status = 'cancelled'
+  where organization_id = pg_temp.test_id('pgtap-saved-route') and job_id = pg_temp.test_id('Supplement job');
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
+  '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}')->'items'->0->>'reason',
+  'visit_closed', 'a cancelled standing visit cannot count as covered even if it is attached to the crew route');
+
 select throws_ok(
   $$select public.saved_route_month(pg_temp.test_id('pgtap-saved-route-other'), '2026-01-01')$$,
   '42501', 'access to route planning denied', 'other organization projection is denied'

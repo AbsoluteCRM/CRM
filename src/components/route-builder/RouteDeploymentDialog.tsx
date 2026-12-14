@@ -102,6 +102,7 @@ export function RouteDeploymentDialog({
         entry.date === date &&
         entry.savedRouteId === selection.id &&
         entry.occurrenceDate &&
+        !entry.archived &&
         routeStatus !== 'in_progress' &&
         routeStatus !== 'completed' &&
         (entry.status === 'projected' ||

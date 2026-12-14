@@ -104,7 +104,7 @@ export function SavedRouteEditor({
 }
 
 function SavedRouteForm({
-  definition,
+  definition: loadedDefinition,
   scope,
   crews,
   today,
@@ -122,6 +122,8 @@ function SavedRouteForm({
 }) {
   const formId = useId()
   const trpc = useTRPC()
+  // The revision belongs to the draft's initial fields until an explicit reload.
+  const [definition] = useState(loadedDefinition)
   const [name, setName] = useState(definition?.name ?? '')
   const [crewId, setCrewId] = useState(definition?.defaultCrewId ?? '')
   const [cadence, setCadence] = useState<RouteType>(
