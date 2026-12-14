@@ -30,6 +30,7 @@ policy: rows are created only by `submit_request`.
 sets `reviewing`, `estimated`, `approved` or `converted` from them (see
 [Quotes](quotes.md#revisions-and-request-status)). Staff own `rejected` and
 `scheduled` and set them directly; the sync never overrides those two.
+The `requests.setStatus` procedure accepts only those two statuses.
 
 ## `request_submission_log`
 

@@ -92,9 +92,10 @@ export function RouteDeploymentDialog({
     }),
     enabled: scope.enabled && validDate && !calendarSelection,
   })
+  const calendarMonth = calendar.data
   const occurrences =
-    calendar.data?.entries.filter((entry) => {
-      const routeStatus = calendar.data?.routes.find(
+    calendarMonth?.entries.filter((entry) => {
+      const routeStatus = calendarMonth.routes.find(
         (route) => route.routeId === entry.routeId,
       )?.status
       return (

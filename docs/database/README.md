@@ -140,7 +140,9 @@ These rules apply to every table unless its reference doc says otherwise.
 The SQL migrations are the source of truth, and the app reads and writes
 through supabase-js under RLS, with TypeScript types generated from the
 database. See [ADR 0001](decisions/0001-supabase-sql-source-of-truth.md) and
-[ADR 0009](decisions/0009-supabase-js-data-access.md).
+[ADR 0009](decisions/0009-supabase-js-data-access.md). The pgTAP tests run on
+a disposable local database, in CI and with `pnpm db:test`
+([ADR 0018](decisions/0018-local-database-tests.md)).
 
 ```
 supabase/migrations/<YYYYMMDDHHMMSS>_<name>.sql   ← hand-written DDL, RLS, functions
@@ -162,8 +164,8 @@ To change the schema:
    [the feature workflow](../process/feature-workflow.md#schema).
 3. Run the Supabase advisors (security + performance). Fix any new warnings,
    such as a missing RLS policy, an unindexed FK, or a mutable `search_path`.
-4. Run the pgTAP tests in `supabase/tests/` (each file runs inside
-   `begin … rollback`).
+4. Run `pnpm db:test` (Docker; CI runs the same job on every PR). See
+   [supabase/tests/README.md](../../supabase/tests/README.md).
 5. Regenerate the types. First compare the project's migrations with
    `supabase/migrations/` on `main` plus your branch (and other open PRs);
    if they differ, stop and tell the user. Then run `pnpm db:types` inside

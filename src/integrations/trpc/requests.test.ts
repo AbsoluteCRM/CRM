@@ -160,6 +160,7 @@ const PRICED_SERVICE = {
 beforeEach(() => {
   env.TURNSTILE_SECRET_KEY = undefined
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   state.org = orgRow()
   state.adminCalls = []
   state.user = { id: 'u1' }
@@ -376,6 +377,33 @@ describe('portal.submit', () => {
     expect(body.get('response')).toBe('good')
   })
 
+  it('skips the bot check outside production when Turnstile has no key', async () => {
+    const verify = vi.fn()
+    vi.stubGlobal('fetch', verify)
+    await expect(publicCaller().portal.submit(submitInput)).resolves.toEqual({
+      id: REQ,
+    })
+    expect(verify).not.toHaveBeenCalled()
+  })
+
+  it('refuses every submission in production when Turnstile has no key', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const verify = vi.fn()
+    vi.stubGlobal('fetch', verify)
+    await expect(
+      publicCaller().portal.submit({
+        ...submitInput,
+        captchaToken: 'good',
+      }),
+    ).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Portal is not configured',
+    })
+    expect(verify).not.toHaveBeenCalled()
+    expect(state.rpcCalls).toHaveLength(0)
+    expect(state.adminCalls).toHaveLength(0)
+  })
+
   it('rejects a filled honeypot without calling the database', async () => {
     await expect(
       publicCaller().portal.submit({ ...submitInput, website: 'spam.com' }),
@@ -421,7 +449,7 @@ describe('requests (staff)', () => {
       staffCaller().requests.setStatus({
         organizationId: ORG,
         id: REQ,
-        status: 'reviewing',
+        status: 'rejected',
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
@@ -494,11 +522,37 @@ describe('requests (staff)', () => {
     await staffCaller().requests.setStatus({
       organizationId: ORG,
       id: REQ,
-      status: 'reviewing',
+      status: 'rejected',
     })
     expect(state.calls).toContainEqual(['requests.eq', 'organization_id', ORG])
     expect(state.calls).toContainEqual(['requests.eq', 'id', REQ])
   })
+
+  it.each(['submitted', 'reviewing', 'estimated', 'approved', 'converted'])(
+    'refuses to set the quote-driven status %s by hand',
+    async (status) => {
+      await expect(
+        staffCaller().requests.setStatus({
+          organizationId: ORG,
+          id: REQ,
+          status: status as never,
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+      expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
+    },
+  )
+
+  it.each(['rejected', 'scheduled'] as const)(
+    'sets the staff-owned status %s',
+    async (status) => {
+      await staffCaller().requests.setStatus({
+        organizationId: ORG,
+        id: REQ,
+        status,
+      })
+      expect(state.calls).toContainEqual(['requests.update', { status }])
+    },
+  )
 
   it('404s when setStatus matches no row', async () => {
     state.result = { data: [], error: null }
@@ -506,7 +560,7 @@ describe('requests (staff)', () => {
       staffCaller().requests.setStatus({
         organizationId: ORG,
         id: REQ,
-        status: 'reviewing',
+        status: 'rejected',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })

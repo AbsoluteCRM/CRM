@@ -234,9 +234,7 @@ export const quotesRouter = {
       if (quote.error) throw dbError(quote.error)
       if (lines.error) throw dbError(lines.error)
       if (delivery.error) throw dbError(delivery.error)
-      if (!quote.data) {
-        throw notFound('Quote')
-      }
+      if (!quote.data) throw notFound('Quote')
       const recipient = await resolveQuoteRecipient(ctx, quote.data)
       return {
         quote: quote.data,
@@ -294,9 +292,7 @@ export const quotesRouter = {
         .eq('id', input.quoteId)
         .select(QUOTE_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Quote')
-      }
+      if (data.length === 0) throw notFound('Quote')
       return data[0]
     }),
 
@@ -306,10 +302,7 @@ export const quotesRouter = {
         .object({
           quoteId: z.uuid(),
           lineId: z.uuid().nullable().optional(),
-          serviceId: z
-            .uuid()
-            .transform((id) => id.toLowerCase())
-            .nullable(),
+          serviceId: z.uuid().toLowerCase().nullable(),
           description: z.string().trim().min(1).max(500),
           quantity: z.number().positive().max(99999999).multipleOf(0.01),
           unitPriceCents: z.number().int().min(0).max(MAX_CENTS),
@@ -340,9 +333,7 @@ export const quotesRouter = {
             .eq('id', input.lineId)
             .maybeSingle()
           if (previous.error) throw dbError(previous.error)
-          if (!previous.data) {
-            throw notFound('Line')
-          }
+          if (!previous.data) throw notFound('Line')
           previousServiceId = previous.data.service_id
         }
 
@@ -357,9 +348,7 @@ export const quotesRouter = {
             .eq('id', input.serviceId)
             .maybeSingle()
           if (service.error) throw dbError(service.error)
-          if (!service.data) {
-            throw notFound('Service')
-          }
+          if (!service.data) throw notFound('Service')
           frequency = service.data.frequency
         }
       }
@@ -370,7 +359,7 @@ export const quotesRouter = {
         quantity: input.quantity,
         unit_price_cents: input.unitPriceCents,
         is_optional: input.isOptional,
-        ...(frequency === undefined ? {} : { frequency }),
+        frequency,
         season_start_month: input.seasonStartMonth,
         season_end_month: input.seasonEndMonth,
       }
@@ -391,9 +380,7 @@ export const quotesRouter = {
         }
         const { data, error } = await update.select('id')
         if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw notFound('Line')
-        }
+        if (data.length === 0) throw notFound('Line')
       } else {
         const last = await ctx.supabase
           .from('quote_line_items')
@@ -463,9 +450,7 @@ export const quotesRouter = {
         .eq('id', input.lineId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Line')
-      }
+      if (data.length === 0) throw notFound('Line')
       return { id: input.lineId }
     }),
 

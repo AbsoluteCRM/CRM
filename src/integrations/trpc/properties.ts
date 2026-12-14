@@ -145,9 +145,7 @@ export const propertiesRouter = {
         .is('archived_at', null)
         .select(PROPERTY_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Property')
-      }
+      if (data.length === 0) throw notFound('Property')
       return data[0]
     }),
 
@@ -163,9 +161,7 @@ export const propertiesRouter = {
         .is('archived_at', null)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Property')
-      }
+      if (data.length === 0) throw notFound('Property')
       return { id: input.propertyId }
     }),
 } satisfies TRPCRouterRecord
