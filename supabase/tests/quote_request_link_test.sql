@@ -1,4 +1,4 @@
--- pgTAP tests for the quote_request_link_and_share_tokens migration.
+-- pgTAP tests for quotes linked to requests and their share tokens.
 -- Hermetic: its own orgs ('pgtap-q', 'pgtap-q2') and users.
 -- See supabase/tests/README.md. Concurrent create_quote_draft / rotate calls
 -- can't be exercised from one session; they rely on the row locks in the

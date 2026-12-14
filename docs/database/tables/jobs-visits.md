@@ -190,7 +190,7 @@ organization, or trusted code with no `auth.uid()`):
 | Function                                              | Does                                                                                                                                                                                                                  |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `generate_visits(job_id, dates date[], through date)` | Inserts one visit per date within `[start_date, end_date]` and `(generated_through, through]`. Windows are resolved in the org timezone. `on conflict do nothing`. Advances `generated_through` and returns the count |
-| `reset_job_schedule(job_id, from date default today)` | Deletes generated, non-exception, `scheduled` visits on or after `from`. Rewinds `generated_through` to `from - 1` and returns the count. The routing migration also keeps routed visits                              |
+| `reset_job_schedule(job_id, from date default today)` | Deletes generated, non-exception, `scheduled` visits on or after `from`. Rewinds `generated_through` to `from - 1` and returns the count. It lives in the `routing` migration and keeps routed visits                 |
 
 The nightly job that calls the app-side RRULE expander (pg_cron plus
 `pg_net`) is **not scheduled yet**. It's added once the endpoint exists.

@@ -1,6 +1,6 @@
 # 0010. Rebaseline the migrations before launch
 
-- **Status**: Accepted (2026-10-07)
+- **Status**: Accepted (2026-10-07); amended by [0019](0019-second-flatten.md)
 - **Date**: 2026-10-07
 - **Amends**: [0001](0001-supabase-sql-source-of-truth.md) (the "never edit an
   applied migration" rule, once).

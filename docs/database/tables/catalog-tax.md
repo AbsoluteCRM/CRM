@@ -11,10 +11,9 @@ Standard columns are described in the [README](../README.md#conventions).
 | `service_precipitation_type`   | `none`, `rain`, `snow`, `any`                                  |
 | `service_precipitation_action` | `none`, `schedule`, `reschedule`                               |
 
-`monthly` is displayed as “per month”. It replaces the former `each` pricing
-unit (displayed as “per job”), including existing and archived services and
-the database default. This is a pricing unit only: it does not create a
-subscription or change the service's visit frequency. The Services form
+`monthly` is displayed as “per month” and is the database default. This is a
+pricing unit only: it does not create a subscription or change the service's
+visit frequency. The Services form
 continues to initially select `visit` for new services.
 
 `as_needed` describes condition-dependent services such as snow removal. The

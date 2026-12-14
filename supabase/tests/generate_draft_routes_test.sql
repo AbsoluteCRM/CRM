@@ -1,4 +1,4 @@
--- pgTAP tests for the generate_draft_routes migration. Hermetic: its own orgs
+-- pgTAP tests for generate_draft_routes. Hermetic: its own orgs
 -- ('pgtap-gdr-a', 'pgtap-gdr-b') and users. See supabase/tests/README.md.
 --
 -- 2026-06-03 is a Wednesday (ISO weekday 3), 06-04 a Thursday.
