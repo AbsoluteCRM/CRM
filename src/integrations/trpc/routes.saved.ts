@@ -154,7 +154,7 @@ const monthResult = z.object({
       routeId: uuid.nullable(),
       crewId: uuid.nullable(),
       deploymentId: uuid.nullable(),
-      archived: z.boolean(),
+      canReview: z.boolean(),
     }),
   ),
   routes: z.array(

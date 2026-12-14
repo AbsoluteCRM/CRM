@@ -317,7 +317,7 @@ function MonthGrid({
                 : undefined
               const routeStatus = dailyRoute?.status
               const canReview =
-                !entry.archived &&
+                entry.canReview &&
                 routeStatus !== 'in_progress' &&
                 routeStatus !== 'completed' &&
                 (entry.status === 'changed' ||

@@ -204,3 +204,9 @@ Hosted application and final hosted type regeneration remain gated. The hosted
 migration history was flattened by the work tracked in PR #144. The parity check
 identified the new baseline and exited without applying the feature migrations.
 The branch's current types were generated from the locally verified schema.
+
+### Implementation review follow-ups
+
+- First review caught lost coverage after a stop deletion, missing controls for adding stops to a deployed run, ambiguous same-day visit selection, and a coverage label that hid the daily route's live status. The follow-up preserves missing coverage, reopens eligible runs, asks dispatch to select the visit, and displays both statuses.
+- The next review caught cancelled visits counting as covered and background refreshes claiming a newer revision for an older draft. The follow-up checks visit status first and keeps the draft tied to the revision it opened. Archived routes retain their history without a deploy action.
+- The third review found that a changed recurrence could leave an invalid deployment action on a historical receipt. The month response now reports whether the current schedule still supports reviewing that occurrence. A review action remains available for eligible occurrences and valid ad hoc deployments.

@@ -96,7 +96,7 @@ const december: DeploymentMonth = {
       routeId: null,
       crewId: null,
       deploymentId: null,
-      archived: false,
+      canReview: true,
     },
   ],
   routes: [],
@@ -401,7 +401,7 @@ const coveredMonth: DeploymentMonth = {
       routeId: ROUTE,
       crewId: NORTH,
       deploymentId: id('12'),
-      archived: false,
+      canReview: true,
     },
     {
       savedRouteId: SNOW,
@@ -413,7 +413,7 @@ const coveredMonth: DeploymentMonth = {
       routeId: ROUTE,
       crewId: NORTH,
       deploymentId: id('13'),
-      archived: true,
+      canReview: false,
     },
   ],
   routes: [

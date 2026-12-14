@@ -265,7 +265,7 @@ begin
   end if;
   if exists (select 1 from public.saved_route_deployments
     where organization_id = p_org and saved_route_id = p_id and occurrence_date = p_occurrence
-      and is_current and route_id is not null) then
+      and is_current) then
     raise exception 'adjust deployed work on the daily route' using errcode = '55000';
   end if;
   if p_action = 'restore' then
@@ -744,7 +744,7 @@ begin
     select c.saved_route_id, sr.name, sr.revision, c.occurrence_date,
       coalesce(o.deployment_date, c.occurrence_date) as day,
       case when o.occurrence_date is not null and o.deployment_date is null then 'skipped' else 'projected' end as status,
-      null::uuid as route_id, null::uuid as crew_id, null::uuid as deployment_id, false as archived
+      null::uuid as route_id, null::uuid as crew_id, null::uuid as deployment_id, true as can_review
     from candidates c
     join public.saved_routes sr on sr.organization_id = p_org and sr.id = c.saved_route_id and sr.archived_at is null
     left join public.saved_route_occurrence_overrides o on o.organization_id = p_org
@@ -763,15 +763,22 @@ begin
       when d.result->>'status' = 'covered' then 'covered'
       when r.status = 'optimized' then 'draft'
       else r.status::text end as status,
-      r.id as route_id, r.crew_id, d.id as deployment_id, sr.archived_at is not null as archived
+      r.id as route_id, r.crew_id, d.id as deployment_id,
+      sr.archived_at is null and (d.occurrence_date is null or (
+        private.saved_route_matches(s, d.occurrence_date)
+        and case when o.occurrence_date is null then d.occurrence_date else o.deployment_date end = d.deployment_date
+      )) is true as can_review
     from public.saved_route_deployments d
     join public.saved_routes sr on sr.organization_id = d.organization_id and sr.id = d.saved_route_id
+    left join public.saved_route_schedules s on s.organization_id = d.organization_id and s.saved_route_id = d.saved_route_id
+    left join public.saved_route_occurrence_overrides o on o.organization_id = d.organization_id
+      and o.saved_route_id = d.saved_route_id and o.occurrence_date = d.occurrence_date
     left join public.routes r on r.organization_id = d.organization_id and r.id = d.route_id
     where d.organization_id = p_org and d.is_current and d.deployment_date >= p_month and d.deployment_date < month_end
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'savedRouteId', saved_route_id, 'name', name, 'revision', revision, 'occurrenceDate', occurrence_date,
-    'date', day, 'status', status, 'routeId', route_id, 'crewId', crew_id, 'deploymentId', deployment_id, 'archived', archived
+    'date', day, 'status', status, 'routeId', route_id, 'crewId', crew_id, 'deploymentId', deployment_id, 'canReview', can_review
   ) order by day, name, saved_route_id, occurrence_date, deployment_id), '[]') into entries
   from (select * from projections where day >= p_month and day < month_end union all select * from deployments) collected;
 

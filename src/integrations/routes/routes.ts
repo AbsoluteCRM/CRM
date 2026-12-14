@@ -75,7 +75,7 @@ const toVisit = ({
 const byWindow = (a: AvailableVisit, b: AvailableVisit) =>
   (a.windowStart ?? '￿').localeCompare(b.windowStart ?? '￿')
 
-// The functions below mirror the SQL in 20261103120000_route_builder_rpcs.sql
+// The functions below mirror the SQL in 20261210160009_routing.sql
 // on the cached board, for optimistic updates. The refetch after each
 // mutation settles on the server's truth.
 

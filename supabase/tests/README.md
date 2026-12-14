@@ -1,6 +1,6 @@
 # Database tests
 
-These are pgTAP tests, one file per migration domain. Each file runs inside
+These are pgTAP tests, one file per feature or domain. Each file runs inside
 `begin … rollback`, so nothing persists.
 
 ## Running

@@ -12,6 +12,8 @@ create function pg_temp.test_json(p_key text) returns jsonb language sql as $$
   select document from saved_route_test_json where key = p_key
 $$;
 
+grant execute on function pg_temp.test_id(text), pg_temp.test_json(text) to authenticated;
+
 select no_plan();
 
 insert into auth.users (id, email, aud, role) values
@@ -242,6 +244,16 @@ update public.visits set status = 'cancelled'
 select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
   '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}')->'items'->0->>'reason',
   'visit_closed', 'a cancelled standing visit cannot count as covered even if it is attached to the crew route');
+
+select public.save_route_definition(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
+  2, 'Coverage route', null, array[pg_temp.test_id('Supplement job')], null);
+select is(
+  (select item->>'canReview'
+   from jsonb_array_elements(public.saved_route_month(
+     pg_temp.test_id('pgtap-saved-route'), '2026-01-01')->'entries') as e(item)
+   where item->>'savedRouteId' = pg_temp.test_id('Coverage route')::text and item->>'date' = '2026-01-05'),
+  'false', 'changing to as needed keeps the prior receipt without offering to redeploy its old occurrence'
+);
 
 select throws_ok(
   $$select public.saved_route_month(pg_temp.test_id('pgtap-saved-route-other'), '2026-01-01')$$,
