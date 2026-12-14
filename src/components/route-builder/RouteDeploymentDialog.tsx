@@ -75,7 +75,7 @@ export function RouteDeploymentDialog({
   const trpc = useTRPC()
   const [date, setDate] = useState(selection.date)
   const [linkedOccurrence, setLinkedOccurrence] = useState('')
-  const [chosenCrew, setChosenCrew] = useState<string>()
+  const [chosenCrew, setChosenCrew] = useState(selection.crewId)
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [confirmedReview, setConfirmedReview] = useState('')
   const [attempt, setAttempt] = useState<DeployInput>()
@@ -92,14 +92,24 @@ export function RouteDeploymentDialog({
     }),
     enabled: scope.enabled && validDate && !calendarSelection,
   })
-  const projections =
-    calendar.data?.entries.filter(
-      (entry) =>
-        entry.status === 'projected' &&
+  const occurrences =
+    calendar.data?.entries.filter((entry) => {
+      const routeStatus = calendar.data?.routes.find(
+        (route) => route.routeId === entry.routeId,
+      )?.status
+      return (
         entry.date === date &&
         entry.savedRouteId === selection.id &&
-        entry.occurrenceDate,
-    ) ?? []
+        entry.occurrenceDate &&
+        routeStatus !== 'in_progress' &&
+        routeStatus !== 'completed' &&
+        (entry.status === 'projected' ||
+          entry.status === 'draft' ||
+          entry.status === 'published' ||
+          entry.status === 'covered' ||
+          entry.status === 'changed')
+      )
+    }) ?? []
   const occurrenceDate =
     selection.occurrenceDate || linkedOccurrence || undefined
   const activeCrews = crews.filter((crew) => !crew.disabled_at)
@@ -350,24 +360,29 @@ export function RouteDeploymentDialog({
             Linked to the projected run from {fmtLongDate(occurrenceDate)}.
           </p>
         )}
-        {!calendarSelection && projections.length > 0 && (
-          <Field label="Link to a projected run" htmlFor={`${id}-occurrence`}>
+        {!calendarSelection && occurrences.length > 0 && (
+          <Field label="Link to a scheduled run" htmlFor={`${id}-occurrence`}>
             <SelectInput
               id={`${id}-occurrence`}
               disabled={inputsLocked}
               value={linkedOccurrence}
               onChange={(event) => {
+                const occurrence = occurrences.find(
+                  (run) => run.occurrenceDate === event.target.value,
+                )
                 setLinkedOccurrence(event.target.value)
+                if (occurrence?.crewId) setChosenCrew(occurrence.crewId)
                 resetSelections()
               }}
             >
               <option value="">Deploy independently</option>
-              {projections.map((projection) => (
+              {occurrences.map((occurrence) => (
                 <option
-                  key={projection.occurrenceDate}
-                  value={projection.occurrenceDate ?? ''}
+                  key={occurrence.occurrenceDate}
+                  value={occurrence.occurrenceDate ?? ''}
                 >
-                  {fmtLongDate(projection.occurrenceDate ?? date)}
+                  {fmtLongDate(occurrence.occurrenceDate ?? date)}
+                  {occurrence.routeId ? ' · Existing deployment' : ''}
                 </option>
               ))}
             </SelectInput>

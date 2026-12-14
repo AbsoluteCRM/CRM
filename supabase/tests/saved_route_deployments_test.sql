@@ -144,6 +144,19 @@ select is((select array_agg(v.job_id order by s.sequence) from public.route_stop
 select is((select generated_through from public.jobs where id = pg_temp.test_id('Lawn job')), null::date,
   'exact-day deployment leaves the recurrence watermark untouched');
 
+with manual as (
+  insert into public.visits(organization_id, job_id, scheduled_date)
+  values (pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn job'), '2026-01-05') returning id
+)
+insert into saved_route_test_ids select 'Manual lawn visit', id from manual;
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn route'),
+  '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}')->'items'->0->>'reason',
+  'choose_visit', 'a recurring occurrence and a same-day manual visit require an explicit choice');
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn route'),
+  '2026-01-05', '2026-01-05', pg_temp.test_id('crew'),
+  jsonb_build_object(pg_temp.test_id('Lawn job')::text, pg_temp.test_id('Manual lawn visit')))->'items'->0->>'action',
+  'reuse', 'the explicit choice can select the manual visit');
+
 select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn route'),
   '2026-01-12', 1, 'move', '2026-01-13');
 insert into saved_route_test_json
@@ -183,6 +196,46 @@ select is(
    from jsonb_array_elements(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),
      pg_temp.test_id('Legacy biweekly route'), '2026-07-13', null, pg_temp.test_id('crew'), '{}')->'items') i(item)),
   array['legacy_occurrence','legacy_occurrence'], 'biweekly legacy parity is guarded in either direction');
+
+insert into saved_route_test_ids
+select 'Coverage route', public.save_route_definition(
+  pg_temp.test_id('pgtap-saved-route'), null, null, 'Coverage route', null, array[pg_temp.test_id('Snow job')],
+  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-05"}'
+);
+insert into saved_route_test_json
+select 'Coverage preview', public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),
+  pg_temp.test_id('Coverage route'), '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}');
+select is(public.deploy_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
+  '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}', pg_temp.test_json('Coverage preview'),
+  '5de51d63-6377-4dd2-9a22-f92d3ddaafc4', false)->>'status', 'covered',
+  'dispatcher can link an occurrence whose visits are already attached');
+
+reset role;
+delete from public.visits where organization_id = pg_temp.test_id('pgtap-saved-route')
+  and job_id = pg_temp.test_id('Snow job') and scheduled_date = '2026-01-05';
+set local role authenticated;
+
+insert into saved_route_test_ids
+select 'Supplement job', public.create_route_service_job(
+  pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('client'), pg_temp.test_id('property'),
+  pg_temp.test_id('Snow service'), 'as_needed', '2026-01-01', null, 5000, 35, null, null, null
+);
+select public.save_route_definition(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
+  1, 'Coverage route', null, array[pg_temp.test_id('Supplement job')],
+  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-05"}');
+insert into saved_route_test_json
+select 'Supplement preview', public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),
+  pg_temp.test_id('Coverage route'), '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}');
+select public.deploy_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Coverage route'),
+  '2026-01-05', '2026-01-05', pg_temp.test_id('crew'), '{}', pg_temp.test_json('Supplement preview'),
+  '5de51d63-6377-4dd2-9a22-f92d3ddaafc5', true);
+select is(
+  (select item->>'status'
+   from jsonb_array_elements(public.saved_route_month(
+     pg_temp.test_id('pgtap-saved-route'), '2026-01-01')->'entries') as e(item)
+   where item->>'savedRouteId' = pg_temp.test_id('Coverage route')::text and item->>'date' = '2026-01-05'),
+  'changed', 'a supplemental deployment retains missing coverage from a previously deleted visit'
+);
 
 select throws_ok(
   $$select public.saved_route_month(pg_temp.test_id('pgtap-saved-route-other'), '2026-01-01')$$,

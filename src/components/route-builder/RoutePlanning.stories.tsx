@@ -146,11 +146,13 @@ function StoryServer({
   onSave,
   onDeploy,
   published,
+  monthData = december,
 }: {
   children: ReactNode
   onSave?: (data: OpInput) => void
   onDeploy?: (data: OpInput) => void
   published?: boolean
+  monthData?: DeploymentMonth
 }) {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -190,7 +192,7 @@ function StoryServer({
                   case 'routes.deploymentMonth':
                     result =
                       input.month === '2026-12-01'
-                        ? structuredClone(december)
+                        ? structuredClone(monthData)
                         : { entries: [], routes: [] }
                     break
                   case 'routes.previewDeployment':
@@ -334,6 +336,66 @@ export const MonthNavigation: Story = {
       name: 'Lawn loop',
       date: DATE,
       occurrenceDate: DATE,
+    })
+  },
+}
+
+const reviewCovered = fn()
+const coveredMonth: DeploymentMonth = {
+  entries: [
+    {
+      savedRouteId: LAWN,
+      name: 'Lawn loop',
+      revision: 2,
+      occurrenceDate: DATE,
+      date: DATE,
+      status: 'covered',
+      routeId: ROUTE,
+      crewId: NORTH,
+      deploymentId: id('12'),
+    },
+  ],
+  routes: [
+    {
+      routeId: ROUTE,
+      date: DATE,
+      crewId: NORTH,
+      crewName: 'North crew',
+      status: 'published',
+    },
+  ],
+}
+
+export const ReviewAnAlreadyCoveredRun: Story = {
+  render: () => (
+    <StoryServer monthData={coveredMonth}>
+      <RouteDeploymentMonth
+        scope={SCOPE}
+        month="2026-12-01"
+        today={DATE}
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={reviewCovered}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const agenda = within(
+      await within(canvasElement).findByRole('region', {
+        name: 'Selected day agenda',
+      }),
+    )
+    await agenda.findByText('Already covered', { exact: true })
+    await agenda.findByText('Published', { exact: true })
+    await userEvent.click(
+      await agenda.findByRole('button', { name: 'Review deployment' }),
+    )
+    expect(reviewCovered).toHaveBeenCalledWith({
+      id: LAWN,
+      name: 'Lawn loop',
+      date: DATE,
+      occurrenceDate: DATE,
+      crewId: NORTH,
     })
   },
 }

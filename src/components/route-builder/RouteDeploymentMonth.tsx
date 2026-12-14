@@ -50,6 +50,7 @@ export type DeploymentSelection = {
   name: string
   date: string
   occurrenceDate?: string
+  crewId?: string
 }
 
 export function RouteDeploymentMonth({
@@ -191,8 +192,8 @@ function MonthGrid({
   const selectedRoutes = (routesByDay.get(selected) ?? []).filter(
     (route) => !linked.has(route.routeId),
   )
-  const crewsByRoute = new Map(
-    data.routes.map((route) => [route.routeId, route.crewName]),
+  const dailyRoutes = new Map(
+    data.routes.map((route) => [route.routeId, route]),
   )
 
   return (
@@ -310,91 +311,84 @@ function MonthGrid({
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-(--line)">
-            {selectedEntries.map((entry) => (
-              <li
-                key={projectionKey(entry)}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm">{entry.name}</strong>
-                    <Badge tone={labels[entry.status][1]}>
-                      {labels[entry.status][0]}
-                    </Badge>
-                  </div>
-                  {entry.occurrenceDate &&
-                    entry.occurrenceDate !== entry.date && (
+            {selectedEntries.map((entry) => {
+              const dailyRoute = entry.routeId
+                ? dailyRoutes.get(entry.routeId)
+                : undefined
+              const routeStatus = dailyRoute?.status
+              const canReview =
+                routeStatus !== 'in_progress' &&
+                routeStatus !== 'completed' &&
+                (entry.status === 'changed' ||
+                  (entry.occurrenceDate &&
+                    (entry.status === 'draft' ||
+                      entry.status === 'published' ||
+                      entry.status === 'covered')))
+              return (
+                <li
+                  key={projectionKey(entry)}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm">{entry.name}</strong>
+                      <Badge tone={labels[entry.status][1]}>
+                        {labels[entry.status][0]}
+                      </Badge>
+                      {routeStatus && routeStatus !== entry.status && (
+                        <Badge tone={labels[routeStatus][1]}>
+                          {labels[routeStatus][0]}
+                        </Badge>
+                      )}
+                    </div>
+                    {entry.occurrenceDate &&
+                      entry.occurrenceDate !== entry.date && (
+                        <p className="mt-1 text-xs text-(--ink-3)">
+                          Moved from {fmtDate(entry.occurrenceDate)}
+                        </p>
+                      )}
+                    {dailyRoute && (
                       <p className="mt-1 text-xs text-(--ink-3)">
-                        Moved from {fmtDate(entry.occurrenceDate)}
+                        {dailyRoute.crewName}
                       </p>
                     )}
-                  {entry.routeId && crewsByRoute.has(entry.routeId) && (
-                    <p className="mt-1 text-xs text-(--ink-3)">
-                      {crewsByRoute.get(entry.routeId)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {entry.status === 'projected' ? (
-                    <>
-                      {entry.occurrenceDate && (
-                        <>
-                          <Btn
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setOverride({ entry, action: 'skip' })
-                            }
-                          >
-                            Skip
-                          </Btn>
-                          <Btn
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setOverride({ entry, action: 'move' })
-                            }
-                          >
-                            Move
-                          </Btn>
-                          {entry.occurrenceDate !== entry.date && (
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {entry.status === 'projected' ? (
+                      <>
+                        {entry.occurrenceDate && (
+                          <>
                             <Btn
                               size="sm"
                               variant="outline"
                               onClick={() =>
-                                setOverride({ entry, action: 'restore' })
+                                setOverride({ entry, action: 'skip' })
                               }
                             >
-                              Restore original date
+                              Skip
                             </Btn>
-                          )}
-                        </>
-                      )}
-                      <Btn
-                        size="sm"
-                        onClick={() =>
-                          onDeploy({
-                            id: entry.savedRouteId,
-                            name: entry.name,
-                            date: entry.date,
-                            occurrenceDate: entry.occurrenceDate ?? undefined,
-                          })
-                        }
-                      >
-                        Deploy
-                      </Btn>
-                    </>
-                  ) : entry.status === 'skipped' ? (
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setOverride({ entry, action: 'restore' })}
-                    >
-                      Restore run
-                    </Btn>
-                  ) : (
-                    <>
-                      {entry.status === 'changed' && (
+                            <Btn
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setOverride({ entry, action: 'move' })
+                              }
+                            >
+                              Move
+                            </Btn>
+                            {entry.occurrenceDate !== entry.date && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setOverride({ entry, action: 'restore' })
+                                }
+                              >
+                                Restore original date
+                              </Btn>
+                            )}
+                          </>
+                        )}
                         <Btn
                           size="sm"
                           onClick={() =>
@@ -406,23 +400,53 @@ function MonthGrid({
                             })
                           }
                         >
-                          Review deployment
+                          Deploy
                         </Btn>
-                      )}
+                      </>
+                    ) : entry.status === 'skipped' ? (
                       <Btn
                         size="sm"
                         variant="outline"
                         onClick={() =>
-                          onDay(entry.date, entry.routeId ?? undefined)
+                          setOverride({ entry, action: 'restore' })
                         }
                       >
-                        Open daily route
+                        Restore run
                       </Btn>
-                    </>
-                  )}
-                </div>
-              </li>
-            ))}
+                    ) : (
+                      <>
+                        {canReview && (
+                          <Btn
+                            size="sm"
+                            onClick={() =>
+                              onDeploy({
+                                id: entry.savedRouteId,
+                                name: entry.name,
+                                date: entry.date,
+                                occurrenceDate:
+                                  entry.occurrenceDate ?? undefined,
+                                crewId: entry.crewId ?? undefined,
+                              })
+                            }
+                          >
+                            Review deployment
+                          </Btn>
+                        )}
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            onDay(entry.date, entry.routeId ?? undefined)
+                          }
+                        >
+                          Open daily route
+                        </Btn>
+                      </>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
             {selectedRoutes.map((route) => (
               <li
                 key={route.routeId}

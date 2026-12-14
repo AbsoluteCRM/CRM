@@ -385,15 +385,17 @@ begin
         select * into v from public.visits where organization_id = p_org and job_id = j.id and occurrence_date = due_date;
       end if;
 
-      if v.id is null then
+      if v.id is null or (v.status = 'scheduled' and v.scheduled_date = p_date) then
         select coalesce(array_agg(id order by id), '{}') into choices from public.visits
         where organization_id = p_org and job_id = j.id and scheduled_date = p_date
           and (j.kind = 'as_needed' or status = 'scheduled')
           and (j.kind <> 'recurring' or p_occurrence is null or due_date = p_date
-            or (due and occurrence_date is null));
+            or (due and (occurrence_date is null or occurrence_date = due_date)));
         if chosen is not null and not (chosen = any(choices)) then
+          v := null;
           reason := 'visit_choice_changed';
         elsif cardinality(choices) > 1 and chosen is null then
+          v := null;
           reason := 'choose_visit';
         elsif cardinality(choices) > 0 then
           select * into v from public.visits
@@ -632,10 +634,15 @@ begin
   ) values (p_org, p_id, p_request, p_occurrence, p_date, target, actor, input_snapshot, result)
   returning id into receipt_id;
   insert into public.saved_route_deployment_visits(organization_id, deployment_id, visit_id)
-  select p_org, receipt_id, v from unnest(coverage) as selected(v)
-  union
-  select p_org, receipt_id, visit_id from public.saved_route_deployment_visits
-    where organization_id = p_org and deployment_id = previous_id and visit_id is not null;
+  select p_org, receipt_id, retained.visit_id from (
+    select v as visit_id from unnest(coverage) as selected(v)
+    union
+    select visit_id from public.saved_route_deployment_visits
+      where organization_id = p_org and deployment_id = previous_id and visit_id is not null
+  ) retained
+  union all
+  select p_org, receipt_id, null::uuid from public.saved_route_deployment_visits
+    where organization_id = p_org and deployment_id = previous_id and visit_id is null;
   return result;
 end;
 $$;
