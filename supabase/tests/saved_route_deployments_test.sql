@@ -48,12 +48,16 @@ insert into public.jobs(organization_id, client_id, property_id, kind, title, rr
 select pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('client'), pg_temp.test_id('property'), 'recurring',
        seed.title, seed.rule, seed.start_date::date
 from (values
+  ('Legacy daily exception','FREQ=DAILY','2026-01-01'),
   ('Legacy monthly','FREQ=MONTHLY;BYMONTHDAY=4','2026-01-01'),
   ('Legacy biweekly prior','FREQ=WEEKLY;INTERVAL=2;BYDAY=MO','2026-07-01'),
   ('Legacy biweekly following','FREQ=WEEKLY;INTERVAL=2;BYDAY=MO','2026-07-01')
 ) seed(title,rule,start_date);
 insert into saved_route_test_ids select title, id from public.jobs
 where organization_id = pg_temp.test_id('pgtap-saved-route') and title like 'Legacy%';
+select public.generate_visits(pg_temp.test_id('Legacy daily exception'), array[date '2026-01-19'], '2026-01-31');
+update public.visits set scheduled_date = '2026-01-20'
+  where organization_id = pg_temp.test_id('pgtap-saved-route') and job_id = pg_temp.test_id('Legacy daily exception');
 select public.generate_visits(pg_temp.test_id('Legacy monthly'), array[date '2026-01-05'], '2026-01-31');
 select public.generate_visits(pg_temp.test_id('Legacy biweekly prior'), array[date '2026-07-06'], '2026-07-31');
 select public.generate_visits(pg_temp.test_id('Legacy biweekly following'), array[date '2026-07-20'], '2026-07-31');
@@ -83,7 +87,7 @@ select 'Lawn route', public.save_route_definition(
 );
 
 select is((select count(*) from public.visits where organization_id = pg_temp.test_id('pgtap-saved-route')),
-  3::bigint, 'standing and recurring job setup creates no visits beyond the pre-existing legacy fixtures');
+  4::bigint, 'standing and recurring job setup creates no visits beyond the pre-existing legacy fixtures');
 select is(jsonb_array_length(public.saved_route_month(
   pg_temp.test_id('pgtap-saved-route'), '2026-01-01')->'entries'), 4, 'monthly view projects the four Mondays');
 select is((select count(*) from public.routes where organization_id = pg_temp.test_id('pgtap-saved-route')),
@@ -254,6 +258,17 @@ select is(
    where item->>'savedRouteId' = pg_temp.test_id('Coverage route')::text and item->>'date' = '2026-01-05'),
   'false', 'changing to as needed keeps the prior receipt without offering to redeploy its old occurrence'
 );
+
+insert into saved_route_test_ids
+select 'Legacy daily route', public.save_route_definition(
+  pg_temp.test_id('pgtap-saved-route'), null, null, 'Legacy daily route', null, array[pg_temp.test_id('Legacy daily exception')],
+  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-19"}'
+);
+select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy daily route'),
+  '2026-01-19', 1, 'move', '2026-01-20');
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy daily route'),
+  '2026-01-20', '2026-01-19', pg_temp.test_id('crew'), '{}')->'items'->0->>'action',
+  'reuse', 'a moved run reuses the scheduled exception from an unsupported recurring rule');
 
 select throws_ok(
   $$select public.saved_route_month(pg_temp.test_id('pgtap-saved-route-other'), '2026-01-01')$$,

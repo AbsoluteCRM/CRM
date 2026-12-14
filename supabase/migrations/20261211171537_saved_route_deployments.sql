@@ -381,7 +381,7 @@ begin
       reason := 'outside_agreement';
     else
       -- An existing recurring occurrence is authoritative even when moved or closed.
-      if j.kind = 'recurring' and due then
+      if j.kind = 'recurring' then
         select * into v from public.visits where organization_id = p_org and job_id = j.id and occurrence_date = due_date;
       end if;
 
@@ -390,7 +390,7 @@ begin
         where organization_id = p_org and job_id = j.id and scheduled_date = p_date
           and (j.kind = 'as_needed' or status = 'scheduled')
           and (j.kind <> 'recurring' or p_occurrence is null or due_date = p_date
-            or (due and (occurrence_date is null or occurrence_date = due_date)));
+            or occurrence_date = due_date or (due and occurrence_date is null));
         if chosen is not null and not (chosen = any(choices)) then
           v := null;
           reason := 'visit_choice_changed';
