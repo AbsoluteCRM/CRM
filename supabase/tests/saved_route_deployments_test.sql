@@ -177,6 +177,16 @@ select ok((select is_exception and scheduled_date = '2026-01-13' from public.vis
   where job_id = pg_temp.test_id('Lawn job') and occurrence_date = '2026-01-12'),
   'a moved newly generated visit keeps its original occurrence key');
 
+select public.generate_visits(pg_temp.test_id('Lawn job'), array[date '2026-01-26'], '2026-01-26');
+update public.visits set instructions = 'Use the side gate'
+  where organization_id = pg_temp.test_id('pgtap-saved-route')
+    and job_id = pg_temp.test_id('Lawn job') and occurrence_date = '2026-01-26';
+select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn route'),
+  '2026-01-26', 2, 'move', '2026-01-27');
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Lawn route'),
+  '2026-01-27', '2026-01-26', pg_temp.test_id('crew'), '{}')->'items'->0->>'reason',
+  'visit_edited', 'a visit with individual instructions needs manual review before moving');
+
 insert into saved_route_test_ids
 select 'Legacy monthly route', public.save_route_definition(
   pg_temp.test_id('pgtap-saved-route'), null, null, 'Monthly route', null, array[pg_temp.test_id('Legacy monthly')],

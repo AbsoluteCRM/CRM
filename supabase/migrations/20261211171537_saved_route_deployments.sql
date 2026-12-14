@@ -419,8 +419,12 @@ begin
         elsif v.scheduled_date = p_date then
           action := 'reuse';
         elsif j.kind = 'recurring' and p_occurrence is not null and due_date <> p_date
-          and v.scheduled_date = due_date and not v.is_exception then
-          action := 'move';
+          and v.scheduled_date = due_date then
+          if v.is_exception or nullif(btrim(v.instructions), '') is not null then
+            reason := 'visit_edited';
+          else
+            action := 'move';
+          end if;
         else
           reason := 'visit_moved';
         end if;

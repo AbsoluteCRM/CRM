@@ -48,6 +48,7 @@ const reasonText: Record<string, string> = {
   choose_visit: 'More than one visit is scheduled. Select the visit to add.',
   visit_closed: 'The visit is closed or underway.',
   visit_routed: 'The visit is assigned to another route.',
+  visit_edited: 'This visit has individual edits. Reschedule it separately.',
   visit_moved: 'This occurrence already has a visit on another date.',
   legacy_occurrence:
     'This occurrence already has a visit on an alternate date.',
