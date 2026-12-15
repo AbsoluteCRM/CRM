@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { addDays } from '#/components/crm/format'
 import { Archive, ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -130,6 +131,15 @@ function SavedRouteForm({
     definition?.schedule?.cadence ?? 'as_needed',
   )
   const schedule = definition?.schedule
+  const [publishMode, setPublishMode] = useState(
+    schedule?.publishMode ?? 'manual',
+  )
+  const [lead, setLead] = useState(String(schedule?.leadDays ?? 7))
+  const automatic = cadence !== 'as_needed' && publishMode !== 'manual'
+  const publication = {
+    publishMode,
+    leadDays: publishMode === 'rolling' ? Number(lead) : null,
+  }
   const [days, setDays] = useState(
     schedule && schedule.cadence !== 'monthly' ? schedule.weekdays : [],
   )
@@ -170,6 +180,12 @@ function SavedRouteForm({
   const activeCrewId = activeCrews.some((crew) => crew.id === crewId)
     ? crewId
     : ''
+  const horizon = addDays(today, Number(lead))
+  const through =
+    publishMode === 'rolling' && (!endDate || horizon < endDate)
+      ? horizon
+      : endDate
+  const from = startDate > today ? startDate : today
   const chosen = new Set(jobs.map((job) => job.id))
   const availableJobs =
     jobOptions.data?.pages.flatMap((page) => page.items) ?? []
@@ -200,12 +216,19 @@ function SavedRouteForm({
           ? null
           : cadence === 'monthly'
             ? {
+                ...publication,
                 cadence,
                 startDate,
                 endDate: endDate || null,
                 monthDay: Number(monthDay),
               }
-            : { cadence, startDate, endDate: endDate || null, weekdays: days },
+            : {
+                ...publication,
+                cadence,
+                startDate,
+                endDate: endDate || null,
+                weekdays: days,
+              },
     })
   }
 
@@ -278,7 +301,9 @@ function SavedRouteForm({
                 ? 'Saving…'
                 : editingJob
                   ? 'Create and add job'
-                  : 'Save route'}
+                  : automatic
+                    ? 'Save and auto-publish'
+                    : 'Save route'}
             </Btn>
           )}
         </>
@@ -336,6 +361,7 @@ function SavedRouteForm({
             <Field label="Default crew" htmlFor={`${formId}-crew`}>
               <SelectInput
                 id={`${formId}-crew`}
+                required={automatic}
                 value={activeCrewId}
                 onChange={(e) => setCrewId(e.target.value)}
               >
@@ -373,11 +399,16 @@ function SavedRouteForm({
                   />
                 </Field>
                 <Field
-                  label="Schedule end (optional)"
+                  label={
+                    publishMode === 'full'
+                      ? 'Schedule end'
+                      : 'Schedule end (optional)'
+                  }
                   htmlFor={`${formId}-end`}
                 >
                   <TextInput
                     id={`${formId}-end`}
+                    required={publishMode === 'full'}
                     type="date"
                     min={startDate || undefined}
                     value={endDate}
@@ -427,6 +458,56 @@ function SavedRouteForm({
                     ))}
                   </div>
                 </fieldset>
+              )}
+              <Field label="Publication" htmlFor={formId + '-publication'}>
+                <SelectInput
+                  id={formId + '-publication'}
+                  value={publishMode}
+                  onChange={(e) =>
+                    setPublishMode(e.target.value as typeof publishMode)
+                  }
+                >
+                  <option value="manual">Manual deployment</option>
+                  <option value="full">Publish entire date range</option>
+                  <option value="rolling">Publish on a rolling schedule</option>
+                </SelectInput>
+              </Field>
+              {publishMode === 'rolling' && (
+                <Field label="Days ahead" htmlFor={formId + '-lead'}>
+                  <TextInput
+                    id={formId + '-lead'}
+                    type="number"
+                    min={0}
+                    max={365}
+                    required
+                    value={lead}
+                    onChange={(e) => setLead(e.target.value)}
+                  />
+                </Field>
+              )}
+              {automatic && (
+                <Alert
+                  tone="info"
+                  title={
+                    activeCrewId
+                      ? 'Automatic publication for ' +
+                        activeCrews.find((c) => c.id === activeCrewId)?.name
+                      : 'Select a default crew above'
+                  }
+                >
+                  {!through
+                    ? 'Choose an end date.'
+                    : through < from
+                      ? 'No runs in the current window.'
+                      : 'Saving queues eligible runs from ' +
+                        from +
+                        ' through ' +
+                        through +
+                        ' inclusive.'}{' '}
+                  {publishMode === 'rolling' && 'The window advances daily.'}{' '}
+                  Crews see published stops immediately. Existing drafts wait
+                  for review in Month. Changes apply only to undeployed runs.
+                </Alert>
               )}
             </div>
           )}

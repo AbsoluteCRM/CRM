@@ -209,3 +209,16 @@ deploy every run. Service areas suggest a crew. A crew's existing route on
 the selected date receives the stops, with explicit confirmation for
 published additions. Deploy creates visits for standing work and missing
 due recurring work. See the [approved plan](../plans/reusable-route-deployments.md).
+
+## 2026-12-15 · Scheduled publication and dispatch backlog
+
+Service dates are suggestions. Dispatchers may move the corresponding visit
+without shifting later visits. Recurring routes match each occurrence to its
+nearest eligible run across calendar boundaries, with the earlier run winning
+ties. The dispatcher chooses manual deployment, the full date range, or a
+rolling lead time. An unrelated draft holds only that day for review. Stops
+added to a published day are visible to the crew immediately.
+
+As-needed work such as snow clearing waits for an explicit request. The Jobs
+backlog holds undated one-time work and outstanding unassigned visits so
+dispatchers can schedule them separately. See the [approved plan](../plans/saved-route-automation.md).

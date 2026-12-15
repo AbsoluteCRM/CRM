@@ -32,7 +32,9 @@ export function RouteServiceJobForm({
   error,
   pending,
   onCreated,
+  oneTimeOnly = false,
 }: {
+  oneTimeOnly?: boolean
   formId: string
   scope: OrgScope
   today: string
@@ -59,10 +61,12 @@ export function RouteServiceJobForm({
     enabled: scope.enabled && !!clientId,
   })
   const catalog = (services.data ?? []).filter(
-    (service) => service.is_active && service.frequency !== 'one_time',
+    (service) =>
+      service.is_active && (!oneTimeOnly || service.frequency === 'one_time'),
   )
   const selected = catalog.find((service) => service.id === serviceId)
   const frequency = selected?.frequency
+  const oneTime = oneTimeOnly || frequency === 'one_time'
   const isStanding = frequency === 'as_needed'
   const loadError = clients.error ?? services.error ?? properties.error
 
@@ -77,9 +81,9 @@ export function RouteServiceJobForm({
       clientId,
       propertyId,
       serviceId,
-      kind: isStanding ? 'as_needed' : 'recurring',
-      startDate,
-      endDate: endDate || undefined,
+      kind: oneTime ? 'one_off' : isStanding ? 'as_needed' : 'recurring',
+      startDate: oneTime ? null : startDate,
+      endDate: oneTime ? undefined : endDate || undefined,
       priceCents: Math.round(Number(price) * 100),
       durationMinutes: Number(duration),
       instructions: instructions.trim() || undefined,
@@ -128,9 +132,9 @@ export function RouteServiceJobForm({
         </Alert>
       )}
       {services.isSuccess && catalog.length === 0 && (
-        <Alert tone="info" title="No standing or recurring services">
-          Add an As needed, Weekly, Every other week, or Monthly service in
-          Services before creating a service job.
+        <Alert tone="info" title="No matching services">
+          Add an active service with a matching frequency in Services before
+          creating a service job.
         </Alert>
       )}
       <fieldset disabled={pending} className="space-y-4">
@@ -185,15 +189,17 @@ export function RouteServiceJobForm({
           label="Service"
           htmlFor={`${formId}-service`}
           hint={
-            isStanding
-              ? 'Visits are created when a saved route is deployed.'
-              : frequency === 'monthly'
-                ? 'Due monthly on the day of the first service date.'
-                : frequency === 'biweekly'
-                  ? 'Due every other week on the weekday of the first service date.'
-                  : frequency === 'weekly'
-                    ? 'Due weekly on the weekday of the first service date.'
-                    : undefined
+            oneTime
+              ? 'This job waits in the backlog without a date or crew.'
+              : isStanding
+                ? 'Visits are created when a saved route is deployed.'
+                : frequency === 'monthly'
+                  ? 'Due monthly on the day of the first service date.'
+                  : frequency === 'biweekly'
+                    ? 'Due every other week on the weekday of the first service date.'
+                    : frequency === 'weekly'
+                      ? 'Due weekly on the weekday of the first service date.'
+                      : undefined
           }
         >
           <SelectInput
@@ -223,30 +229,34 @@ export function RouteServiceJobForm({
           </SelectInput>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label={isStanding ? 'Agreement start' : 'First service date'}
-            htmlFor={`${formId}-job-start`}
-          >
-            <TextInput
-              id={`${formId}-job-start`}
-              type="date"
-              required
-              value={startDate}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </Field>
-          <Field
-            label="Last service date (optional)"
-            htmlFor={`${formId}-job-end`}
-          >
-            <TextInput
-              id={`${formId}-job-end`}
-              type="date"
-              min={startDate || undefined}
-              value={endDate}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </Field>
+          {!oneTime && (
+            <>
+              <Field
+                label={isStanding ? 'Agreement start' : 'First service date'}
+                htmlFor={`${formId}-job-start`}
+              >
+                <TextInput
+                  id={`${formId}-job-start`}
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Last service date (optional)"
+                htmlFor={`${formId}-job-end`}
+              >
+                <TextInput
+                  id={`${formId}-job-end`}
+                  type="date"
+                  min={startDate || undefined}
+                  value={endDate}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
           <Field label="Price per visit ($)" htmlFor={`${formId}-price`}>
             <TextInput
               id={`${formId}-price`}

@@ -20,11 +20,15 @@ export function useInvalidateSavedRoutes(organizationId: string) {
 
   return async function invalidate({
     date,
-    previousDate,
     jobOptions,
-  }: { date?: string; previousDate?: string; jobOptions?: boolean } = {}) {
+  }: { date?: string; jobOptions?: boolean } = {}) {
     const org = { organizationId }
     const work = [
+      queryClient.invalidateQueries(trpc.jobs.backlog.infiniteQueryFilter(org)),
+      queryClient.invalidateQueries(trpc.routes.runOutcomes.queryFilter(org)),
+      queryClient.invalidateQueries(
+        trpc.routes.publishedStops.queryFilter(org),
+      ),
       queryClient.invalidateQueries(
         trpc.routes.savedList.infiniteQueryFilter(org),
       ),
@@ -48,16 +52,13 @@ export function useInvalidateSavedRoutes(organizationId: string) {
         queryClient.invalidateQueries(trpc.jobs.board.queryFilter(org)),
         queryClient.invalidateQueries(trpc.jobs.visit.queryFilter(org)),
       )
-      const dates = new Set([date, previousDate ?? date])
-      for (const day of dates) {
-        const input = { ...org, date: day }
-        work.push(
-          queryClient.invalidateQueries(trpc.routes.list.queryFilter(input)),
-          queryClient.invalidateQueries(
-            trpc.routes.availableVisits.queryFilter(input),
-          ),
-        )
-      }
+      // A single deployment may move visits from several suggested dates.
+      work.push(
+        queryClient.invalidateQueries(trpc.routes.list.queryFilter(org)),
+        queryClient.invalidateQueries(
+          trpc.routes.availableVisits.queryFilter(org),
+        ),
+      )
     }
     await Promise.all(work)
   }

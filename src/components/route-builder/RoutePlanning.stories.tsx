@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 
+import { BacklogList } from '#/components/crm/JobBacklog'
 import type { Crew } from '#/integrations/crews/crews'
 import type {
   DeploymentMonth,
@@ -133,6 +134,7 @@ function preview(input: OpInput, published = false): DeploymentPreview {
       action: 'create',
       reason: null,
       visitId: null,
+      sourceDate: DATE,
       existingDate: null,
       assignedRouteId: null,
       jobUpdatedAt: '2026-12-01T00:00:00Z',
@@ -172,6 +174,46 @@ function StoryServer({
               try {
                 let result: unknown
                 switch (op.path) {
+                  case 'jobs.backlog':
+                    result = {
+                      items: [
+                        {
+                          job_id: FIRST,
+                          visit_id: null,
+                          due_date: null,
+                          occurrence_date: null,
+                          kind: 'one_off',
+                          title: 'Spring cleanup',
+                          client_name: 'Avery Hill',
+                        },
+                      ],
+                      nextCursor: null,
+                    }
+                    break
+                  case 'jobs.scheduleBacklog':
+                    onSave?.(input)
+                    result = { visitId: SECOND }
+                    break
+                  case 'routes.runOutcomes':
+                    result = [
+                      {
+                        saved_route_id: LAWN,
+                        occurrence_date: DATE,
+                        deployment_date: DATE,
+                        state: 'held',
+                        reason: 'route_draft',
+                        attempts: 1,
+                      },
+                    ]
+                    break
+                  case 'routes.publishedStops':
+                    result = [{ id: FIRST, label: 'Oak Avenue' }]
+                    break
+                  case 'routes.editPublishedRun':
+                  case 'routes.retryRun':
+                    onSave?.(input)
+                    result = null
+                    break
                   case 'routes.savedList':
                     result = {
                       items: definitions.filter(
@@ -521,6 +563,171 @@ export const PublishedAppendConfirmation: Story = {
     await waitFor(() =>
       expect(publishedSubmitted).toHaveBeenCalledWith(
         expect.objectContaining({ crewId: NORTH, allowPublished: true }),
+      ),
+    )
+  },
+}
+
+const rollingSave = fn()
+export const RollingPublication: Story = {
+  render: () => (
+    <StoryServer onSave={rollingSave}>
+      <SavedRouteEditor
+        id={SNOW}
+        scope={SCOPE}
+        crews={crews}
+        today={DATE}
+        onClose={fn()}
+        onSaved={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.selectOptions(
+      await canvas.findByLabelText('Schedule'),
+      'weekly',
+    )
+    await userEvent.click(canvas.getByRole('button', { name: 'Tuesday' }))
+    await userEvent.selectOptions(
+      canvas.getByLabelText('Publication'),
+      'rolling',
+    )
+    expect(canvas.getByLabelText('Days ahead')).toHaveValue(7)
+    await canvas.findByText(/2026-12-20 inclusive/)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Save and auto-publish' }),
+    )
+    await waitFor(() =>
+      expect(rollingSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          defaultCrewId: NORTH,
+          schedule: expect.objectContaining({
+            publishMode: 'rolling',
+            leadDays: 7,
+            weekdays: [2],
+          }),
+        }),
+      ),
+    )
+  },
+}
+const dispatch = fn()
+const openBoard = fn()
+export const ScheduleBacklog: Story = {
+  render: () => (
+    <StoryServer onSave={dispatch}>
+      <BacklogList scope={SCOPE} today={DATE} crews={crews} onDay={openBoard} />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Schedule' }),
+    )
+    await userEvent.selectOptions(
+      canvas.getByLabelText('Crew (optional)'),
+      SOUTH,
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Schedule visit' }),
+    )
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Open daily board' }),
+    )
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        crewId: SOUTH,
+        jobId: FIRST,
+        date: DATE,
+        occurrenceDate: null,
+        visitId: null,
+      }),
+    )
+    expect(openBoard).toHaveBeenCalledWith(DATE, SECOND)
+  },
+}
+const retried = fn()
+export const RetryHeldRun: Story = {
+  render: () => (
+    <StoryServer onSave={retried}>
+      <MonthStory />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText(/route draft/)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Retry publication' }),
+    )
+    const dialog = within(await canvas.findByRole('dialog'))
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Retry publication' }),
+    )
+    await waitFor(() =>
+      expect(retried).toHaveBeenCalledWith(
+        expect.objectContaining({
+          savedRouteId: LAWN,
+          revision: 1,
+          occurrenceDate: DATE,
+        }),
+      ),
+    )
+  },
+}
+
+const changedRun = fn()
+export const RemovePublishedStops: Story = {
+  render: () => (
+    <StoryServer
+      onSave={changedRun}
+      monthData={{
+        entries: [
+          {
+            ...december.entries[0],
+            status: 'published',
+            routeId: ROUTE,
+            deploymentId: id('12'),
+            crewId: NORTH,
+          },
+        ],
+        routes: coveredMonth.routes,
+      }}
+    >
+      <RouteDeploymentMonth
+        scope={SCOPE}
+        month="2026-12-01"
+        today="2026-12-12"
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /December 13/ }),
+    )
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Remove stops' }),
+    )
+    const confirm = canvas.getByRole('button', {
+      name: 'Remove selected stops',
+    })
+    expect(confirm).toBeDisabled()
+    await userEvent.click(
+      await canvas.findByRole('checkbox', { name: 'Oak Avenue' }),
+    )
+    await userEvent.click(confirm)
+    await waitFor(() =>
+      expect(changedRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          savedRouteId: LAWN,
+          occurrenceDate: DATE,
+          action: 'remove',
+          remove: [FIRST],
+        }),
       ),
     )
   },

@@ -41,6 +41,12 @@ const actionText: Record<ReviewItem['action'], [string, Tone]> = {
 }
 
 const reasonText: Record<string, string> = {
+  off_cycle:
+    'No service falls on this run. Choose a suggested date to include one.',
+  no_remaining_service: 'No remaining service in this agreement.',
+  multiple_occurrences:
+    'Multiple visits match this run. Choose one suggested date.',
+  one_off_scheduled: 'This one-time job is already scheduled or closed.',
   job_inactive: 'The service agreement is inactive.',
   outside_agreement: 'This date falls outside the service agreement.',
   visit_choice_changed:
@@ -77,6 +83,14 @@ export function RouteDeploymentDialog({
   const [date, setDate] = useState(selection.date)
   const [linkedOccurrence, setLinkedOccurrence] = useState('')
   const [chosenCrew, setChosenCrew] = useState(selection.crewId)
+  const detail = useQuery({
+    ...trpc.routes.savedDetail.queryOptions({
+      ...scope.input,
+      savedRouteId: selection.id,
+    }),
+    enabled: scope.enabled,
+  })
+  const [sources, setSources] = useState<Record<string, string>>({})
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [confirmedReview, setConfirmedReview] = useState('')
   const [attempt, setAttempt] = useState<DeployInput>()
@@ -122,6 +136,7 @@ export function RouteDeploymentDialog({
     date,
     occurrenceDate,
     choices,
+    sources: Object.keys(sources).length ? sources : undefined,
   }
   const recommendations = useQuery({
     ...trpc.routes.previewDeployment.queryOptions(base),
@@ -173,6 +188,7 @@ export function RouteDeploymentDialog({
 
   function resetSelections() {
     setChoices({})
+    setSources({})
     setConfirmedReview('')
     setNotice('')
     deploy.reset()
@@ -190,7 +206,7 @@ export function RouteDeploymentDialog({
         setNotice('No stops were added to the route.')
         return
       }
-      await invalidate({ date: input.date, previousDate: input.occurrenceDate })
+      await invalidate({ date: input.date })
       const count = result.visitIds.length
       onDay(
         input.date,
@@ -425,6 +441,11 @@ export function RouteDeploymentDialog({
             }
           >
             {error.message}
+            {Object.keys(sources).length > 0 && (
+              <Btn size="sm" variant="outline" onClick={resetSelections}>
+                Reset suggested dates
+              </Btn>
+            )}
           </Alert>
         ) : (
           working &&
@@ -492,6 +513,11 @@ export function RouteDeploymentDialog({
               </Alert>
             )}
             <section aria-label="Stop preview">
+              {detail.isError && (
+                <Alert title="Couldn’t load service schedules" tone="danger">
+                  {detail.error.message}
+                </Alert>
+              )}
               <h3 className="mb-2 text-sm font-semibold">Stop preview</h3>
               {items.length === 0 ? (
                 <p className="text-sm text-(--ink-3)">
@@ -514,6 +540,39 @@ export function RouteDeploymentDialog({
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
+                      {detail.data?.jobs.some(
+                        (j) => j.id === item.jobId && j.kind === 'recurring',
+                      ) && (
+                        <div className="mt-2 space-y-1 text-xs">
+                          {item.sourceDate && (
+                            <p>
+                              Suggested {item.sourceDate} · Service on {date}
+                            </p>
+                          )}
+                          <Field
+                            label={'Override suggested date for ' + item.title}
+                            htmlFor={id + '-source-' + item.jobId}
+                          >
+                            <TextInput
+                              type="date"
+                              id={id + '-source-' + item.jobId}
+                              disabled={inputsLocked}
+                              value={sources[item.jobId] ?? ''}
+                              onChange={(e) => {
+                                const value = e.target.value
+                                const next = { ...sources }
+                                if (value) next[item.jobId] = value
+                                else delete next[item.jobId]
+                                const visits = { ...choices }
+                                delete visits[item.jobId]
+                                setChoices(visits)
+                                setSources(next)
+                                setConfirmedReview('')
+                              }}
+                            />
+                          </Field>
+                        </div>
+                      )}
                       {item.reason && (
                         <p className="mt-1 text-xs text-(--ink-2)">
                           {reasonText[item.reason] ??
