@@ -88,6 +88,18 @@ by keeping the controls on covered published days and checking original
 additions and moves across receipts for that occurrence. Added tests for
 the calendar and for moving both stops after appending and re-reviewing.
 
+Round 3 at `f995bc0` passed independent review with medium confidence.
+The reviewer confirmed all prior fixes across the full branch, with no
+remaining findings. Security passed at the same head with high confidence,
+including active membership, queue isolation, RLS, deployment ownership
+and privileged execution grants. Neither review left unresolved questions.
+
+The exact verify command passed (97 files, 1,291 tests). CI passed the
+disposable pgTAP suite. Both saved-route files also passed in isolated
+rollback runs (34 and 24 assertions). Advisors showed no new findings.
+Signed-in Playwright verified the publication controls and backlog on
+desktop and phone, including the date-free one-time form.
+
 ## Scope-change log
 
 None.
