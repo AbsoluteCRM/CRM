@@ -33,7 +33,7 @@ Standard columns are described in the [README](../README.md#conventions).
 | `billing_mode`           | `job_billing_mode` | no   | `'per_visit'` | `per_visit`: invoice each completed visit. `periodic`: batch per period                                                |
 | `billing_period`         | `billing_period`   | yes  |               | Required when `billing_mode = 'periodic'` (check)                                                                      |
 | `rrule`                  | `text`             | yes  |               | RFC 5545 RRULE, **without** DTSTART, e.g. `FREQ=WEEKLY;INTERVAL=1;BYDAY=TU`. Required iff `kind = 'recurring'` (check) |
-| `start_date`             | `date`             | no   |               | DTSTART (in org timezone). For one-off jobs, the target date                                                           |
+| `start_date`             | `date`             | yes  |               | DTSTART (in org timezone). One-offs can wait without a target date                                                     |
 | `end_date`               | `date`             | yes  |               | Last date visits may be generated. Check `>= start_date`                                                               |
 | `window_start`           | `time`             | yes  |               | Customer arrival window start, local time. Null (with `window_minutes`) = anytime                                      |
 | `window_minutes`         | `integer`          | yes  |               | Window length, 1 to 1440. Lets a window run past midnight (22:00 for 360)                                              |
@@ -241,3 +241,12 @@ triggers copy accepted items and convert the quote and request. A retry of
 the same quote returns the existing job and its current visit, if any.
 A competing revision of a converted request cannot create another job.
 Quotes with accepted recurring line items require a recurring workflow.
+
+### Dispatch backlog
+
+Only a one-off with no end date or generation watermark may have a null
+start date. The first assignment sets the date and creates its visit in
+one transaction. Office staff use `job_backlog` to page through these jobs,
+open unassigned work due by local today and missing recurring occurrences.
+Standing agreements stay out of this list. `schedule_backlog_job` locks
+the job and visit before scheduling and optionally assigning the crew.

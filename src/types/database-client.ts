@@ -17,8 +17,14 @@ type NullableArgs = {
   set_saved_route_override: 'p_date'
   preview_saved_route: 'p_occurrence' | 'p_crew'
   deploy_saved_route: 'p_occurrence'
+  edit_published_run: 'p_date'
+  schedule_backlog_job: 'p_visit' | 'p_occurrence' | 'p_crew'
   create_route_service_job:
-    'p_end' | 'p_instructions' | 'p_window_start' | 'p_window_minutes'
+    | 'p_start'
+    | 'p_end'
+    | 'p_instructions'
+    | 'p_window_start'
+    | 'p_window_minutes'
 }
 
 // Mapping over Pick keeps an argument optional when it has a SQL default.

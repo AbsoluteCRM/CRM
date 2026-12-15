@@ -16,6 +16,8 @@ const page = {
   search: z.string().trim().max(120).optional(),
 }
 const dateRange = {
+  publishMode: z.enum(['manual', 'full', 'rolling']).optional(),
+  leadDays: z.number().int().min(0).max(365).nullish(),
   startDate: date,
   endDate: date.nullable(),
 }
@@ -41,9 +43,18 @@ const schedule = z
     },
   )
 
+  .refine(
+    (s) =>
+      s.publishMode === 'rolling' ? s.leadDays != null : s.leadDays == null,
+    { message: 'Only rolling schedules require a lead time' },
+  )
+  .refine((s) => s.publishMode !== 'full' || !!s.endDate, {
+    message: 'Full publication requires an end date',
+  })
+
 const routeFields = 'id, name, revision, default_crew_id'
 const scheduleFields =
-  'saved_route_schedules(cadence, weekdays, month_day, start_date, end_date)'
+  'saved_route_schedules(cadence, weekdays, month_day, start_date, end_date, publish_mode, lead_days)'
 const jobFields =
   'id, kind, title, number, status, clients(display_name), properties(address_line1, city), job_line_items(position, description, services(name))'
 const jobOption = z.object({
@@ -59,6 +70,8 @@ const jobOption = z.object({
 })
 type JobOption = z.infer<typeof jobOption>
 type ScheduleRow = {
+  publish_mode: string
+  lead_days: number | null
   cadence: string
   month_day: number | null
   weekdays: Array<number> | null
@@ -68,7 +81,12 @@ type ScheduleRow = {
 
 function readSchedule(row: ScheduleRow | null) {
   if (!row) return null
-  const dates = { startDate: row.start_date, endDate: row.end_date }
+  const dates = {
+    publishMode: row.publish_mode,
+    leadDays: row.lead_days,
+    startDate: row.start_date,
+    endDate: row.end_date,
+  }
   return schedule.parse(
     row.cadence === 'monthly'
       ? { ...dates, cadence: row.cadence, monthDay: row.month_day }
@@ -173,6 +191,10 @@ const previewInputs = z.object({
   date,
   occurrenceDate: date.optional(),
   crewId: uuid.optional(),
+  sources: z
+    .record(uuid, date)
+    .refine((v) => Object.keys(v).length <= MAX_STOPS)
+    .optional(),
   choices: z
     .record(uuid, uuid)
     .refine((choices) => Object.keys(choices).length <= MAX_STOPS)
@@ -180,6 +202,7 @@ const previewInputs = z.object({
 })
 
 const previewItem = z.object({
+  sourceDate: date.nullable(),
   jobId: uuid,
   title: z.string(),
   clientName: z.string().nullable(),
@@ -252,7 +275,98 @@ function staleOnConcurrentWrite(error: { code?: string; message: string }) {
   return dbError(error)
 }
 
+const runInput = z.object({
+  savedRouteId: uuid,
+  occurrenceDate: date,
+  revision,
+})
 export const savedRoutesRouter = {
+  retryRun: manageRoutes.input(runInput).mutation(async ({ ctx, input }) => {
+    const { error } = await ctx.supabase.rpc('retry_route_run', {
+      p_org: ctx.organizationId,
+      p_id: input.savedRouteId,
+      p_occurrence: input.occurrenceDate,
+      p_revision: input.revision,
+    })
+    if (error) throw staleOnConcurrentWrite(error)
+  }),
+  publishedStops: manageRoutes
+    .input(z.object({ deploymentId: uuid }))
+    .query(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase
+        .from('saved_route_deployment_visits')
+        .select(
+          'visits(id,jobs(title,clients(display_name),properties(address_line1)))',
+        )
+        .eq('organization_id', ctx.organizationId)
+        .eq('deployment_id', input.deploymentId)
+      if (error) throw dbError(error)
+      return data.flatMap(({ visits: v }) =>
+        v
+          ? [
+              {
+                id: v.id,
+                label: [
+                  v.jobs.title,
+                  v.jobs.clients.display_name,
+                  v.jobs.properties.address_line1,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              },
+            ]
+          : [],
+      )
+    }),
+  editPublishedRun: manageRoutes
+    .input(
+      runInput
+        .extend({
+          action: z.enum(['move', 'skip', 'remove']),
+          date: date.optional(),
+          remove: z.array(uuid).min(1).max(MAX_STOPS).optional(),
+        })
+        .refine(
+          (v) =>
+            (v.action === 'move') === !!v.date &&
+            (v.action === 'remove') === !!v.remove,
+        ),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { error } = await ctx.supabase.rpc('edit_published_run', {
+        p_org: ctx.organizationId,
+        p_id: input.savedRouteId,
+        p_occurrence: input.occurrenceDate,
+        p_revision: input.revision,
+        p_action: input.action,
+        p_date: input.date ?? null,
+        p_remove: input.remove ?? [],
+      })
+      if (error) throw staleOnConcurrentWrite(error)
+    }),
+  runOutcomes: manageRoutes
+    .input(z.object({ month: date.refine((m) => m.endsWith('-01')) }))
+    .query(async ({ ctx, input }) => {
+      const end = new Date(input.month)
+      end.setUTCMonth(end.getUTCMonth() + 1, 0)
+      const runs = []
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await ctx.supabase
+          .from('saved_route_runs')
+          .select(
+            'saved_route_id,occurrence_date,deployment_date,revision,state,reason,attempts',
+          )
+          .eq('organization_id', ctx.organizationId)
+          .gte('deployment_date', input.month)
+          .lte('deployment_date', end.toISOString().slice(0, 10))
+          .order('saved_route_id')
+          .order('occurrence_date')
+          .range(offset, offset + 499)
+        if (error) throw dbError(error)
+        runs.push(...data)
+        if (data.length < 500) return runs
+      }
+    }),
   savedList: manageRoutes
     .input(
       z.object({
@@ -339,6 +453,13 @@ export const savedRoutesRouter = {
             }),
           schedule: schedule.nullable(),
         })
+        .refine(
+          (v) =>
+            !v.schedule?.publishMode ||
+            v.schedule.publishMode === 'manual' ||
+            !!v.defaultCrewId,
+          { message: 'Select an active crew for automatic publication' },
+        )
         .refine(
           (value) =>
             (value.savedRouteId === undefined) ===
@@ -472,7 +593,9 @@ export const savedRoutesRouter = {
         p_date: input.date,
         p_occurrence: input.occurrenceDate ?? null,
         p_crew: input.crewId ?? null,
-        p_choices: input.choices ?? {},
+        p_choices: input.sources
+          ? { ...input.choices, sources: input.sources }
+          : (input.choices ?? {}),
       })
       if (error) throw staleOnConcurrentWrite(error)
       return previewResult.parse(data)
@@ -495,7 +618,9 @@ export const savedRoutesRouter = {
         p_date: input.date,
         p_occurrence: input.occurrenceDate ?? null,
         p_crew: input.crewId,
-        p_choices: input.choices ?? {},
+        p_choices: input.sources
+          ? { ...input.choices, sources: input.sources }
+          : (input.choices ?? {}),
         p_review: input.review,
         p_request: input.requestId,
         p_allow_published: input.allowPublished,

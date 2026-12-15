@@ -19,7 +19,22 @@ import type { DeploymentMonth } from '#/integrations/routes/saved-routes'
 import { useTRPC } from '#/integrations/trpc/react'
 import { cn } from '#/lib/utils'
 
-type Projection = DeploymentMonth['entries'][number]
+type Projection = DeploymentMonth['entries'][number] & {
+  outcome?: { state: string; reason: string | null; attempts: number }
+}
+type RunAction = 'move' | 'skip' | 'restore' | 'remove' | 'retry'
+const runLabels: Record<string, string> = {
+  pending: 'Queued',
+  held: 'Held',
+  failed: 'Failed',
+  empty: 'No eligible stops',
+  published: 'Auto-published',
+}
+function runLabel(entry: Projection) {
+  return entry.outcome && entry.status === 'projected'
+    ? runLabels[entry.outcome.state]
+    : labels[entry.status][0]
+}
 type CalendarStatus =
   Projection['status'] | DeploymentMonth['routes'][number]['status']
 
@@ -70,7 +85,22 @@ export function RouteDeploymentMonth({
 }) {
   const trpc = useTRPC()
   const [todayJump, setTodayJump] = useState(0)
+  const outcomes = useQuery({
+    ...trpc.routes.runOutcomes.queryOptions({ ...scope.input, month }),
+    enabled: scope.enabled,
+    refetchInterval: (query) =>
+      query.state.data?.some((r) => r.state === 'pending') ? 10000 : 60000,
+  })
+  const byRun = new Map(
+    outcomes.data?.map((run) => [
+      run.saved_route_id + run.occurrence_date,
+      run,
+    ]),
+  )
   const data = useQuery({
+    refetchInterval: outcomes.data?.some((r) => r.state === 'pending')
+      ? 10000
+      : 60000,
     ...trpc.routes.deploymentMonth.queryOptions({ ...scope.input, month }),
     enabled: scope.enabled,
   })
@@ -129,12 +159,29 @@ export function RouteDeploymentMonth({
           {data.error.message}
         </Alert>
       )}
+      {outcomes.isError && (
+        <Alert
+          title="Couldn’t load publication progress"
+          tone="danger"
+          action={<Btn onClick={() => void outcomes.refetch()}>Retry</Btn>}
+        >
+          {outcomes.error.message}
+        </Alert>
+      )}
       {data.data && (
         <MonthGrid
           key={`${month}:${todayJump}`}
           month={month}
           today={today}
-          data={data.data}
+          data={{
+            ...data.data,
+            entries: data.data.entries.map((entry) => ({
+              ...entry,
+              outcome: entry.occurrenceDate
+                ? byRun.get(entry.savedRouteId + entry.occurrenceDate)
+                : undefined,
+            })),
+          }}
           scope={scope}
           onDay={onDay}
           onDeploy={onDeploy}
@@ -154,7 +201,7 @@ function MonthGrid({
 }: {
   month: string
   today: string
-  data: DeploymentMonth
+  data: Omit<DeploymentMonth, 'entries'> & { entries: Array<Projection> }
   scope: OrgScope
   onDay: (date: string, routeId?: string) => void
   onDeploy: (selection: DeploymentSelection) => void
@@ -164,7 +211,7 @@ function MonthGrid({
   )
   const [override, setOverride] = useState<{
     entry: Projection
-    action: 'move' | 'skip' | 'restore'
+    action: RunAction
   }>()
   const first = new Date(`${month}T00:00:00Z`)
   const last = new Date(first)
@@ -228,16 +275,22 @@ function MonthGrid({
               (route) => !linkedRoutes.has(route.routeId),
             )
             const count = entries.length + routes.length
+            const needsReview = entries.some(
+              (entry) =>
+                entry.status === 'projected' &&
+                entry.outcome &&
+                ['held', 'failed'].includes(entry.outcome.state),
+            )
             const cards = [
               ...entries.map((entry) => ({
                 key: projectionKey(entry),
                 name: entry.name,
-                status: entry.status,
+                label: runLabel(entry),
               })),
               ...routes.map((route) => ({
                 key: route.routeId,
                 name: route.crewName,
-                status: route.status,
+                label: labels[route.status][0],
               })),
             ]
             return (
@@ -250,6 +303,7 @@ function MonthGrid({
                 onClick={() => setSelected(day)}
                 className={cn(
                   'min-h-12 min-w-0 cursor-pointer px-1 py-1.5 text-center outline-none hover:bg-(--sage) focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--leaf-600) sm:min-h-24 sm:px-2 sm:text-left',
+                  needsReview && 'border-b-2 border-amber-600',
                   day === selected ? 'bg-(--sage)' : 'bg-(--paper)',
                 )}
               >
@@ -279,7 +333,7 @@ function MonthGrid({
                       className="block truncate rounded-md border border-(--line) px-1 py-0.5 text-[10px] leading-tight"
                     >
                       <span className="font-semibold">{card.name}</span> ·{' '}
-                      {labels[card.status][0]}
+                      {card.label}
                     </span>
                   ))}
                   {count > 2 && (
@@ -312,6 +366,8 @@ function MonthGrid({
         ) : (
           <ul className="mt-3 divide-y divide-(--line)">
             {selectedEntries.map((entry) => {
+              const run =
+                entry.status === 'projected' ? entry.outcome : undefined
               const dailyRoute = entry.routeId
                 ? dailyRoutes.get(entry.routeId)
                 : undefined
@@ -342,6 +398,14 @@ function MonthGrid({
                         </Badge>
                       )}
                     </div>
+                    {run && (
+                      <p className="mt-1 text-sm text-(--ink-2)">
+                        {runLabels[run.state]} · Attempts {run.attempts}
+                        {run.reason && ' · ' + run.reason.replaceAll('_', ' ')}
+                        {run.state === 'held' &&
+                          '. Review the daily board or deploy manually.'}
+                      </p>
+                    )}
                     {entry.occurrenceDate &&
                       entry.occurrenceDate !== entry.date && (
                         <p className="mt-1 text-xs text-(--ink-3)">
@@ -355,6 +419,55 @@ function MonthGrid({
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {run &&
+                      ['failed', 'empty', 'held'].includes(run.state) &&
+                      entry.date >= today && (
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setOverride({ entry, action: 'retry' })
+                          }
+                        >
+                          Retry publication
+                        </Btn>
+                      )}
+                    {entry.occurrenceDate &&
+                      entry.deploymentId &&
+                      (entry.status === 'published' ||
+                        entry.status === 'covered') &&
+                      entry.date > today &&
+                      routeStatus === 'published' && (
+                        <>
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOverride({ entry, action: 'move' })
+                            }
+                          >
+                            Move run
+                          </Btn>
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOverride({ entry, action: 'skip' })
+                            }
+                          >
+                            Skip run
+                          </Btn>
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOverride({ entry, action: 'remove' })
+                            }
+                          >
+                            Remove stops
+                          </Btn>
+                        </>
+                      )}
                     {entry.status === 'projected' ? (
                       <>
                         {entry.occurrenceDate && (
@@ -405,15 +518,17 @@ function MonthGrid({
                         </Btn>
                       </>
                     ) : entry.status === 'skipped' ? (
-                      <Btn
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setOverride({ entry, action: 'restore' })
-                        }
-                      >
-                        Restore run
-                      </Btn>
+                      entry.deploymentId ? null : (
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setOverride({ entry, action: 'restore' })
+                          }
+                        >
+                          Restore run
+                        </Btn>
+                      )
                     ) : (
                       <>
                         {canReview && (
@@ -496,7 +611,7 @@ function OccurrenceDialog({
   onClose,
 }: {
   entry: Projection
-  action: 'move' | 'skip' | 'restore'
+  action: RunAction
   scope: OrgScope
   onClose: () => void
 }) {
@@ -504,18 +619,33 @@ function OccurrenceDialog({
   const trpc = useTRPC()
   const [date, setDate] = useState(entry.date)
   const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
-  const override = useMutation(
-    trpc.routes.setOccurrenceOverride.mutationOptions({
-      onSuccess: async () => {
-        await invalidate()
-        onClose()
-      },
+  const [remove, setRemove] = useState<Array<string>>([])
+  const stops = useQuery({
+    ...trpc.routes.publishedStops.queryOptions({
+      ...scope.input,
+      deploymentId: entry.deploymentId ?? '',
     }),
+    enabled: scope.enabled && action === 'remove' && !!entry.deploymentId,
+  })
+  const published = !!entry.deploymentId
+  const onSuccess = async () => {
+    await invalidate({ date })
+    onClose()
+  }
+  const change = useMutation(
+    trpc.routes.setOccurrenceOverride.mutationOptions({ onSuccess }),
   )
+  const edit = useMutation(
+    trpc.routes.editPublishedRun.mutationOptions({ onSuccess }),
+  )
+  const retry = useMutation(trpc.routes.retryRun.mutationOptions({ onSuccess }))
+  const override = action === 'retry' ? retry : published ? edit : change
   const title = {
-    move: 'Move projected run',
-    skip: 'Skip projected run',
+    move: published ? 'Move published run' : 'Move projected run',
+    skip: published ? 'Skip published run' : 'Skip projected run',
     restore: 'Restore projected run',
+    remove: 'Remove selected stops',
+    retry: 'Retry publication',
   }[action]
   const original = entry.occurrenceDate ?? entry.date
   return (
@@ -539,8 +669,11 @@ function OccurrenceDialog({
             type="submit"
             disabled={
               override.isPending ||
+              (action === 'remove' && (!remove.length || stops.isError)) ||
               (action === 'move' &&
-                (!date || date === original || date === entry.date))
+                (!date ||
+                  (!published && date === original) ||
+                  date === entry.date))
             }
           >
             {override.isPending ? 'Saving…' : title}
@@ -553,20 +686,71 @@ function OccurrenceDialog({
         onSubmit={(event) => {
           event.preventDefault()
           if (override.isPending) return
-          override.mutate({
+          const run = {
             ...scope.input,
             savedRouteId: entry.savedRouteId,
             occurrenceDate: original,
             revision: entry.revision,
-            action,
-            date: action === 'move' ? date : undefined,
-          })
+          }
+          if (action === 'retry') retry.mutate(run)
+          else if (published && action !== 'restore')
+            edit.mutate({
+              ...run,
+              action,
+              date: action === 'move' ? date : undefined,
+              remove: action === 'remove' ? remove : undefined,
+            })
+          else if (action !== 'remove')
+            change.mutate({
+              ...run,
+              action,
+              date: action === 'move' ? date : undefined,
+            })
         }}
         className="space-y-4"
       >
         <p className="text-sm text-(--ink-2)">
-          {entry.name} · {fmtLongDate(original)}. This applies to this run only.
+          {entry.name} · {fmtLongDate(entry.date)}
+          {entry.date !== original
+            ? ' (originally ' + fmtLongDate(original) + ')'
+            : ''}
+          . This applies to this run only.
         </p>
+        {(published || action === 'retry') && (
+          <Alert tone="info" title="Crew visibility">
+            {published
+              ? 'The crew will see this change immediately. Removed stops are marked skipped.'
+              : 'The crew will see eligible stops as soon as this run publishes.'}
+          </Alert>
+        )}
+        {action === 'remove' && (
+          <fieldset className="space-y-2">
+            <legend>Select stops to skip</legend>
+            {stops.isPending && <p role="status">Loading stops…</p>}
+            {stops.error && (
+              <Alert tone="danger" title="Couldn’t load stops">
+                {stops.error.message}
+              </Alert>
+            )}
+            {stops.data?.length === 0 && <p>No linked stops.</p>}
+            {stops.data?.map((stop) => (
+              <label key={stop.id} className="flex gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={remove.includes(stop.id)}
+                  onChange={(e) =>
+                    setRemove(
+                      e.target.checked
+                        ? [...remove, stop.id]
+                        : remove.filter((visitId) => visitId !== stop.id),
+                    )
+                  }
+                />
+                {stop.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
         {action === 'move' && (
           <Field label="New date" htmlFor={`${id}-date`}>
             <TextInput

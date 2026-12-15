@@ -142,7 +142,13 @@ export function SavedRoutesList({
                     })}
                     {schedule.endDate
                       ? ` to ${fmtDate(schedule.endDate, { year: 'numeric', month: 'short', day: 'numeric' })}`
-                      : ' onward'}
+                      : ' onward'}{' '}
+                    ·{' '}
+                    {schedule.publishMode === 'full'
+                      ? 'Auto-publish full range'
+                      : schedule.publishMode === 'rolling'
+                        ? 'Auto-publish ' + schedule.leadDays + ' days ahead'
+                        : 'Manual publication'}
                   </p>
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">

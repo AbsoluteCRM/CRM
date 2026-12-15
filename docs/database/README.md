@@ -204,3 +204,20 @@ new file after these; an applied migration is never edited.
 - A generic audit log table
 - SMS and email message log
 - Multi-currency (one currency per organization)
+
+### Saved route automation migration
+
+`20261215153345_saved_route_automation.sql` adds scheduled publication,
+run review and [unscheduled jobs](tables/jobs-visits.md#dispatch-backlog).
+
+`20261215153854_saved_route_exceptions.sql` keeps deliberate published
+skips distinct from missing stops in the calendar and preserves coverage
+when dispatch removes individual stops.
+
+`20261215154801_saved_route_occurrence_guards.sql` prioritizes same-day
+reuse, searches successive pages for the nearest open occurrence and
+protects the one-off scheduling transition on direct office updates.
+
+`20261215155158_saved_route_stop_history.sql` resolves stop ownership
+from prior receipts for the same organization, definition and occurrence.
+Reviewing coverage preserves the original edit cutoff.

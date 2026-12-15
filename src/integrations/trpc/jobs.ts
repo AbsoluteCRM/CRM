@@ -411,7 +411,65 @@ async function closeOneOff(
 
 const visitInput = z.object({ visitId: z.uuid() })
 
+const backlogRows = z.array(
+  z.object({
+    job_id: z.uuid(),
+    visit_id: z.uuid().nullable(),
+    occurrence_date: z.iso.date().nullable(),
+    due_date: z.iso.date().nullable(),
+    kind: z.enum(['one_off', 'recurring']),
+    title: z.string(),
+    client_name: z.string(),
+  }),
+)
 export const jobsRouter = {
+  backlog: manageJobs
+    .input(
+      z.object({
+        cursor: z.number().int().nonnegative().max(2147483647).nullish(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const offset = input.cursor ?? 0
+      const { data, error } = await ctx.supabase.rpc('job_backlog', {
+        p_org: ctx.organizationId,
+        p_offset: offset,
+        p_limit: 31,
+      })
+      if (error) throw dbError(error)
+      const rows = backlogRows.parse(data)
+      return {
+        items: rows.slice(0, 30),
+        nextCursor: rows.length > 30 ? offset + 30 : null,
+      }
+    }),
+  scheduleBacklog: manageJobs
+    .input(
+      z.object({
+        jobId: z.uuid(),
+        visitId: z.uuid().nullable(),
+        occurrenceDate: z.iso.date().nullable(),
+        date: z.iso.date(),
+        crewId: z.uuid().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('schedule_backlog_job', {
+        p_org: ctx.organizationId,
+        p_job: input.jobId,
+        p_visit: input.visitId,
+        p_occurrence: input.occurrenceDate,
+        p_date: input.date,
+        p_crew: input.crewId ?? null,
+      })
+      if (error?.code === '40001' || error?.code === '40P01')
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Backlog changed. Refresh and review the job.',
+        })
+      if (error) throw dbError(error)
+      return { visitId: data }
+    }),
   createServiceJob: manageJobs
     .input(
       z
@@ -419,8 +477,8 @@ export const jobsRouter = {
           clientId: z.uuid(),
           propertyId: z.uuid(),
           serviceId: z.uuid(),
-          kind: z.enum(['as_needed', 'recurring']),
-          startDate: z.iso.date(),
+          kind: z.enum(['as_needed', 'recurring', 'one_off']),
+          startDate: z.iso.date().nullable(),
           endDate: z.iso.date().nullish(),
           priceCents: z.number().int().min(0).max(999_999_999),
           durationMinutes: z.number().int().min(1).max(1440),
@@ -428,10 +486,19 @@ export const jobsRouter = {
           windowStart: hhmm.nullish(),
           windowMinutes: z.number().int().min(1).max(1440).nullish(),
         })
-        .refine(({ startDate, endDate }) => !endDate || endDate >= startDate, {
-          path: ['endDate'],
-          message: 'End date must be on or after the start date',
-        })
+        .refine(
+          ({ kind, startDate, endDate }) =>
+            kind === 'one_off' ? startDate === null && !endDate : !!startDate,
+          { message: 'Only one-time jobs can be unscheduled' },
+        )
+        .refine(
+          ({ startDate, endDate }) =>
+            !endDate || (!!startDate && endDate >= startDate),
+          {
+            path: ['endDate'],
+            message: 'End date must be on or after the start date',
+          },
+        )
         .refine(
           ({ windowStart, windowMinutes }) =>
             (windowStart == null) === (windowMinutes == null),

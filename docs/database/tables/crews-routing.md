@@ -400,3 +400,15 @@ confirmation. A retry returns the original result with the same actor, request I
 and inputs. If work was already attached, the dispatcher can mark an occurrence
 Already covered. A later stop removal or deleted route changes the calendar
 status. Crew changes repoint the live link while preserving the original receipt.
+
+### Automatic saved routes
+
+Schedules default to manual. Full publication requires an end date.
+Rolling publication uses 0–365 local calendar days of lead time.
+The minute cron drains private route cursors (31 days per batch), then
+processes up to 20 pending runs. The unique key on `saved_route_runs` is
+organization, definition and original date. Its state, reason, revision,
+attempts, retry time and deployment date support review and retry.
+Draft, optimized and started days wait for review. Published days accept
+new stops at the end. Each run has its own rollback boundary. Five failed
+attempts require office review. A series edit preserves published work.

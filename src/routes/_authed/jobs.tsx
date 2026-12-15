@@ -10,6 +10,8 @@ import {
   Timer,
 } from 'lucide-react'
 
+import { JobBacklog } from '#/components/crm/JobBacklog'
+import { useOrgScope } from '#/integrations/organization/org-query'
 import { useRole } from '#/integrations/organization/use-role'
 import {
   detectConflicts,
@@ -56,8 +58,15 @@ import {
   todayISO,
 } from '#/components/crm/format'
 
+type JobView = 'list' | 'routes' | 'backlog'
 export const Route = createFileRoute('/_authed/jobs')({
-  validateSearch: (search: Record<string, unknown>): { id?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { id?: string; view?: JobView } => ({
+    view:
+      search.view === 'routes' || search.view === 'backlog'
+        ? search.view
+        : undefined,
     id: typeof search.id === 'string' ? search.id : undefined,
   }),
   component: JobsPage,
@@ -84,7 +93,12 @@ function JobsPage() {
   const access = useRole()
   const { id } = Route.useSearch()
   const navigate = useNavigate()
-  const [view, setView] = useState<'list' | 'routes'>('list')
+  const scope = useOrgScope()
+  const requested = Route.useSearch().view
+  const view =
+    requested === 'backlog' && !access.can('manageJobs')
+      ? 'list'
+      : (requested ?? 'list')
   const [creating, setCreating] = useState(false)
   const [range, setRange] = useState<RangeFilter>('week')
   const today = todayISO()
@@ -102,23 +116,37 @@ function JobsPage() {
           : `Jobs on ${myCrew?.name ?? 'your crew'}’s published routes.`
       }
       actions={
-        access.can('manageJobs') && (
+        access.can('manageJobs') &&
+        view !== 'backlog' && (
           <Btn icon={CalendarPlus} onClick={() => setCreating(true)}>
             New job
           </Btn>
         )
       }
     >
-      <Tabs
+      <Tabs<JobView>
         className="mb-5"
         value={view}
-        onChange={setView}
+        onChange={(next) =>
+          void navigate({ to: '/jobs', search: { view: next } })
+        }
         tabs={[
           { value: 'list', label: 'All jobs' },
           { value: 'routes', label: 'Routes & dispatch' },
+          ...(access.can('manageJobs')
+            ? [{ value: 'backlog' as const, label: 'Backlog' }]
+            : []),
         ]}
       />
-      {view === 'list' ? (
+      {view === 'backlog' ? (
+        <JobBacklog
+          key={scope.organizationId}
+          scope={scope}
+          onDay={(date, visit) =>
+            void navigate({ to: '/route-builder', search: { date, visit } })
+          }
+        />
+      ) : view === 'list' ? (
         <JobsList
           board={board.data}
           loading={board.isLoading}

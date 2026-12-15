@@ -67,6 +67,7 @@ const preview = {
       action: 'create' as const,
       reason: null,
       visitId: null,
+      sourceDate: DATE,
       existingDate: null,
       assignedRouteId: null,
       jobUpdatedAt: '2026-10-19T12:00:00.000Z',
@@ -364,5 +365,229 @@ describe('saved route writes', () => {
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     expect(fake.called('rpc')).toBe(false)
+  })
+})
+
+describe('automation and dispatch backlog', () => {
+  const run = {
+    organizationId: OTHER,
+    savedRouteId: SAVED,
+    occurrenceDate: DATE,
+    revision: 4,
+  }
+  const schedule = {
+    organizationId: OTHER,
+    jobId: JOB,
+    visitId: null,
+    occurrenceDate: null,
+    date: DATE,
+    crewId: CREW,
+  }
+  const work = {
+    job_id: JOB,
+    visit_id: null,
+    due_date: null,
+    occurrence_date: null,
+    kind: 'one_off',
+    title: 'Cleanup',
+    client_name: 'Sam',
+  }
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'scopes all dispatch actions to the selected membership for %s',
+    async (role) => {
+      fake.memberships = { [ORG]: 'owner', [OTHER]: role }
+      fake.rpc = { data: Array(31).fill(work), error: null }
+      const api = caller()
+      const page = await api.jobs.backlog({ organizationId: OTHER, cursor: 30 })
+      expect(page.items).toHaveLength(30)
+      expect(page.nextCursor).toBe(60)
+      fake.rpc = { data: VISIT, error: null }
+      await api.jobs.scheduleBacklog(schedule)
+      await api.jobs.createServiceJob({
+        ...createJobInput,
+        organizationId: OTHER,
+        kind: 'one_off',
+        startDate: null,
+      })
+      await api.routes.retryRun(run)
+      await api.routes.editPublishedRun({
+        ...run,
+        action: 'remove',
+        remove: [VISIT],
+      })
+      await api.routes.publishedStops({
+        organizationId: OTHER,
+        deploymentId: DAILY,
+      })
+      await api.routes.runOutcomes({ organizationId: OTHER, month: MONTH })
+      expect(fake.callsTo('rpc')).toEqual([
+        ['rpc', 'job_backlog', { p_org: OTHER, p_offset: 30, p_limit: 31 }],
+        [
+          'rpc',
+          'schedule_backlog_job',
+          {
+            p_org: OTHER,
+            p_job: JOB,
+            p_visit: null,
+            p_occurrence: null,
+            p_date: DATE,
+            p_crew: CREW,
+          },
+        ],
+        [
+          'rpc',
+          'create_route_service_job',
+          expect.objectContaining({
+            p_org: OTHER,
+            p_start: null,
+            p_kind: 'one_off',
+          }),
+        ],
+        [
+          'rpc',
+          'retry_route_run',
+          { p_org: OTHER, p_id: SAVED, p_occurrence: DATE, p_revision: 4 },
+        ],
+        [
+          'rpc',
+          'edit_published_run',
+          {
+            p_org: OTHER,
+            p_id: SAVED,
+            p_occurrence: DATE,
+            p_revision: 4,
+            p_action: 'remove',
+            p_date: null,
+            p_remove: [VISIT],
+          },
+        ],
+      ])
+      for (const table of [
+        'saved_route_runs',
+        'saved_route_deployment_visits',
+      ]) {
+        expect(fake.callsTo(table + '.eq')).toContainEqual([
+          table + '.eq',
+          'organization_id',
+          OTHER,
+        ])
+      }
+      expect(fake.callsTo('saved_route_runs.lte')).toContainEqual([
+        'saved_route_runs.lte',
+        'deployment_date',
+        '2026-11-30',
+      ])
+    },
+  )
+  it.each(['worker', 'portal', null])(
+    'blocks dispatch calls in another org with role %s',
+    async (role) => {
+      fake.memberships = { [ORG]: 'owner', ...(role ? { [OTHER]: role } : {}) }
+      const api = caller()
+      for (const call of [
+        () => api.jobs.backlog({ organizationId: OTHER }),
+        () => api.jobs.scheduleBacklog(schedule),
+        () =>
+          api.jobs.createServiceJob({
+            ...createJobInput,
+            organizationId: OTHER,
+            kind: 'one_off',
+            startDate: null,
+          }),
+        () => api.routes.retryRun(run),
+        () => api.routes.editPublishedRun({ ...run, action: 'skip' }),
+        () =>
+          api.routes.publishedStops({
+            organizationId: OTHER,
+            deploymentId: DAILY,
+          }),
+        () => api.routes.runOutcomes({ organizationId: OTHER, month: MONTH }),
+      ])
+        await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(fake.called('rpc')).toBe(false)
+      expect(fake.called('saved_route_runs.select')).toBe(false)
+      expect(fake.called('saved_route_deployment_visits.select')).toBe(false)
+    },
+  )
+  it('binds selected service dates to the reviewed deployment', async () => {
+    const sources = { [JOB]: '2026-11-05' }
+    const review = {
+      ...preview,
+      items: [{ ...preview.items[0], sourceDate: sources[JOB] }],
+    }
+    fake.rpc = { data: review, error: null }
+    const result = await caller().routes.previewDeployment({
+      ...previewInput,
+      sources,
+    })
+    expect(result).toEqual(review)
+    fake.rpc = {
+      data: {
+        status: 'deployed',
+        routeId: DAILY,
+        visitIds: [VISIT],
+        items: review.items,
+      },
+      error: null,
+    }
+    await caller().routes.deployDefinition({
+      ...previewInput,
+      sources,
+      review: result,
+      requestId: REQUEST,
+    })
+    expect(fake.callsTo('rpc')[1]).toEqual([
+      'rpc',
+      'deploy_saved_route',
+      expect.objectContaining({ p_choices: { sources }, p_review: review }),
+    ])
+  })
+  it('rejects incomplete publication settings and invalid backlog edits', async () => {
+    const api = caller()
+    const base = {
+      organizationId: ORG,
+      name: 'Test',
+      defaultCrewId: CREW,
+      jobIds: [JOB],
+    }
+    const weekly = {
+      cadence: 'weekly' as const,
+      weekdays: [2],
+      startDate: DATE,
+      endDate: null,
+    }
+    for (const invalidSchedule of [
+      { ...weekly, publishMode: 'full' as const },
+      { ...weekly, publishMode: 'rolling' as const, leadDays: 366 },
+      { ...weekly, publishMode: 'rolling' as const },
+    ]) {
+      await expect(
+        api.routes.saveDefinition({ ...base, schedule: invalidSchedule }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    }
+    await expect(
+      api.routes.saveDefinition({
+        ...base,
+        defaultCrewId: null,
+        schedule: { ...weekly, publishMode: 'rolling', leadDays: 0 },
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(
+      api.jobs.createServiceJob({ ...createJobInput, startDate: null }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(
+      api.routes.editPublishedRun({
+        ...run,
+        organizationId: ORG,
+        action: 'remove',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(fake.called('rpc')).toBe(false)
+  })
+  it('surfaces simultaneous assignment as a conflict', async () => {
+    fake.rpc = { data: null, error: { code: '40001', message: 'Changed' } }
+    await expect(
+      caller().jobs.scheduleBacklog({ ...schedule, organizationId: ORG }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 })

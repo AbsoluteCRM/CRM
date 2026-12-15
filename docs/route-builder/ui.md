@@ -1,8 +1,9 @@
 See the [design record README](../design/README.md) for the visual system and screen-spec conventions.
 
-| Screen        | Route            | What it shows                                                                        |
-| ------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| Route Builder | `/route-builder` | The day's real routes, the scheduled visits not yet routed, and a map of every route |
+| Screen                               | Route                                         | What it shows                                                                        |
+| ------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Route Builder                        | `/route-builder`                              | The day's real routes, the scheduled visits not yet routed, and a map of every route |
+| Automatic publication and run review | `/route-builder?view=saved` and `?view=month` | Publication windows and individual run actions                                       |
 
 ## Route Builder
 
@@ -137,3 +138,17 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **States** Projections, skipped, already covered, draft, published, in progress, completed, changed assignments, unresolved stops, and stale previews.
 - **Data** `routes.deploymentMonth`, `routes.setOccurrenceOverride`, `routes.previewDeployment`, and `routes.deployDefinition`.
 - **Origin** [Reusable route deployment plan](../plans/reusable-route-deployments.md).
+
+## Automatic publication and run review
+
+<img src="shots/automatic-publication-desktop.png" alt="Saved route schedule showing the publication options and affected dates" width="620">
+<img src="shots/automatic-publication-phone.png" alt="Publication settings and crew notice in the narrow saved route editor" width="240">
+
+- **Route** `/route-builder?view=saved` and `/route-builder?view=month`.
+- **Roles** Owners, admins and dispatchers.
+- **Layout** Saved route cards show the publication mode. Recurring schedules add a Publication selector below the cadence controls. The editor shows the assigned crew and inclusive publication window above the ordered stops.
+- **States** Manual by default. Full publication requires an end date. Rolling publication accepts 0–365 days ahead. Both automatic options require an active default crew. Month refreshes while open and shows queued, held, failed, empty and published runs. A failed progress request has its own retry action.
+- **Interactions** Saving queues eligible runs. Crews see published stops immediately. The agenda flags days that need review. Resolve a conflict on the daily board and retry publication, or deploy manually. Deployment preview shows each recurring job’s suggested date alongside the service day. Enter a different due date to select a specific occurrence. A one-time service can be added without scheduling a visit. For a future published run, confirm a move, skip or removal of selected stops. Removed visits are skipped. Shared or edited stops require review.
+- **Data** `routes.savedDetail`, `routes.saveDefinition`, `routes.runOutcomes`, `routes.retryRun`, `routes.publishedStops`, `routes.editPublishedRun`, `routes.previewDeployment`, `routes.deployDefinition` and `jobs.createServiceJob`.
+- **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
+- **Code** `src/components/route-builder/` contains SavedRouteEditor, SavedRoutesList, RouteServiceJobForm, RouteDeploymentMonth and RouteDeploymentDialog.
