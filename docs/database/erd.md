@@ -378,3 +378,9 @@ erDiagram
     saved_route_deployments ||--o{ saved_route_deployment_visits : covers
     visits o|--o{ saved_route_deployment_visits : references
 ```
+
+### Publication queue
+
+Each saved route schedule has at most one private route cursor. A saved
+route has many `saved_route_runs`, keyed by organization, saved route and
+original occurrence date. The deployment receipt records actual coverage.

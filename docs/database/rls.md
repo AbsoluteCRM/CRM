@@ -266,3 +266,12 @@ The Supabase advisors report these by design. Don't "fix" them:
 | `payments` composite FK `(organization_id, client_id, invoice_id)` has no covering index                                                                                                                                                                                                                                                                     | Payments are always read by invoice (`payments_invoice_idx`) or by client; the FK is a write-time check  |
 | Unused indexes                                                                                                                                                                                                                                                                                                                                               | The database is nearly empty. Re-evaluate with real traffic                                              |
 | Leaked password protection disabled                                                                                                                                                                                                                                                                                                                          | An Auth dashboard setting. Enable it before launch                                                       |
+
+### Saved route automation
+
+Office membership gates the definer implementations of `job_backlog`,
+`schedule_backlog_job`, `retry_route_run` and `edit_published_run`. Each
+uses a fixed search path and organization-scoped lookups. Authenticated
+office members may read run outcomes. Clients cannot mutate queue rows
+or invoke the internal deployment cores, cursor refresh or cron worker.
+The scheduler derives the organization from its locked queue entry.

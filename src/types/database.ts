@@ -863,7 +863,7 @@ export type Database = {
           property_id: string
           quote_id: string | null
           rrule: string | null
-          start_date: string
+          start_date: string | null
           status: Database['public']['Enums']['job_status']
           title: string
           updated_at: string
@@ -890,7 +890,7 @@ export type Database = {
           property_id: string
           quote_id?: string | null
           rrule?: string | null
-          start_date: string
+          start_date?: string | null
           status?: Database['public']['Enums']['job_status']
           title: string
           updated_at?: string
@@ -916,7 +916,7 @@ export type Database = {
           property_id?: string
           quote_id?: string | null
           rrule?: string | null
-          start_date?: string
+          start_date?: string | null
           status?: Database['public']['Enums']['job_status']
           title?: string
           updated_at?: string
@@ -2352,12 +2352,62 @@ export type Database = {
           },
         ]
       }
+      saved_route_runs: {
+        Row: {
+          attempts: number
+          deployment_date: string
+          occurrence_date: string
+          organization_id: string
+          reason: string | null
+          retry_at: string
+          revision: number
+          saved_route_id: string
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          deployment_date: string
+          occurrence_date: string
+          organization_id: string
+          reason?: string | null
+          retry_at?: string
+          revision: number
+          saved_route_id: string
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          deployment_date?: string
+          occurrence_date?: string
+          organization_id?: string
+          reason?: string | null
+          retry_at?: string
+          revision?: number
+          saved_route_id?: string
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_runs_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       saved_route_schedules: {
         Row: {
           cadence: string
           end_date: string | null
+          lead_days: number | null
           month_day: number | null
           organization_id: string
+          publish_mode: string
           saved_route_id: string
           start_date: string
           weekdays: number[] | null
@@ -2366,8 +2416,10 @@ export type Database = {
         Insert: {
           cadence: string
           end_date?: string | null
+          lead_days?: number | null
           month_day?: number | null
           organization_id: string
+          publish_mode?: string
           saved_route_id: string
           start_date: string
           weekdays?: number[] | null
@@ -2375,8 +2427,10 @@ export type Database = {
         Update: {
           cadence?: string
           end_date?: string | null
+          lead_days?: number | null
           month_day?: number | null
           organization_id?: string
+          publish_mode?: string
           saved_route_id?: string
           start_date?: string
           weekdays?: number[] | null
@@ -3375,6 +3429,18 @@ export type Database = {
         }
         Returns: Json
       }
+      edit_published_run: {
+        Args: {
+          p_action: string
+          p_date: string
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_remove: string[]
+          p_revision: number
+        }
+        Returns: undefined
+      }
       finalize_visit_completion_photo: {
         Args: {
           p_actor_id: string
@@ -3416,6 +3482,10 @@ export type Database = {
       }
       get_portal: { Args: { p_slug: string }; Returns: Json }
       get_r2_upload_config: { Args: Record<PropertyKey, never>; Returns: Json }
+      job_backlog: {
+        Args: { p_limit: number; p_offset: number; p_org: string }
+        Returns: Json
+      }
       move_crew_member: {
         Args: {
           p_crew_id: string
@@ -3708,6 +3778,15 @@ export type Database = {
         Args: { p_from?: string; p_job_id: string }
         Returns: number
       }
+      retry_route_run: {
+        Args: {
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_revision: number
+        }
+        Returns: undefined
+      }
       review_time_off: {
         Args: { p_approve: boolean; p_id: string; p_note?: string }
         Returns: undefined
@@ -3749,6 +3828,17 @@ export type Database = {
           scheduled_date: string
           visit_id: string
         }[]
+      }
+      schedule_backlog_job: {
+        Args: {
+          p_crew: string
+          p_date: string
+          p_job: string
+          p_occurrence: string
+          p_org: string
+          p_visit: string
+        }
+        Returns: string
       }
       send_quote: {
         Args: { p_quote_id: string; p_token_hash: string }
