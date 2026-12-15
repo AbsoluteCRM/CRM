@@ -76,10 +76,31 @@ select is((select count(*) from public.saved_route_runs where saved_route_id=pg_
 select is((select count(*) from public.routes where crew_id=pg_temp.test_id('crew') and status='published'),2::bigint,'following weeks published');
 select is((select count(*) from public.visits where job_id=pg_temp.test_id('weekly') and scheduled_date=occurrence_date+1),2::bigint,'nearest Sunday moved only once');
 set local role authenticated;
+-- Re-review the same occurrence twice. Only its first receipt added A.
+-- The second receipt appends B and the last simply confirms coverage.
+do $$
+declare org uuid:=pg_temp.test_id('pgtap-saved-route'); route uuid:=pg_temp.test_id('automatic');
+  crew uuid:=pg_temp.test_id('crew'); day date:=date_trunc('week',now())::date+21;
+  preview jsonb; extra uuid; result jsonb;
+begin
+  extra:=public.create_route_service_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),
+    pg_temp.test_id('Snow service'),'as_needed',day,null,1200,15,null,null,null);
+  perform public.save_route_definition(org,route,1,'Automated lawn',crew,array[pg_temp.test_id('weekly'),extra],
+    jsonb_build_object('cadence','weekly','weekdays',array[1],'startDate',day-8,'endDate',day+7,'publishMode','full'));
+  for i in 1..2 loop
+    preview:=public.preview_saved_route(org,route,day,day,crew,'{}');
+    result:=public.deploy_saved_route(org,route,day,day,crew,'{}',preview,gen_random_uuid(),true);
+  end loop;
+  if result->>'status' is distinct from 'covered' then raise exception 'Expected coverage receipt'; end if;
+end;
+$$;
 select public.edit_published_run(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('automatic'),
-  date_trunc('week',now())::date+21,1,'move',date_trunc('week',now())::date+22,'{}');
+  date_trunc('week',now())::date+21,2,'move',date_trunc('week',now())::date+22,'{}');
 select public.edit_published_run(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('automatic'),
-  date_trunc('week',now())::date+28,2,'skip',null,'{}');
+  date_trunc('week',now())::date+28,3,'skip',null,'{}');
+select is((select count(*) from public.route_stops st join public.routes r on r.id=st.route_id
+  where r.crew_id=pg_temp.test_id('crew') and r.route_date=date_trunc('week',now())::date+22),2::bigint,
+  'a coverage-only receipt preserves edit ownership for both earlier additions');
 select is((select count(*) from public.routes where crew_id=pg_temp.test_id('crew') and status='published'),1::bigint,'skip removes empty day');
 
 select is((select entry->>'status' from jsonb_array_elements(public.saved_route_month(

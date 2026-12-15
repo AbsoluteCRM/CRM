@@ -82,6 +82,12 @@ Round 1 at `c31b23b` required changes. All three findings were fixed in
 - A 62-day search could miss later open work. Continue in bounded pages until a match or the agreement boundary.
 - Office updates could reset a one-off and generate a second visit. Record the watermark on the first date assignment through either path.
 
+Round 2 at `0d52956` confirmed the first three fixes and found that a
+coverage-only review hid published edits and lost stop ownership. Fixed
+by keeping the controls on covered published days and checking original
+additions and moves across receipts for that occurrence. Added tests for
+the calendar and for moving both stops after appending and re-reviewing.
+
 ## Scope-change log
 
 None.

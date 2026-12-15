@@ -217,3 +217,7 @@ when dispatch removes individual stops.
 `20261215154801_saved_route_occurrence_guards.sql` prioritizes same-day
 reuse, searches successive pages for the nearest open occurrence and
 protects the one-off scheduling transition on direct office updates.
+
+`20261215155158_saved_route_stop_history.sql` resolves stop ownership
+from prior receipts for the same organization, definition and occurrence.
+Reviewing coverage preserves the original edit cutoff.
