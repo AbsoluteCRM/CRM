@@ -213,3 +213,7 @@ run review and [unscheduled jobs](tables/jobs-visits.md#dispatch-backlog).
 `20261215153854_saved_route_exceptions.sql` keeps deliberate published
 skips distinct from missing stops in the calendar and preserves coverage
 when dispatch removes individual stops.
+
+`20261215154801_saved_route_occurrence_guards.sql` prioritizes same-day
+reuse, searches successive pages for the nearest open occurrence and
+protects the one-off scheduling transition on direct office updates.

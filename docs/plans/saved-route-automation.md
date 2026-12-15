@@ -71,7 +71,16 @@ Apply full workflow Definition of done including advisors, pgTAP, dedicated proc
 
 Round 1 (plan-auditor), needs-changes, high confidence. Escalated the unconfirmed published-day behavior and week boundary to the user. User confirmed both A choices. Resolved by immediate published append and nearest eligible matching across calendar boundaries. Restored confidence after confirmation. Adopted both notes on ADR 0005 and exhausted agreements. No unresolved or pre-existing findings.
 
-Round 2 (plan-auditor) passed with high confidence. No blocking, unresolved or pre-existing findings. Adopted test note under existing duplicate-prevention criteria — move a run onto another run’s date and verify no occurrence theft or duplicate standing visit. Review and security pending.
+Round 2 (plan-auditor) passed with high confidence. No blocking, unresolved or pre-existing findings. Adopted test note under existing duplicate-prevention criteria — move a run onto another run’s date and verify no occurrence theft or duplicate standing visit.
+
+### Review
+
+Round 1 at `c31b23b` required changes. All three findings were fixed in
+`20261215154801_saved_route_occurrence_guards.sql` with regression tests.
+
+- A repeat deployment after a manual override could move a second visit. Resolve the same-day visit first and keep its original source date.
+- A 62-day search could miss later open work. Continue in bounded pages until a match or the agreement boundary.
+- Office updates could reset a one-off and generate a second visit. Record the watermark on the first date assignment through either path.
 
 ## Scope-change log
 

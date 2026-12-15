@@ -145,5 +145,45 @@ select set_config('request.jwt.claims', '{"sub":"7a6c629a-14dc-46ca-8069-87c7770
 select throws_ok($$select public.job_backlog(pg_temp.test_id('pgtap-saved-route'),0,10)$$,
   '42501','access to route planning denied','workers cannot see office backlog');
 
+reset role;
+insert into public.jobs(organization_id,client_id,property_id,kind,title,start_date,rrule)
+select pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('client'),pg_temp.test_id('property'),'recurring',
+  title,date '2030-01-01',rule from (values ('Two Thursdays','FREQ=WEEKLY;BYDAY=TH'),
+    ('Month ends','FREQ=MONTHLY;BYMONTHDAY=31')) fixture(title,rule);
+insert into saved_route_test_ids select title,id from public.jobs where organization_id=pg_temp.test_id('pgtap-saved-route')
+  and title in ('Two Thursdays','Month ends');
+select set_config('request.jwt.claims', '{}', true);
+select public.generate_visits(pg_temp.test_id('Two Thursdays'),array[date '2030-01-03',date '2030-01-10'],'2030-01-10');
+select public.generate_visits(pg_temp.test_id('Month ends'),array[date '2030-01-31',date '2030-03-31',date '2030-05-31'],'2030-05-31');
+update public.visits set status='skipped' where organization_id=pg_temp.test_id('pgtap-saved-route') and job_id=pg_temp.test_id('Month ends');
+select set_config('request.jwt.claims', '{"sub":"7a6c629a-14dc-46ca-8069-87c7770c8841","role":"authenticated"}', true);
+set local role authenticated;
+insert into saved_route_test_ids select 'manual',public.save_route_definition(pg_temp.test_id('pgtap-saved-route'),null,null,
+  'As needed',null,array[pg_temp.test_id('Two Thursdays'),pg_temp.test_id('Month ends')],null);
+select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('manual'),'2030-04-01',null,
+  pg_temp.test_id('crew'),'{}')->'items'->1->>'sourceDate','2030-07-31','continue past closed monthly suggestions beyond 62 days');
+do $$
+declare org uuid:=pg_temp.test_id('pgtap-saved-route'); route uuid:=pg_temp.test_id('manual'); crew uuid:=pg_temp.test_id('crew');
+  choices jsonb:=jsonb_build_object('sources',jsonb_build_object(pg_temp.test_id('Two Thursdays')::text,'2030-01-10'));
+  preview jsonb;
+begin
+  preview:=public.preview_saved_route(org,route,'2030-01-01',null,crew,choices);
+  perform public.deploy_saved_route(org,route,'2030-01-01',null,crew,choices,preview,gen_random_uuid(),false);
+  preview:=public.preview_saved_route(org,route,'2030-01-01',null,crew,'{}');
+  insert into saved_route_test_json values('repeat',preview);
+  perform public.deploy_saved_route(org,route,'2030-01-01',null,crew,'{}',preview,gen_random_uuid(),false);
+end;
+$$;
+select is(pg_temp.test_json('repeat')->'items'->0->>'action','attached','repeat reuses the existing stop');
+select is(pg_temp.test_json('repeat')->'items'->0->>'sourceDate','2030-01-10','manual source survives the next preview');
+select is((select scheduled_date from public.visits where job_id=pg_temp.test_id('Two Thursdays')
+  and occurrence_date='2030-01-03'),date '2030-01-03','nearer Thursday remains intact');
+insert into saved_route_test_ids select 'direct',public.create_route_service_job(pg_temp.test_id('pgtap-saved-route'),
+  pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('repair'),'one_off',null,null,500,30,null,null,null);
+update public.jobs set start_date='2030-01-01' where id=pg_temp.test_id('direct');
+select throws_ok($$update public.jobs set start_date=null where id=pg_temp.test_id('direct')$$,
+  '23514',null,'office updates cannot reset the one-off creation trigger');
+select is((select count(*) from public.visits where job_id=pg_temp.test_id('direct')),1::bigint,'one-off assignment is once only');
+
 select * from finish();
 rollback;
