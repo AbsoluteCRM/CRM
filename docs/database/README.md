@@ -209,3 +209,7 @@ new file after these; an applied migration is never edited.
 
 `20261215153345_saved_route_automation.sql` adds scheduled publication,
 run review and [unscheduled jobs](tables/jobs-visits.md#dispatch-backlog).
+
+`20261215153854_saved_route_exceptions.sql` keeps deliberate published
+skips distinct from missing stops in the calendar and preserves coverage
+when dispatch removes individual stops.
