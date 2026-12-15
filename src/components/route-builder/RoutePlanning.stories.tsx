@@ -732,3 +732,43 @@ export const RemovePublishedStops: Story = {
     )
   },
 }
+
+const skippedCoveredRun = fn()
+export const EditCoveredPublishedRun: Story = {
+  render: () => (
+    <StoryServer monthData={coveredMonth} onSave={skippedCoveredRun}>
+      <RouteDeploymentMonth
+        scope={SCOPE}
+        month="2026-12-01"
+        today="2026-12-12"
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /December 13/ }),
+    )
+    await canvas.findByText('Already covered', { exact: true })
+    expect(canvas.getByRole('button', { name: 'Move run' })).toBeEnabled()
+    expect(canvas.getByRole('button', { name: 'Remove stops' })).toBeEnabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Skip run' }))
+    const dialog = within(await canvas.findByRole('dialog'))
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Skip published run' }),
+    )
+    await waitFor(() =>
+      expect(skippedCoveredRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          savedRouteId: LAWN,
+          occurrenceDate: DATE,
+          revision: 2,
+          action: 'skip',
+        }),
+      ),
+    )
+  },
+}

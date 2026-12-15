@@ -434,7 +434,8 @@ function MonthGrid({
                       )}
                     {entry.occurrenceDate &&
                       entry.deploymentId &&
-                      entry.status === 'published' &&
+                      (entry.status === 'published' ||
+                        entry.status === 'covered') &&
                       entry.date > today &&
                       routeStatus === 'published' && (
                         <>
