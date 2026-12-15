@@ -22,7 +22,7 @@ This folder is the design record for the schema:
 | 3   | Catalog & tax        | services, tax_rates, service_default_taxes                                                                              | [catalog-tax.md](tables/catalog-tax.md)     |
 | 4   | Quotes               | quotes, quote_line_items, quote_line_item_taxes, quote_share_tokens, quote_messages                                     | [quotes.md](tables/quotes.md)               |
 | 5   | Jobs & visits        | jobs, job_line_items, visits, attachments                                                                               | [jobs-visits.md](tables/jobs-visits.md)     |
-| 6   | Crews & routing      | crews, crew_members, routes, route_members, route_stops, optimization_runs                                              | [crews-routing.md](tables/crews-routing.md) |
+| 6   | Crews & routing      | crews, crew_members, routes, route_members, route_stops, optimization_runs, saved route definitions and deployments     | [crews-routing.md](tables/crews-routing.md) |
 | 7   | Invoicing & payments | invoices, invoice_line_items, invoice_visits, invoice_line_item_taxes, payments, stripe_events                          | [billing.md](tables/billing.md)             |
 | 8   | Time tracking        | shifts, visit_time_entries                                                                                              | [time.md](tables/time.md)                   |
 | 9   | Requests             | requests, request_items, request_submission_log                                                                         | [requests.md](tables/requests.md)           |

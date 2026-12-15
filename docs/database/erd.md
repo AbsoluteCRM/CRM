@@ -363,3 +363,18 @@ erDiagram
     crews ||--o{ service_area_rotations : "rotation crew"
     service_areas |o--o{ properties : "covers (ST_Covers)"
 ```
+
+## Saved route deployments
+
+```mermaid
+erDiagram
+    saved_routes ||--o{ saved_route_jobs : defines
+    jobs ||--o{ saved_route_jobs : included_in
+    crews o|--o{ saved_routes : suggests
+    saved_routes ||--o| saved_route_schedules : projects
+    saved_routes ||--o{ saved_route_occurrence_overrides : adjusts
+    saved_routes ||--o{ saved_route_deployments : deploys
+    routes o|--o{ saved_route_deployments : serves
+    saved_route_deployments ||--o{ saved_route_deployment_visits : covers
+    visits o|--o{ saved_route_deployment_visits : references
+```

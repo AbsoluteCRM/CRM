@@ -18,11 +18,13 @@ import type { OrgScope } from '#/integrations/routes/routes'
 export function RouteBuilderLive({
   date,
   visitId,
+  focusRouteId,
   onDateChange,
   areas,
 }: {
   date?: string
   visitId?: string
+  focusRouteId?: string
   onDateChange: (date: string) => void
   /** Shown beside the routes (the service area map). */
   areas?: RouteBuilderProps['areas']
@@ -34,6 +36,7 @@ export function RouteBuilderLive({
       canBuild={access.can('manageJobs')}
       selectedDate={date}
       visitId={visitId}
+      focusRouteId={focusRouteId}
       onDateChange={onDateChange}
       areas={areas}
     />
@@ -46,6 +49,7 @@ export function RouteBoard({
   initialDate,
   selectedDate,
   visitId,
+  focusRouteId,
   onDateChange,
   canBuild = true,
   areas,
@@ -54,6 +58,7 @@ export function RouteBoard({
   initialDate?: string
   selectedDate?: string
   visitId?: string
+  focusRouteId?: string
   onDateChange?: (date: string) => void
   canBuild?: boolean
   areas?: RouteBuilderProps['areas']
@@ -73,10 +78,11 @@ export function RouteBoard({
   return (
     <RouteBuilder
       // Remount per day so a draft from another day can't show its results.
-      key={date}
+      key={`${date}:${focusRouteId ?? ''}`}
       date={date}
       onDateChange={onDateChange ?? setDate}
       focusVisitId={selectedDate === date ? visitId : undefined}
+      focusRouteId={selectedDate === date ? focusRouteId : undefined}
       routes={routes.data ?? []}
       available={pool.data ?? []}
       crews={crews.data ?? []}

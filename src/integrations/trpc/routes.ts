@@ -15,6 +15,7 @@ import {
 import type { RunRow } from '#/server/trusted/optimization-runner'
 import { dbError, notFound } from './errors'
 import { requireOrgPermission } from './init'
+import { savedRoutesRouter } from './routes.saved'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -131,6 +132,8 @@ const RUNNER_CODES = {
 } as const
 
 export const routesRouter = {
+  ...savedRoutesRouter,
+
   publish: manageRoutes
     .input(z.object({ routeId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {

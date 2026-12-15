@@ -188,6 +188,23 @@ Notes:
     payloads. `routes.optimized_stop_count` has no column grant to
     `authenticated`, so only this function sets it.
 
+### Saved-route planning
+
+Owners, admins, and dispatchers can select the saved route, schedule,
+override, and deployment records in their organizations. The planning
+tables have authenticated SELECT grants and office-only RLS. A worker,
+portal user, or non-member gets no planning rows. Application queries also
+filter to the active organization.
+
+The public planning procedures are invoker wrappers. The private helpers
+that write restricted planning tables or visit provenance check the current
+user's office role and organization before reading or writing. They validate
+organization-scoped inputs and use composite foreign keys. Their reviewed
+exceptions include saving definitions and overrides, creating service jobs,
+previewing eligibility, committing deployments, and relinking receipts when
+the daily route's crew changes. Existing worker RPCs continue to read the
+operational day and its published stops.
+
 ## Storage
 
 Bucket `org-files` (private). Object paths are

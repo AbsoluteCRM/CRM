@@ -91,6 +91,26 @@ export const Decline: Story = {
     await expect(args.onDecline).toHaveBeenCalledWith('Plans changed')
   },
 }
+export const AsNeededService: Story = {
+  args: {
+    data: {
+      ...data,
+      title: 'Snow removal',
+      lines: [
+        {
+          ...data.lines[0],
+          description: 'Snow removal',
+          frequency: 'as_needed',
+          season_start_month: 11,
+          season_end_month: 3,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/As needed/)).toBeVisible()
+  },
+}
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 }

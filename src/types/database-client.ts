@@ -13,6 +13,12 @@ type NullableArgs = {
   review_time_off: 'p_note'
   submit_request_cart: 'p_phone' | 'p_notes'
   record_quote_delivery: 'p_message_id' | 'p_error'
+  save_route_definition: 'p_id' | 'p_revision' | 'p_crew'
+  set_saved_route_override: 'p_date'
+  preview_saved_route: 'p_occurrence' | 'p_crew'
+  deploy_saved_route: 'p_occurrence'
+  create_route_service_job:
+    'p_end' | 'p_instructions' | 'p_window_start' | 'p_window_minutes'
 }
 
 // Mapping over Pick keeps an argument optional when it has a SQL default.

@@ -16,7 +16,9 @@ import {
 import { addDays, money, parseDate, todayISO } from './format'
 import JobClientFields from './JobClientFields'
 import { useActiveOrgId, useRole } from '#/integrations/organization/use-role'
-import type { Frequency } from '#/integrations/services/types'
+import type { Job } from '#/mocks/crm-types'
+
+type Recurrence = Job['recurrence']
 
 type JobFormProps = {
   open: boolean
@@ -48,7 +50,7 @@ function JobForm({ open, onClose, defaults }: JobFormProps) {
   const [date, setDate] = useState(defaults?.date ?? addDays(todayISO(), 1))
   const [start, setStart] = useState(defaults?.start ?? '09:00')
   const [crewId, setCrewId] = useState<string>(defaults?.crew_id ?? '')
-  const [recurrence, setRecurrence] = useState<Frequency>('one_time')
+  const [recurrence, setRecurrence] = useState<Recurrence>('one_time')
   const [notes, setNotes] = useState('')
   const [priceOverride, setPriceOverride] = useState<string>('')
 
@@ -143,7 +145,7 @@ function JobForm({ open, onClose, defaults }: JobFormProps) {
         <Field label="Repeats">
           <SelectInput
             value={recurrence}
-            onChange={(e) => setRecurrence(e.target.value as Frequency)}
+            onChange={(e) => setRecurrence(e.target.value as Recurrence)}
           >
             <option value="one_time">Does not repeat</option>
             <option value="weekly">Weekly (next 8 visits)</option>

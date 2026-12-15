@@ -371,3 +371,32 @@ route, and sets `published`. The existing trigger stamps `published_at`.
 Repeating publication returns the already-published route. The roster defines
 which workers can see the published route. Route Builder and the optimizer
 use their existing editability checks after publication.
+
+## Saved routes and deployments
+
+A row in `saved_routes` names a reusable ordered list of jobs for the
+organization. An optional active crew is a hint. Schedule dates live in
+`saved_route_schedules`. The operational `routes` table still has one
+route per organization, crew, and date.
+
+| Table                              | Purpose                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| `saved_routes`                     | Definition, optional default crew, revision and archival date                             |
+| `saved_route_jobs`                 | Tenant-scoped jobs in unique positions                                                    |
+| `saved_route_schedules`            | Optional weekly, biweekly or monthly projection with start and optional end               |
+| `saved_route_occurrence_overrides` | Skip (null target date) or move one original projected date                               |
+| `saved_route_deployments`          | Immutable request and result, plus a live daily-route link and current occurrence receipt |
+| `saved_route_deployment_visits`    | Expected visit coverage for the calendar, including already attached stops                |
+
+`saved_route_month` reads projections, exceptions, receipts, and daily routes
+for one month. It performs no writes. `preview_saved_route` resolves job
+eligibility and computes crew suggestions from the deployment date's service
+area rotation and default crews. Dispatch makes the final crew choice.
+
+`deploy_saved_route` checks the reviewed plan inside the transaction, creates
+or reuses visits, appends in saved order, and records the receipt. Route creation
+uses the regular depot and roster defaults. Published appends require separate
+confirmation. A retry returns the original result with the same actor, request ID,
+and inputs. If work was already attached, the dispatcher can mark an occurrence
+Already covered. A later stop removal or deleted route changes the calendar
+status. Crew changes repoint the live link while preserving the original receipt.

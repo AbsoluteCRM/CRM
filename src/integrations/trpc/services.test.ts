@@ -106,6 +106,19 @@ describe('services.create', () => {
     expect(insert?.[1]).not.toHaveProperty('organizationId')
   })
 
+  it('stores an as-needed service frequency', async () => {
+    fake.result = { data: { id: SVC }, error: null }
+    await caller().services.create({ ...input, frequency: 'as_needed' })
+    expect(
+      fake.calls.find(([k]) => k === 'services.insert')?.[1],
+    ).toMatchObject({
+      organization_id: ORG,
+      frequency: 'as_needed',
+      season_start_month: 11,
+      season_end_month: 3,
+    })
+  })
+
   it('accepts a year-round service', async () => {
     fake.result = { data: { id: SVC }, error: null }
     await expect(

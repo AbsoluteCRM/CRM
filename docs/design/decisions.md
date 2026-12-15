@@ -200,3 +200,12 @@ These small choices were made by the implementing agent in the lost-edit fixes
 - **D5**: onboarding's team-size question is removed because nothing stores it.
 - **D6**: the job drawer's crew picker hides disabled crews except the visit's
   current crew.
+
+## 2026-12-13 · Reusable routes and manual deployments
+
+A saved route has ordered, dispatcher-maintained service jobs and optional
+recurrence. The month view shows projections. A dispatcher chooses when to
+deploy every run. Service areas suggest a crew. A crew's existing route on
+the selected date receives the stops, with explicit confirmation for
+published additions. Deploy creates visits for standing work and missing
+due recurring work. See the [approved plan](../plans/reusable-route-deployments.md).

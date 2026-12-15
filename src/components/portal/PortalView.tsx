@@ -11,7 +11,10 @@ import {
 } from 'lucide-react'
 
 import { fmtDuration, fmtPhone, fmtTime, money } from '#/components/crm/format'
-import { inSeason } from '#/integrations/services/types'
+import {
+  SERVICE_FREQUENCY_LABELS,
+  inSeason,
+} from '#/integrations/services/types'
 import { LogoMark } from '#/components/crm/Logo'
 import RequestModal, { UNIT_LABEL } from '#/components/portal/RequestModal'
 import { textOn } from '#/components/crm/colors'
@@ -20,13 +23,6 @@ import { WEEKDAYS } from '#/integrations/settings/schema'
 import { cn } from '#/lib/utils'
 import type { Weekday } from '#/integrations/settings/schema'
 import type { Portal, PortalService } from '#/server/trusted/portal'
-
-const FREQ_LABEL: Record<string, string> = {
-  one_time: 'One-time',
-  weekly: 'Weekly',
-  biweekly: 'Every 2 weeks',
-  monthly: 'Monthly',
-}
 
 const DAY_LABEL: Record<Weekday, string> = {
   mon: 'Monday',
@@ -120,7 +116,7 @@ function ServiceRow({
   const seasonal = toSeasonal(s)
   const available = inSeason(seasonal, month)
   const meta = [
-    FREQ_LABEL[s.frequency],
+    SERVICE_FREQUENCY_LABELS[s.frequency],
     s.default_duration_minutes ? fmtDuration(s.default_duration_minutes) : null,
     seasonal.season ? seasonText(seasonal) : 'Year-round',
   ].filter(Boolean)
