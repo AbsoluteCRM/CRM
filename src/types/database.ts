@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: '14.17'
+  }
   public: {
     Tables: {
       attachments: {
@@ -2936,6 +2941,61 @@ export type Database = {
           },
         ]
       }
+      visit_completion_photos: {
+        Row: {
+          content_type: string
+          created_at: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id: string | null
+          visit_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type: string
+          created_at?: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id?: string | null
+          visit_id: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          kind?: string
+          object_key?: string
+          organization_id?: string
+          public_url?: string
+          request_id?: string
+          size_bytes?: number
+          uploaded_by_member_id?: string | null
+          visit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'visit_completion_photos_organization_id_uploaded_by_member_fkey'
+            columns: ['organization_id', 'uploaded_by_member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'visit_completion_photos_organization_id_visit_id_fkey'
+            columns: ['organization_id', 'visit_id']
+            isOneToOne: false
+            referencedRelation: 'visits'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       visit_time_entries: {
         Row: {
           created_at: string
@@ -3096,16 +3156,16 @@ export type Database = {
       labor_cost_report: {
         Row: {
           approved_at: string | null
-          break_minutes: number
-          clock_in: string
+          break_minutes: number | null
+          clock_in: string | null
           clock_out: string | null
-          display_name: string
+          display_name: string | null
           hourly_rate_cents: number | null
           hours: number | null
           labor_cost_cents: number | null
-          member_id: string
-          organization_id: string
-          shift_id: string
+          member_id: string | null
+          organization_id: string | null
+          shift_id: string | null
           work_date: string | null
         }
         ComputedFields: never
@@ -3314,6 +3374,37 @@ export type Database = {
           p_review: Json
         }
         Returns: Json
+      }
+      finalize_visit_completion_photo: {
+        Args: {
+          p_actor_id: string
+          p_content_type: string
+          p_kind: string
+          p_object_key: string
+          p_organization_id: string
+          p_public_url: string
+          p_request_id: string
+          p_size_bytes: number
+          p_visit_id: string
+        }
+        Returns: {
+          content_type: string
+          created_at: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id: string | null
+          visit_id: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'visit_completion_photos'
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       generate_draft_routes: {
         Args: { p_date: string; p_organization_id: string }
@@ -3754,6 +3845,10 @@ export type Database = {
         }
         Returns: string
       }
+      visit_completion_photo_can_upload: {
+        Args: { p_organization_id: string; p_visit_id: string }
+        Returns: boolean
+      }
       worker_add_attachment: {
         Args: {
           p_caption?: string
@@ -3841,6 +3936,10 @@ export type Database = {
         }[]
       }
       worker_start_visit: { Args: { p_visit_id: string }; Returns: undefined }
+      worker_visit_completion_photos: {
+        Args: { p_organization_id: string; p_visit_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       billing_period: 'monthly'

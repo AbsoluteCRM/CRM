@@ -2,7 +2,7 @@
 
 - **Slug / branch** `reusable-route-deployments` / `feat/reusable-route-deployments`
 - **Tier** Full. The feature spans data, job setup, dispatch, and the Route Builder.
-- **Status** Approved. The user approved the audited draft. Local implementation is in draft PR #146.
+- **Status** Implemented in PR #146. The user approved the audited draft.
 - **Confidence** 95%. The user confirmed the deployment, crew, and visit behavior. The current schema and call sites confirm the operational constraints. Product defaults and implementation checks are listed below.
 - **Plan-mode file** `docs/plans/reusable-route-deployments.md` (uncommitted draft).
 
@@ -180,7 +180,7 @@ The auditor verified the five Round 1 resolutions against the revised plan. The 
 - **Pre-existing** Two seed paths can materialize dates that differ from the nominal RRULE. The plan covers both legacy patterns.
 - **Checked clean** Scope and user decisions, schema and RLS model, visit and route lifecycle, retry and append races, existing worker actions, commit ordering, and the verification plan.
 
-- Reviewer and security review follow implementation.
+- The final code and security reviews both passed at `086e2ed`. The rollout commit only renames the already reviewed migrations, regenerates database types, and records verification.
 
 ## Scope-change log
 
@@ -200,13 +200,20 @@ work, save both routes, deploy and publish the snow route, and append the
 projected lawn run to the published crew route with explicit confirmation.
 The screenshot record uses that local test organization.
 
-Hosted application and final hosted type regeneration remain gated. The hosted
-migration history was flattened by the work tracked in PR #144. The parity check
-identified the new baseline and exited without applying the feature migrations.
-The branch's current types were generated from the locally verified schema.
+After PR #144 merged, hosted history matched current `main` plus the known
+appointment-photos migration from PR #126. Supabase applied
+`20261214211745_as_needed_job_kind.sql` followed by
+`20261214211748_saved_route_deployments.sql`. Hosted checks confirmed RLS and
+read-only grants on all six planning tables and authenticated-only execution
+on the seven public planner functions. The hosted security advisor count
+remained at 49 with zero route-feature findings. The performance advisor
+added seven informational unused-index notices for the newly deployed tables.
+Database types were regenerated from the hosted public schema.
 
 ### Implementation review follow-ups
 
 - First review caught lost coverage after a stop deletion, missing controls for adding stops to a deployed run, ambiguous same-day visit selection, and a coverage label that hid the daily route's live status. The follow-up preserves missing coverage, reopens eligible runs, asks dispatch to select the visit, and displays both statuses.
 - The next review caught cancelled visits counting as covered and background refreshes claiming a newer revision for an older draft. The follow-up checks visit status first and keeps the draft tied to the revision it opened. Archived routes retain their history without a deploy action.
 - The third review found that a changed recurrence could leave an invalid deployment action on a historical receipt. The month response now reports whether the current schedule still supports reviewing that occurrence. A review action remains available for eligible occurrences and valid ad hoc deployments.
+
+- The review after incorporating PR #144 found two additional recurrence cases. Deployment reuses materialized visits for legacy recurrence rules and preserves appointments with individually edited instructions. The final route pgTAP suite has 34 passing assertions.
