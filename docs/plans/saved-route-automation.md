@@ -1,7 +1,7 @@
 # Plan: Saved route automation and unscheduled work
 
 - Slug and branch `saved-route-automation`, `feat/saved-route-automation`
-- Full tier across database, API and UI. Status approved. Confidence 95% on requested outcomes from answers and verified existing job kinds, occurrence keys, schedule and daily route constraints. Proposed defaults below for approval.
+- Full tier across database, API and UI. Status implemented. Confidence 95% on requested outcomes from answers and verified existing job kinds, occurrence keys, schedule and daily route constraints. Proposed defaults below for approval.
 - Plan-mode fallback file `docs/plans/saved-route-automation.md`
 
 ## Original request
@@ -71,7 +71,7 @@ Apply full workflow Definition of done including advisors, pgTAP, dedicated proc
 
 Round 1 (plan-auditor), needs-changes, high confidence. Escalated the unconfirmed published-day behavior and week boundary to the user. User confirmed both A choices. Resolved by immediate published append and nearest eligible matching across calendar boundaries. Restored confidence after confirmation. Adopted both notes on ADR 0005 and exhausted agreements. No unresolved or pre-existing findings.
 
-Round 2 (plan-auditor) passed with high confidence. No blocking, unresolved or pre-existing findings. Adopted test note under existing duplicate-prevention criteria — move a run onto another run’s date and verify no occurrence theft or duplicate standing visit. Review and security pending implementation.
+Round 2 (plan-auditor) passed with high confidence. No blocking, unresolved or pre-existing findings. Adopted test note under existing duplicate-prevention criteria — move a run onto another run’s date and verify no occurrence theft or duplicate standing visit. Review and security pending.
 
 ## Scope-change log
 
