@@ -1,6 +1,6 @@
 # Recurring route dates
 
-Full tier, database through UI. Approved for feat/recurring-route-dates. Plan at docs/plans/recurring-route-dates.md. Confidence 95% on intended behavior from user decisions and prior approved cadence rules. Exact failing customer example unverified.
+Full tier, database through UI. Implemented on feat/recurring-route-dates. Plan at docs/plans/recurring-route-dates.md. Confidence 95% on intended behavior from user decisions and prior approved cadence rules. Exact failing customer example unverified.
 
 ## Original request
 
@@ -67,6 +67,8 @@ Round 2 passed with medium confidence and no blockers. Adopted the parity test f
 ### Review
 
 Round 1 required changes. A selected date without consent wrongly suppressed a later visit. Reproduced with a failing SQL test. The corrected outlook checks the actual reviewed action before reserving a source. Regression tests cover both sides of confirmation and cross-month moves.
+
+Round 2 reviewer passed with medium confidence on 7d81a25. Checked the complete diff, including occurrence identity, date boundaries, role scope and review parity. Security passed with high confidence on the same head. No outstanding findings.
 
 ## Scope-change log
 
