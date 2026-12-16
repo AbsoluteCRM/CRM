@@ -152,3 +152,17 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Data** `routes.savedDetail`, `routes.saveDefinition`, `routes.runOutcomes`, `routes.retryRun`, `routes.publishedStops`, `routes.editPublishedRun`, `routes.previewDeployment`, `routes.deployDefinition` and `jobs.createServiceJob`.
 - **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
 - **Code** `src/components/route-builder/` contains SavedRouteEditor, SavedRoutesList, RouteServiceJobForm, RouteDeploymentMonth and RouteDeploymentDialog.
+
+### Recurring deployment outlook
+
+The saved route editor and linked deployment review show the route cadence,
+publication window, customer, service description, individual frequency and
+dates. Previous, Next and the month picker navigate original run months. A
+moved visit shows its suggested date and actual service day. Draft projections
+remain subject to deployment checks. Loading, retry and empty states apply
+to each month independently.
+
+For a service outside its agreement, select a valid original appointment
+and check the dated consent box to include it. Changing that appointment,
+run, crew or visit selection clears consent. An independent deployment
+keeps its existing behavior.

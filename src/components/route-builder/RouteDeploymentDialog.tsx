@@ -1,3 +1,4 @@
+import { DeploymentOutlook } from './DeploymentOutlook'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -90,6 +91,7 @@ export function RouteDeploymentDialog({
     }),
     enabled: scope.enabled,
   })
+  const [consent, setConsent] = useState<Record<string, string>>({})
   const [sources, setSources] = useState<Record<string, string>>({})
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [confirmedReview, setConfirmedReview] = useState('')
@@ -136,6 +138,7 @@ export function RouteDeploymentDialog({
     date,
     occurrenceDate,
     choices,
+    agreementOverrides: Object.keys(consent).length ? consent : undefined,
     sources: Object.keys(sources).length ? sources : undefined,
   }
   const recommendations = useQuery({
@@ -188,6 +191,7 @@ export function RouteDeploymentDialog({
 
   function resetSelections() {
     setChoices({})
+    setConsent({})
     setSources({})
     setConfirmedReview('')
     setNotice('')
@@ -424,6 +428,20 @@ export function RouteDeploymentDialog({
             You can still deploy independently.
           </Alert>
         )}
+        {occurrenceDate && detail.data?.schedule && validDate && (
+          <DeploymentOutlook
+            key={occurrenceDate}
+            today={localDateTime(new Date().toISOString(), timezone).date}
+            review={review}
+            input={{
+              ...base,
+              crewId: crewId || undefined,
+              revision: detail.data.revision,
+              schedule: detail.data.schedule,
+              jobIds: detail.data.jobs.map((j) => j.id),
+            }}
+          />
+        )}
         {error ? (
           <Alert
             tone="danger"
@@ -544,11 +562,12 @@ export function RouteDeploymentDialog({
                         (j) => j.id === item.jobId && j.kind === 'recurring',
                       ) && (
                         <div className="mt-2 space-y-1 text-xs">
-                          {item.sourceDate && (
-                            <p>
-                              Suggested {item.sourceDate} · Service on {date}
-                            </p>
-                          )}
+                          {item.sourceDate &&
+                            item.reason !== 'outside_agreement' && (
+                              <p>
+                                Suggested {item.sourceDate} · Service on {date}
+                              </p>
+                            )}
                           <Field
                             label={'Override suggested date for ' + item.title}
                             htmlFor={id + '-source-' + item.jobId}
@@ -566,11 +585,49 @@ export function RouteDeploymentDialog({
                                 const visits = { ...choices }
                                 delete visits[item.jobId]
                                 setChoices(visits)
+                                setConsent((current) => {
+                                  const changed = { ...current }
+                                  delete changed[item.jobId]
+                                  return changed
+                                })
                                 setSources(next)
                                 setConfirmedReview('')
                               }}
                             />
                           </Field>
+                          {occurrenceDate &&
+                            (item.reason === 'outside_agreement' ||
+                              consent[item.jobId]) && (
+                              <Alert
+                                tone="warning"
+                                title="Outside the service agreement"
+                              >
+                                Choose the original appointment date within the
+                                agreement, then confirm the move. Future visits
+                                keep their frequency.
+                                <label className="mt-2 flex items-start gap-2">
+                                  <input
+                                    type="checkbox"
+                                    disabled={
+                                      inputsLocked || !sources[item.jobId]
+                                    }
+                                    checked={consent[item.jobId] === date}
+                                    onChange={(event) => {
+                                      const next = { ...consent }
+                                      if (event.target.checked)
+                                        next[item.jobId] = date
+                                      else delete next[item.jobId]
+                                      setConsent(next)
+                                      setConfirmedReview('')
+                                    }}
+                                  />{' '}
+                                  Allow {item.title}{' '}
+                                  {sources[item.jobId] &&
+                                    'from ' + sources[item.jobId]}{' '}
+                                  on {date} only
+                                </label>
+                              </Alert>
+                            )}
                         </div>
                       )}
                       {item.reason && (
@@ -596,6 +653,7 @@ export function RouteDeploymentDialog({
                             value={choices[item.jobId] ?? ''}
                             onChange={(event) => {
                               const value = event.target.value
+                              setConsent({})
                               setChoices((current) => {
                                 const next = { ...current }
                                 if (value) next[item.jobId] = value

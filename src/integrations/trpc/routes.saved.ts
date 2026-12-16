@@ -657,8 +657,8 @@ export const savedRoutesRouter = {
     .query(async ({ ctx, input }) => {
       const {
         savedRouteId,
-        revision,
-        schedule,
+        revision: routeRevision,
+        schedule: routeSchedule,
         crewId,
         jobIds,
         month,
@@ -670,8 +670,8 @@ export const savedRoutesRouter = {
           p_org: ctx.organizationId,
           p_input: {
             savedRouteId,
-            revision,
-            schedule,
+            revision: routeRevision,
+            schedule: routeSchedule,
             crewId,
             jobIds,
             month,
