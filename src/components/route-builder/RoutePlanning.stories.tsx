@@ -242,6 +242,39 @@ function StoryServer({
                         ? structuredClone(monthData)
                         : { entries: [], routes: [] }
                     break
+                  case 'routes.deploymentOutlook':
+                    result = {
+                      jobs: jobs.map((j) => ({
+                        jobId: j.id,
+                        title: j.title,
+                        kind: j.kind,
+                        clientName: j.clientName,
+                        lines: [
+                          {
+                            name: 'Snow clearing',
+                            description: 'Remove accumulated snow',
+                          },
+                        ],
+                        startDate: DATE,
+                        endDate: null,
+                        rrule: null,
+                      })),
+                      runs: [
+                        {
+                          occurrenceDate: DATE,
+                          date: DATE,
+                          state: 'projected',
+                          reason: null,
+                          items: jobs.map((j) => ({
+                            jobId: j.id,
+                            action: 'create',
+                            sourceDate: null,
+                            reason: null,
+                          })),
+                        },
+                      ],
+                    }
+                    break
                   case 'routes.previewDeployment':
                     result = preview(input, published)
                     break
@@ -595,6 +628,13 @@ export const RollingPublication: Story = {
     )
     expect(canvas.getByLabelText('Days ahead')).toHaveValue(7)
     await canvas.findByText(/2026-12-20 inclusive/)
+    await canvas.findByText('Deployment outlook')
+    await canvas.findByText(/Automatic publication up to 7 days ahead/)
+    expect(await canvas.findAllByText(/Remove accumulated snow/)).toHaveLength(
+      2,
+    )
+    await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
+    expect(canvas.getByLabelText('Outlook month')).toHaveValue('2027-01')
     await userEvent.click(
       canvas.getByRole('button', { name: 'Save and auto-publish' }),
     )

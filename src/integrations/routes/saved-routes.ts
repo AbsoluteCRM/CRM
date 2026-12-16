@@ -25,6 +25,9 @@ export function useInvalidateSavedRoutes(organizationId: string) {
     const org = { organizationId }
     const work = [
       queryClient.invalidateQueries(trpc.jobs.backlog.infiniteQueryFilter(org)),
+      queryClient.invalidateQueries(
+        trpc.routes.deploymentOutlook.queryFilter(org),
+      ),
       queryClient.invalidateQueries(trpc.routes.runOutcomes.queryFilter(org)),
       queryClient.invalidateQueries(
         trpc.routes.publishedStops.queryFilter(org),

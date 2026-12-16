@@ -509,7 +509,68 @@ describe('automation and dispatch backlog', () => {
       expect(fake.called('saved_route_deployment_visits.select')).toBe(false)
     },
   )
+  const outlookInput = {
+    organizationId: ORG,
+    month: MONTH,
+    jobIds: [JOB],
+    schedule: {
+      cadence: 'weekly' as const,
+      weekdays: [2],
+      startDate: DATE,
+      endDate: null,
+    },
+  }
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'limits %s outlooks to the selected membership',
+    async (role) => {
+      fake.memberships = { [ORG]: 'worker', [OTHER]: role }
+      fake.rpc = { data: { jobs: [], runs: [] }, error: null }
+      await caller().routes.deploymentOutlook({
+        ...outlookInput,
+        organizationId: OTHER,
+      })
+      expect(fake.callsTo('rpc')).toEqual([
+        [
+          'rpc',
+          'route_deployment_outlook',
+          expect.objectContaining({ p_org: OTHER }),
+        ],
+      ])
+    },
+  )
+  it.each(['worker', 'portal', null])(
+    'denies %s outlook access before any RPC',
+    async (role) => {
+      fake.setRole(role)
+      await expect(
+        caller().routes.deploymentOutlook(outlookInput),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(fake.called('rpc')).toBe(false)
+    },
+  )
+  it('validates month pages and scopes draft outlooks to the active organization', async () => {
+    const input = outlookInput
+    fake.rpc = { data: { jobs: [], runs: [] }, error: null }
+    await caller().routes.deploymentOutlook(input)
+    expect(fake.callsTo('rpc')[0]).toEqual([
+      'rpc',
+      'route_deployment_outlook',
+      expect.objectContaining({
+        p_org: ORG,
+        p_input: expect.objectContaining({ month: MONTH, jobIds: [JOB] }),
+      }),
+    ])
+    await expect(
+      caller().routes.deploymentOutlook({ ...input, month: DATE }),
+    ).rejects.toThrow()
+    await expect(
+      caller().routes.deploymentOutlook({ ...input, jobIds: [JOB, JOB] }),
+    ).rejects.toThrow()
+    expect(fake.callsTo('rpc')).toHaveLength(1)
+  })
   it('binds selected service dates to the reviewed deployment', async () => {
+    const agreementOverrides = { [JOB]: DATE }
     const sources = { [JOB]: '2026-11-05' }
     const review = {
       ...preview,
@@ -519,6 +580,8 @@ describe('automation and dispatch backlog', () => {
     const result = await caller().routes.previewDeployment({
       ...previewInput,
       sources,
+      agreementOverrides,
+      occurrenceDate: DATE,
     })
     expect(result).toEqual(review)
     fake.rpc = {
@@ -533,13 +596,18 @@ describe('automation and dispatch backlog', () => {
     await caller().routes.deployDefinition({
       ...previewInput,
       sources,
+      agreementOverrides,
+      occurrenceDate: DATE,
       review: result,
       requestId: REQUEST,
     })
     expect(fake.callsTo('rpc')[1]).toEqual([
       'rpc',
       'deploy_saved_route',
-      expect.objectContaining({ p_choices: { sources }, p_review: review }),
+      expect.objectContaining({
+        p_choices: { sources, agreementOverrides },
+        p_review: review,
+      }),
     ])
   })
   it('rejects incomplete publication settings and invalid backlog edits', async () => {

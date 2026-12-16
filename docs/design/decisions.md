@@ -222,3 +222,12 @@ added to a published day are visible to the crew immediately.
 As-needed work such as snow clearing waits for an explicit request. The Jobs
 backlog holds undated one-time work and outstanding unassigned visits so
 dispatchers can schedule them separately. See the [approved plan](../plans/saved-route-automation.md).
+
+### 2026-12-16 · Review recurring service dates before deployment
+
+Show the [deployment outlook](../plans/recurring-route-dates.md) before saving
+an automatic schedule and when reviewing a linked run. Group all dates by
+customer and job so dispatchers can compare service frequencies on the same
+route. Month pages follow the original run even when it moves across a month
+boundary. A warning requires explicit consent per service and date to move
+an appointment beyond the agreement.

@@ -1,3 +1,4 @@
+import { DeploymentOutlook } from './DeploymentOutlook'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { addDays } from '#/components/crm/format'
 import { Archive, ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
@@ -190,6 +191,24 @@ function SavedRouteForm({
   const availableJobs =
     jobOptions.data?.pages.flatMap((page) => page.items) ?? []
 
+  const draft =
+    cadence === 'as_needed'
+      ? null
+      : cadence === 'monthly'
+        ? {
+            ...publication,
+            cadence: 'monthly' as const,
+            startDate,
+            endDate: endDate || null,
+            monthDay: Number(monthDay),
+          }
+        : {
+            ...publication,
+            cadence: cadence,
+            startDate,
+            endDate: endDate || null,
+            weekdays: days,
+          }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
@@ -211,24 +230,7 @@ function SavedRouteForm({
       name: name.trim(),
       defaultCrewId: activeCrewId || null,
       jobIds: jobs.map((job) => job.id),
-      schedule:
-        cadence === 'as_needed'
-          ? null
-          : cadence === 'monthly'
-            ? {
-                ...publication,
-                cadence,
-                startDate,
-                endDate: endDate || null,
-                monthDay: Number(monthDay),
-              }
-            : {
-                ...publication,
-                cadence,
-                startDate,
-                endDate: endDate || null,
-                weekdays: days,
-              },
+      schedule: draft,
     })
   }
 
@@ -652,6 +654,27 @@ function SavedRouteForm({
               </Btn>
             )}
           </section>
+          {draft &&
+            scope.enabled &&
+            jobs.length > 0 &&
+            startDate &&
+            (!endDate || endDate >= startDate) &&
+            (publishMode !== 'full' || endDate) &&
+            (draft.cadence === 'monthly'
+              ? draft.monthDay >= 1 && draft.monthDay <= 31
+              : days.length > 0) && (
+              <DeploymentOutlook
+                today={today}
+                input={{
+                  ...scope.input,
+                  savedRouteId: definition?.id,
+                  revision: definition?.revision,
+                  schedule: draft,
+                  crewId: activeCrewId || undefined,
+                  jobIds: jobs.map((j) => j.id),
+                }}
+              />
+            )}
           {definition && (
             <Btn
               variant="ghost"

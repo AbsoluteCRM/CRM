@@ -412,3 +412,22 @@ attempts, retry time and deployment date support review and retry.
 Draft, optimized and started days wait for review. Published days accept
 new stops at the end. Each run has its own rollback boundary. Five failed
 attempts require office review. A series edit preserves published work.
+
+### Recurring service dates and deployment outlook
+
+A route's start and end dates limit the actual runs. Each job supplies its
+own valid occurrence dates. The closest run owns an occurrence and an equal
+distance goes to the earlier run. The calculation includes neighboring
+cadence dates beyond the schedule to preserve the phase of the first and
+last weeks. A moved run retains its original anchor.
+
+An office user can explicitly choose an in-agreement source occurrence
+and consent to serving it outside the agreement on a specific run date.
+The preview and deployment both check the selection. Automatic publication
+never supplies consent. Visit identity remains tied to the source date.
+
+The read-only office RPC `route_deployment_outlook` groups a month of
+original run dates with their effective dates, current stop coverage and
+ordered job descriptions. It uses the same service resolver as deployment.
+The outlook is a projection. Deployment rechecks the current preview under
+lock before writing visits and stops.

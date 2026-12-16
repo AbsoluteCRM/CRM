@@ -204,6 +204,9 @@ exceptions include saving definitions and overrides, creating service jobs,
 previewing eligibility, committing deployments, and relinking receipts when
 the daily route's crew changes. Existing worker RPCs continue to read the
 operational day and its published stops.
+The read-only `route_deployment_outlook` invoker calls its private definer,
+which verifies active office membership before reading organization-scoped
+jobs, lines, visits and deployments. The shared visit resolver is internal.
 
 ## Storage
 

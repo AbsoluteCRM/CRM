@@ -3795,6 +3795,10 @@ export type Database = {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
       }
+      route_deployment_outlook: {
+        Args: { p_input: Json; p_org: string }
+        Returns: Json
+      }
       save_route_definition: {
         Args: {
           p_crew: string

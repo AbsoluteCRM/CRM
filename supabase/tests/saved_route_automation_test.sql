@@ -206,5 +206,59 @@ select throws_ok($$update public.jobs set start_date=null where id=pg_temp.test_
   '23514',null,'office updates cannot reset the one-off creation trigger');
 select is((select count(*) from public.visits where job_id=pg_temp.test_id('direct')),1::bigint,'one-off assignment is once only');
 
+-- The last run still owns Thursday even though the schedule ends Tuesday.
+do $$
+declare
+  org uuid:=pg_temp.test_id('pgtap-saved-route');
+  crew uuid:=pg_temp.test_id('crew');
+  job uuid; route uuid; review jsonb; outlook jsonb; opts jsonb;
+  cfg jsonb:='{"cadence":"weekly","weekdays":[2],"startDate":"2032-01-06","endDate":"2032-02-03"}';
+  req uuid:=gen_random_uuid();
+begin
+  job:=public.create_route_service_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),
+    pg_temp.test_id('Weekly lawn'),'recurring','2032-01-08','2032-02-05',1000,20,null,'09:00',60);
+  route:=public.save_route_definition(org,null,null,'Tuesday outlook',crew,array[job],cfg);
+  outlook:=public.route_deployment_outlook(org,jsonb_build_object('month','2032-02-01','schedule',cfg,'jobIds',array[job]));
+  if outlook#>>'{runs,0,items,0,sourceDate}' is distinct from '2032-02-05' then
+    raise exception 'Missing final Thursday %',outlook; end if;
+  if exists(select from public.visits where job_id=job) then raise exception 'Outlook created a visit'; end if;
+  review:=public.preview_saved_route(org,route,'2032-01-06','2032-01-06',crew,'{}');
+  if review#>>'{items,0,reason}' is distinct from 'outside_agreement' then raise exception 'Consent required'; end if;
+  outlook:=jsonb_build_object('savedRouteId',route,'revision',1,'month','2032-01-01','schedule',cfg,
+    'jobIds',array[job],'occurrenceDate','2032-01-06','choices',jsonb_build_object(
+      'sources',jsonb_build_object(job,'2032-01-15')));
+  if public.route_deployment_outlook(org,outlook)#>>'{runs,1,items,0,action}' is distinct from 'create'
+    then raise exception 'Unconfirmed override consumed the next visit'; end if;
+  outlook:=jsonb_set(outlook,'{choices,agreementOverrides}',jsonb_build_object(job,'2032-01-06'));
+  if public.route_deployment_outlook(org,outlook)#>>'{runs,1,items,0,reason}' is distinct from 'selected_elsewhere'
+    then raise exception 'Confirmed override shown twice'; end if;
+  opts:=jsonb_build_object('sources',jsonb_build_object(job,'2032-01-08'),
+    'agreementOverrides',jsonb_build_object(job,'2032-01-06'));
+  review:=public.preview_saved_route(org,route,'2032-01-06','2032-01-06',crew,opts);
+  for i in 1..2 loop
+    perform public.deploy_saved_route(org,route,'2032-01-06','2032-01-06',crew,opts,review,req,false);
+  end loop;
+  if (select count(*) from public.visits where job_id=job and scheduled_date='2032-01-06'
+      and occurrence_date='2032-01-08' and window_start is not null)<>1 then raise exception 'Timed override failed'; end if;
+  begin
+    perform public.preview_saved_route(org,route,'2032-01-13','2032-01-13',crew,opts);
+    raise exception 'Replayed consent';
+  exception when sqlstate '22023' then null; end;
+  perform public.set_saved_route_override(org,route,'2032-01-27',1,'move','2032-02-01');
+  opts:=jsonb_build_object('sources',jsonb_build_object(job,'2032-02-05'));
+  outlook:=jsonb_build_object('savedRouteId',route,'revision',2,'schedule',cfg,'jobIds',array[job],
+    'occurrenceDate','2032-01-27','choices',opts);
+  if public.route_deployment_outlook(org,outlook||'{"month":"2032-01-01"}')#>>'{runs,3,date}'
+       is distinct from '2032-02-01' or
+     public.route_deployment_outlook(org,outlook||'{"month":"2032-02-01"}')#>>'{runs,0,items,0,reason}'
+       is distinct from 'selected_elsewhere' then raise exception 'Duplicate cross-month projection'; end if;
+  begin
+    perform public.route_deployment_outlook(pg_temp.test_id('pgtap-saved-route-other'),outlook);
+    raise exception 'Cross-tenant projection';
+  exception when insufficient_privilege then null; end;
+end;
+$$;
+select pass('Outlook and timed agreement override preserve the original occurrence on retry');
+
 select * from finish();
 rollback;
