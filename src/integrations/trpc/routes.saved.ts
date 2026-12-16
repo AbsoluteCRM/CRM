@@ -186,11 +186,21 @@ const monthResult = z.object({
   ),
 })
 
+const routeJobs = z
+  .array(uuid)
+  .max(MAX_STOPS)
+  .refine((ids) => new Set(ids).size === ids.length, {
+    message: 'Each job can appear only once on the route',
+  })
 const previewInputs = z.object({
   savedRouteId: uuid,
   date,
   occurrenceDate: date.optional(),
   crewId: uuid.optional(),
+  agreementOverrides: z
+    .record(uuid, date)
+    .refine((v) => Object.keys(v).length <= MAX_STOPS)
+    .optional(),
   sources: z
     .record(uuid, date)
     .refine((v) => Object.keys(v).length <= MAX_STOPS)
@@ -201,6 +211,58 @@ const previewInputs = z.object({
     .optional(),
 })
 
+function deploymentChoices({
+  choices,
+  sources,
+  agreementOverrides,
+}: Pick<
+  z.infer<typeof previewInputs>,
+  'choices' | 'sources' | 'agreementOverrides'
+>) {
+  return {
+    ...choices,
+    ...(sources && { sources }),
+    ...(agreementOverrides && { agreementOverrides }),
+  }
+}
+const outlookResult = z.object({
+  jobs: z
+    .array(
+      z.object({
+        jobId: uuid,
+        title: z.string(),
+        clientName: z.string().nullable(),
+        kind: z.enum(['recurring', 'one_off', 'as_needed']),
+        rrule: z.string().nullable(),
+        startDate: date.nullable(),
+        endDate: date.nullable(),
+        lines: z.array(
+          z.object({ name: z.string().nullable(), description: z.string() }),
+        ),
+      }),
+    )
+    .max(MAX_STOPS),
+  runs: z
+    .array(
+      z.object({
+        occurrenceDate: date,
+        date: date.nullable(),
+        state: z.string(),
+        reason: z.string().nullable(),
+        items: z
+          .array(
+            z.object({
+              jobId: uuid,
+              sourceDate: date.nullable(),
+              action: z.string(),
+              reason: z.string().nullable(),
+            }),
+          )
+          .max(MAX_STOPS),
+      }),
+    )
+    .max(31),
+})
 const previewItem = z.object({
   sourceDate: date.nullable(),
   jobId: uuid,
@@ -445,12 +507,7 @@ export const savedRoutesRouter = {
           revision: revision.optional(),
           name: z.string().trim().min(1).max(120),
           defaultCrewId: uuid.nullable(),
-          jobIds: z
-            .array(uuid)
-            .max(MAX_STOPS)
-            .refine((ids) => new Set(ids).size === ids.length, {
-              message: 'Each job can appear only once on the route',
-            }),
+          jobIds: routeJobs,
           schedule: schedule.nullable(),
         })
         .refine(
@@ -583,6 +640,49 @@ export const savedRoutesRouter = {
       }
     }),
 
+  deploymentOutlook: manageRoutes
+    .input(
+      previewInputs
+        .omit({ date: true })
+        .extend({
+          savedRouteId: uuid.optional(),
+          revision: revision.optional(),
+          schedule,
+          jobIds: routeJobs,
+          month: date.refine((m) => m.endsWith('-01')),
+        })
+        .refine((v) => !!v.savedRouteId === !!v.revision),
+    )
+    .output(outlookResult)
+    .query(async ({ ctx, input }) => {
+      const {
+        savedRouteId,
+        revision,
+        schedule,
+        crewId,
+        jobIds,
+        month,
+        occurrenceDate,
+      } = input
+      const { data, error } = await ctx.supabase.rpc(
+        'route_deployment_outlook',
+        {
+          p_org: ctx.organizationId,
+          p_input: {
+            savedRouteId,
+            revision,
+            schedule,
+            crewId,
+            jobIds,
+            month,
+            occurrenceDate,
+            choices: deploymentChoices(input),
+          },
+        },
+      )
+      if (error) throw staleOnConcurrentWrite(error)
+      return outlookResult.parse(data)
+    }),
   previewDeployment: manageRoutes
     .input(previewInputs)
     .output(previewResult)
@@ -593,9 +693,7 @@ export const savedRoutesRouter = {
         p_date: input.date,
         p_occurrence: input.occurrenceDate ?? null,
         p_crew: input.crewId ?? null,
-        p_choices: input.sources
-          ? { ...input.choices, sources: input.sources }
-          : (input.choices ?? {}),
+        p_choices: deploymentChoices(input),
       })
       if (error) throw staleOnConcurrentWrite(error)
       return previewResult.parse(data)
@@ -618,9 +716,7 @@ export const savedRoutesRouter = {
         p_date: input.date,
         p_occurrence: input.occurrenceDate ?? null,
         p_crew: input.crewId,
-        p_choices: input.sources
-          ? { ...input.choices, sources: input.sources }
-          : (input.choices ?? {}),
+        p_choices: deploymentChoices(input),
         p_review: input.review,
         p_request: input.requestId,
         p_allow_published: input.allowPublished,
