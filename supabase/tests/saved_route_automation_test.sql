@@ -236,6 +236,18 @@ begin
     perform public.preview_saved_route(org,route,'2032-01-13','2032-01-13',crew,opts);
     raise exception 'Replayed consent';
   exception when sqlstate '22023' then null; end;
+  perform public.set_saved_route_override(org,route,'2032-01-27',1,'move','2032-02-01');
+  opts:=jsonb_build_object('sources',jsonb_build_object(job,'2032-02-05'));
+  outlook:=jsonb_build_object('savedRouteId',route,'revision',2,'schedule',cfg,'jobIds',array[job],
+    'occurrenceDate','2032-01-27','choices',opts);
+  if public.route_deployment_outlook(org,outlook||'{"month":"2032-01-01"}')#>>'{runs,3,date}'
+       is distinct from '2032-02-01' or
+     public.route_deployment_outlook(org,outlook||'{"month":"2032-02-01"}')#>>'{runs,0,items,0,reason}'
+       is distinct from 'selected_elsewhere' then raise exception 'Duplicate cross-month projection'; end if;
+  begin
+    perform public.route_deployment_outlook(pg_temp.test_id('pgtap-saved-route-other'),outlook);
+    raise exception 'Cross-tenant projection';
+  exception when insufficient_privilege then null; end;
 end;
 $$;
 select pass('Outlook and timed agreement override preserve the original occurrence on retry');

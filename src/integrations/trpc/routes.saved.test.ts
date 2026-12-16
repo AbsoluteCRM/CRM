@@ -509,18 +509,48 @@ describe('automation and dispatch backlog', () => {
       expect(fake.called('saved_route_deployment_visits.select')).toBe(false)
     },
   )
+  const outlookInput = {
+    organizationId: ORG,
+    month: MONTH,
+    jobIds: [JOB],
+    schedule: {
+      cadence: 'weekly' as const,
+      weekdays: [2],
+      startDate: DATE,
+      endDate: null,
+    },
+  }
+
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'limits %s outlooks to the selected membership',
+    async (role) => {
+      fake.memberships = { [ORG]: 'worker', [OTHER]: role }
+      fake.rpc = { data: { jobs: [], runs: [] }, error: null }
+      await caller().routes.deploymentOutlook({
+        ...outlookInput,
+        organizationId: OTHER,
+      })
+      expect(fake.callsTo('rpc')).toEqual([
+        [
+          'rpc',
+          'route_deployment_outlook',
+          expect.objectContaining({ p_org: OTHER }),
+        ],
+      ])
+    },
+  )
+  it.each(['worker', 'portal', null])(
+    'denies %s outlook access before any RPC',
+    async (role) => {
+      fake.setRole(role)
+      await expect(
+        caller().routes.deploymentOutlook(outlookInput),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(fake.called('rpc')).toBe(false)
+    },
+  )
   it('validates month pages and scopes draft outlooks to the active organization', async () => {
-    const input = {
-      organizationId: ORG,
-      month: MONTH,
-      jobIds: [JOB],
-      schedule: {
-        cadence: 'weekly' as const,
-        weekdays: [2],
-        startDate: DATE,
-        endDate: null,
-      },
-    }
+    const input = outlookInput
     fake.rpc = { data: { jobs: [], runs: [] }, error: null }
     await caller().routes.deploymentOutlook(input)
     expect(fake.callsTo('rpc')[0]).toEqual([

@@ -166,3 +166,5 @@ For a service outside its agreement, select a valid original appointment
 and check the dated consent box to include it. Changing that appointment,
 run, crew or visit selection clears consent. An independent deployment
 keeps its existing behavior.
+
+[Editor](shots/recurring-editor.png) · [Deployment outlook](shots/recurring-outlook.png) · [Agreement warning](shots/recurring-warning.png) · [Phone](shots/recurring-outlook-phone.png)
