@@ -52,7 +52,7 @@ No extra work outside cadence, historical rewrite, automatic override, or change
 
 ## Commits and verification
 
-One PR with plan, database and pgTAP, API and dialog, docs and verification. Run both saved route pgTAP suites on disposable database, signed-in desktop and phone checks, reviewer and security gates. Pending approval.
+PR #152 contains the plan, database and pgTAP, API and dialog, docs and verification. Supabase MCP applied 20261216163805, 20261216164231 and 20261216170952. The latter two moved the definer into the private schema and limited reservations to eligible visits. Generated types via MCP because the CLI was unavailable. Confirmed in signed-in desktop and phone views and verified two Jan 7 visits persisted on Jan 5, including an agreement override with its 9 a.m. window preserved. The full suite passed 1,298 tests. CI ran pgTAP in a disposable database.
 
 ## Verify command
 
@@ -63,6 +63,10 @@ One PR with plan, database and pgTAP, API and dialog, docs and verification. Run
 Round 1 plan-auditor passed with medium confidence and no blockers. Adopted all notes. Implementer owns ordered commits for plan, regression reproduction and SQL, API and UI, then verification with screenshots in the design record. Preserve review fields through previewResult parsing. Reproduce before SQL changes, tracing ordinary interior dates through the UI and persisted visits as well as boundaries. Escalate any new scope before proceeding.
 
 Round 2 passed with medium confidence and no blockers. Adopted the parity test for a run moved across months whose selected source appears on another projected run. Identify the original occurrence and show it only once as planned work across both pages.
+
+### Review
+
+Round 1 required changes. A selected date without consent wrongly suppressed a later visit. Reproduced with a failing SQL test. The corrected outlook checks the actual reviewed action before reserving a source. Regression tests cover both sides of confirmation and cross-month moves.
 
 ## Scope-change log
 
