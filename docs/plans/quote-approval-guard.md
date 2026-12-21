@@ -846,7 +846,8 @@ style; not `test/fake-supabase.ts`):
     team member".
   - null: "Approval source not recorded (approved before approval tracking
     began)."
-  - Delivery details show "Link emailed to {recipient_email}" for links
+  - Delivery details show "Link emailed to {recipient_email}" ("To …" unless
+    the email was accepted) for links
     issued after this change.
 - `useQuoteBuilder` (`src/integrations/quotes/quotes.ts`) gains
   `recordPhoneApproval(note) => Promise<boolean>` and its pending/error

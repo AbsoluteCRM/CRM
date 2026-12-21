@@ -317,6 +317,8 @@ export const SentReadOnly: Story = {
     ).toBeNull()
     await expect(canvas.getByText('Email failed')).toBeVisible()
     await expect(canvas.getByText('Mailbox unavailable')).toBeVisible()
+    await expect(canvas.getByText('To pat@example.com')).toBeVisible()
+    await expect(canvas.queryByText(/Link emailed to/)).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: 'Pull back to draft' }),
     )

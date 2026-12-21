@@ -308,7 +308,8 @@ export default function QuoteEditor({
             )}
             {delivery.recipient_email ? (
               <p className="mt-2 text-xs break-all text-(--ink-3)">
-                Link emailed to {delivery.recipient_email}
+                {delivery.delivery_status === 'sent' ? 'Link emailed to' : 'To'}{' '}
+                {delivery.recipient_email}
               </p>
             ) : (
               emailRecipient && (
