@@ -439,3 +439,5 @@ Migration 20261221164612 supersedes nearest-service matching for saved routes. O
 The shared outlook and deployment resolver holds unapproved agreement exceptions. A dispatcher can supply agreementOverrides for one run or approvals keyed by job and nominal date with actual dates on save. Membership records the approving actor, job timestamp and definition revision. A revision or job change expires approval. Review and save again to resume. Standing jobs use event dates. Same-day collisions, closed visits and edits still require review.
 
 Migration 20261221165946 anchors new biweekly assignments to the first eligible week following assignment, preserves the alternate choice and checks for existing deployed work in the same service period. Editing a definition previews agreement exceptions again because a new revision will supersede previous consent.
+
+The route_day_guards migration limits new one-time assignments to individual days and excludes retired visits from published move conflicts. An existing one-time template member may be retained or removed.

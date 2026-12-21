@@ -68,6 +68,13 @@ begin
     'one_off',null,null,1000,20,null,null,null);
   insert into saved_route_test_ids values('undated',repair);
   if public.job_backlog(org,0,10)->0->>'job_id' is distinct from repair::text then raise exception 'Missing undated job'; end if;
+  begin
+    perform public.save_route_definition(org,null,null,'Invalid template',crew,array[repair],
+      jsonb_build_object('cadence','weekly','weekdays',array[1],'startDate',monday,'endDate',monday+14,'publishMode','full'));
+    raise exception 'One-time work accepted in template';
+  exception when sqlstate '22023' then
+    if sqlerrm<>'Add one-time work to an individual day' then raise; end if;
+  end;
   perform public.schedule_backlog_job(org,repair,null,null,monday,crew);
   job:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('Weekly lawn'),
     'recurring',monday-1,monday+14,1000,20,null,null,null);
@@ -156,6 +163,16 @@ select is((select count(*) from public.routes where crew_id=pg_temp.test_id('cre
 select is(public.generate_visits(pg_temp.test_id('fortnight'),array[date_trunc('week',now())::date+31],
   date_trunc('week',now())::date+31),0,'generation cannot duplicate a moved appointment');
 set local role authenticated;
+-- A retired Thursday is a valid destination for the published Tuesday.
+savepoint move_to_retired;
+select public.edit_published_run(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('rolling'),
+  date_trunc('week',now())::date+29,1,'move',date_trunc('week',now())::date+31,'{}');
+do $$ begin
+  if (select count(*) from public.visits where job_id=pg_temp.test_id('fortnight')
+    and scheduled_date=date_trunc('week',now())::date+31 and status='scheduled')<>1 then
+    raise exception 'Expected one scheduled visit on the retired date'; end if;
+end $$;
+rollback to move_to_retired;
 insert into saved_route_test_ids select 'snow',public.create_route_service_job(pg_temp.test_id('pgtap-saved-route'),
   pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('Snow service'),'as_needed',
   date_trunc('week',now())::date,null,1200,15,null,null,null);
