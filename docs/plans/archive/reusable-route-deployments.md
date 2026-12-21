@@ -49,7 +49,7 @@ Dispatch can save an ordered list of service jobs, optionally schedule it, see p
 
 ## Design references
 
-- Existing [Route Builder](../route-builder/ui.md), [Calendar](../calendar/ui.md), and [Service areas](../service-areas/ui.md).
+- Existing [Route Builder](../../route-builder/ui.md), [Calendar](../../calendar/ui.md), and [Service areas](../../service-areas/ui.md).
 - No design mock supplied. Use the existing CRM form, tab, calendar, and accessible list patterns. Record the finished UI in `docs/route-builder/ui.md`, `docs/services/ui.md`, `docs/requests/ui.md` for the portal catalog, `docs/quotes/ui.md` for editor and public views, and `docs/jobs/ui.md` for the visit drawer. Record decisions in `docs/design/decisions.md`. Capture desktop screens and phone variants where a mobile layout exists.
 
 ## Layers touched

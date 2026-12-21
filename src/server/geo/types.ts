@@ -1,4 +1,4 @@
-// Server-only geocoding types. See docs/plans/property-geocoding.md.
+// Server-only geocoding types. See docs/plans/archive/property-geocoding.md.
 
 export const GEOCODE_ACCURACIES = [
   'rooftop',

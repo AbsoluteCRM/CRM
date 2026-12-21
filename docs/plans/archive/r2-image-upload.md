@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `r2-image-upload` / `feat/r2-image-upload`
 - **Tier**: full; new authenticated backend and database helpers.
-- **Status**: implemented (upload verification passed; draft PR retains repository database blockers)
+- **Status**: implemented (merged as PR #100)
 - **Confidence**: 95%; material behavior confirmed by user, membership and job RLS verified in migrations. Runtime verification remains implementation work.
 - **Plan-mode file**: this file (no native plan-mode tool available).
 

@@ -82,9 +82,7 @@ The real Resend API accepted a team invitation from the configured sender to its
 
 ## Archiving a crew
 
-The archive confirmation checks the crew's history and, when it has upcoming
-routes, shows a warning ("This crew has N upcoming routes") before the
-Archive crew button. If the history can't be loaded the dialog works as
-before, without the warning.
+The archive confirmation warns "This crew has N upcoming routes" when it has
+any. If the history fails to load, the dialog shows no warning.
 
 **Code**: `src/components/team/CrewBuilder.tsx` (`ArchiveCrewModal`).

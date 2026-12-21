@@ -313,7 +313,7 @@ runner needs no Node).
 - **`docs/database/decisions/README.md`**: an index row for 0018.
 - **`docs/database/decisions/0001-supabase-sql-source-of-truth.md`**: status
   line only, adding "the local-stack point is amended by
-  [0018](0018-local-database-tests.md)".
+  [0018](../../database/decisions/0018-local-database-tests.md)".
 - **`docs/database/README.md`**, Toolchain and workflow: step 4 becomes "Run
   `pnpm db:test` (Docker; CI runs the same job on every PR)", and the intro
   cites ADR 0018.
