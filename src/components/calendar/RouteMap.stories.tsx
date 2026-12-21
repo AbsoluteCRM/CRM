@@ -41,6 +41,9 @@ export const DayRoute: Story = {
       () => expect(region.querySelector('[data-map-ready]')).not.toBeNull(),
       { timeout: 10_000 },
     )
+    // The map fills the 560 by 480 frame.
+    await expect(region.offsetWidth).toBe(560)
+    await expect(region.offsetHeight).toBe(480)
     await expect(within(region).getByTestId('map-stops').textContent).toContain(
       `1. ${stops[0].customer}`,
     )

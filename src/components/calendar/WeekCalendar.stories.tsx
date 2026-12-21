@@ -1,10 +1,17 @@
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { useState } from 'react'
 
 import { getMockWeekRoutes } from './mock-routes'
-import type { StopUpdate } from './types'
+import type { RouteStop, StopUpdate } from './types'
 import { WeekCalendar } from './WeekCalendar'
 
 const meta = {
@@ -125,5 +132,61 @@ export const WorkerSeesReadOnlyCrewNotes: Story = {
     await expect(
       dialog.getByText('Ask the office to change crew notes.'),
     ).toBeVisible()
+  },
+}
+
+const LONE_STOP: RouteStop = {
+  id: 'lone',
+  time: '09:00',
+  customer: 'Maria Alvarez',
+  address: '800 Macleod Trail SE, Calgary, AB, Canada',
+  jobType: 'Lawn mowing',
+  status: 'scheduled',
+  durationMinutes: 45,
+  location: { lon: -114.0573, lat: 51.0453 },
+  crew: { id: 'crew_1', name: 'Crew 1', color: '#7d5ba6' },
+}
+
+export const LastStopMovedAway: Story = {
+  render: function LastStopMovedRender(args) {
+    const [date, setDate] = useState('2026-10-05')
+    return (
+      <WeekCalendar
+        {...args}
+        getWeekRoutes={() =>
+          ['2026-10-05', '2026-10-06'].map((d) => ({
+            date: d,
+            stops: d === date ? [LONE_STOP] : [],
+          }))
+        }
+        onUpdateStop={(_stop, update) => {
+          setDate(update.date)
+          return Promise.resolve(true)
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /1 job/ }))
+    const stops = within(canvas.getByRole('region', { name: 'Route stops' }))
+    await expect(
+      canvas.getByRole('region', { name: 'Route map' }),
+    ).toBeInTheDocument()
+
+    await userEvent.click(stops.getByRole('button', { name: /^Update / }))
+    const dialog = await canvas.findByRole('dialog')
+    fireEvent.change(dialog.querySelector('input[type="date"]')!, {
+      target: { value: '2026-10-06' },
+    })
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Save changes' }),
+    )
+
+    await waitFor(() =>
+      expect(canvas.queryByRole('region', { name: 'Route map' })).toBeNull(),
+    )
+    await expect(stops.getByText(/^0 stops/)).toBeInTheDocument()
+    await expect(stops.queryAllByRole('listitem')).toHaveLength(0)
   },
 }
