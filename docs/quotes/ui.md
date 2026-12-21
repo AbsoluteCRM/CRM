@@ -112,9 +112,8 @@ frequency selector.
 
 ## Quote detail drafts
 
-Unsaved edits in Quote details stay put when a line item is saved or deleted
-(a line save used to remount the form). The form resets to the stored values
-only after its own save succeeds, and the drafts are kept for a failed save.
+Unsaved Quote details survive saving or deleting a line item and a failed
+save. The form resets to stored values after its own save succeeds.
 
 **Code**: `src/components/quotes/QuoteEditor.tsx` (`DetailsCard`).
 

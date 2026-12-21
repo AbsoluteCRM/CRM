@@ -96,18 +96,16 @@ already on the job).
 
 ## Drawer drafts, crew picker and photos
 
-- The Overview and "Photos & completion" panels stay mounted, so a typed date,
-  time, completion note or picked photo survives switching tabs. Closing the
-  drawer (X, backdrop or Escape) with an unsaved completion note or picked
-  photos asks "Discard unsaved changes?". Date and start time save when the
-  field loses focus, so they never count as unsaved. Escape first blurs the focused field so blur-saved fields save.
-- The crew select hides disabled crews (they take no new work). The visit's
-  current crew stays listed even if it is disabled, so the select never goes
-  blank.
-- Before-/after-photo previews are released when a photo is removed or the
-  drawer closes, and choosing the same file again works.
-- Completing a job from the drawer sends the typed completion notes; leaving
-  the box untouched keeps the existing notes.
+- Overview and "Photos & completion" keep drafts across tab switches. Closing
+  with an unsaved completion note or picked photos asks "Discard unsaved
+  changes?" ([decision D2](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)). Date and start time save on blur, and Escape blurs
+  the focused field first.
+- The crew select lists enabled crews plus the visit's current crew
+  ([decision D6](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
+- Photo previews are released on removal or close, and the same file can be
+  picked again.
+- Completing a job sends the typed completion notes; an untouched box keeps
+  the existing ones.
 
 **Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
 (`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).

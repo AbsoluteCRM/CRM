@@ -131,18 +131,16 @@ independent of the service's visit frequency.
 
 ## Linking to a request
 
-`/requests?id=<request id>` opens that request's drawer. If the default "Open"
-filter would hide it (for example a rejected or converted request), the list
-switches to "All". Links from the header search and the notification menu use this. Closing
-the drawer clears the id from the URL, so picking the same request again
-reopens it. The dashboard's Requests links open the list without an id.
+`/requests?id=<request id>` opens that request's drawer, switching the filter
+to "All" if "Open" would hide it. Header search and the notification menu use
+this link; Dashboard links open the list without an id. Closing the drawer
+clears the id, so the same request can be opened again.
 
 ## Header search
 
-The header search box is backed by the company's real clients and requests and
-links to them (`/clients?id=` and `/requests?id=`). It is shown only to roles
-that can manage clients or requests, its lists load when the box is first
-focused, and its placeholder no longer mentions jobs. Workers do not see it.
+Searches the company's clients and requests and links to `/clients?id=` and
+`/requests?id=`. Shown to roles that manage clients or requests; the lists load
+on first focus ([decision D4](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
 
 **Code**: `src/routes/_authed/requests.tsx`,
 `src/components/requests/RequestsPanel.tsx`,
