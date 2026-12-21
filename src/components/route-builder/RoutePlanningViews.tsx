@@ -1,16 +1,12 @@
-import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 
 import { startOfMonth } from '#/components/crm/format'
 import { Alert, Btn } from '#/components/crm/ui'
 import { useCrewsFor } from '#/integrations/crews/crews'
 import { localDateTime } from '#/integrations/jobs/model'
 import type { OrgScope } from '#/integrations/routes/routes'
-import { useInvalidateSavedRoutes } from '#/integrations/routes/saved-routes'
 import { useCompanySettings } from '#/integrations/settings/settings'
-import { RouteDeploymentDialog } from './RouteDeploymentDialog'
 import { RouteDeploymentMonth } from './RouteDeploymentMonth'
-import type { DeploymentSelection } from './RouteDeploymentMonth'
-import { SavedRouteEditor } from './SavedRouteEditor'
 import { SavedRoutesList } from './SavedRoutesList'
 
 export function RoutePlanningViews({
@@ -26,11 +22,10 @@ export function RoutePlanningViews({
   onMonthChange: (month: string) => void
   onDay: (date: string, routeId?: string, feedback?: string) => void
 }) {
+  const navigate = useNavigate()
+  const to = '/route-builder/saved/$savedRouteId'
   const company = useCompanySettings()
   const crews = useCrewsFor(scope)
-  const [editor, setEditor] = useState<{ id?: string }>()
-  const [deploy, setDeploy] = useState<DeploymentSelection>()
-  const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
   const error = company.error ?? crews.error
   if (error) {
     return (
@@ -70,8 +65,20 @@ export function RoutePlanningViews({
         <SavedRoutesList
           scope={scope}
           crews={crews.data}
-          onEdit={(id) => setEditor({ id })}
-          onDeploy={(id, name) => setDeploy({ id, name, date: today })}
+          onEdit={(id) =>
+            void navigate({
+              to,
+              params: { savedRouteId: id ?? 'new' },
+              search: {},
+            })
+          }
+          onDeploy={(id) =>
+            void navigate({
+              to,
+              params: { savedRouteId: id },
+              search: { deploy: today, origin: 'saved' },
+            })
+          }
         />
       ) : (
         <RouteDeploymentMonth
@@ -80,33 +87,32 @@ export function RoutePlanningViews({
           today={today}
           onMonthChange={onMonthChange}
           onDay={onDay}
-          onDeploy={setDeploy}
-        />
-      )}
-      {editor && (
-        <SavedRouteEditor
-          id={editor.id}
-          scope={scope}
-          crews={crews.data}
-          today={today}
-          onClose={() => setEditor(undefined)}
-          onSaved={async () => {
-            await invalidate({ date: today, jobOptions: true })
-            setEditor(undefined)
-          }}
-        />
-      )}
-      {deploy && (
-        <RouteDeploymentDialog
-          selection={deploy}
-          scope={scope}
-          crews={crews.data}
-          timezone={timezone}
-          onClose={() => setDeploy(undefined)}
-          onDay={(date, routeId, feedback) => {
-            setDeploy(undefined)
-            onDay(date, routeId, feedback)
-          }}
+          onDeploy={({ id, date, crewId, occurrenceDate }) =>
+            void navigate({
+              to,
+              params: { savedRouteId: id },
+              search: {
+                deploy: date,
+                crewId,
+                occurrenceDate,
+                returnMonth: month ?? startOfMonth(today),
+              },
+            })
+          }
+          onAction={({ action, key }, id, date) =>
+            void navigate({
+              to,
+              params: { savedRouteId: id },
+              search: {
+                action,
+                run: key,
+                date,
+                tab: 'calendar',
+                month: startOfMonth(date),
+                returnMonth: month ?? startOfMonth(today),
+              },
+            })
+          }
         />
       )}
     </>

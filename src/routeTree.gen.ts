@@ -28,6 +28,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as PortalOrgSlugRouteImport } from './routes/portal/$orgSlug'
 import { Route as QTokenRouteImport } from './routes/q/$token'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
+import { Route as AuthedRouteBuilderSavedSavedRouteIdRouteImport } from './routes/_authed/route-builder_.saved.$savedRouteId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -123,6 +124,12 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedRouteBuilderSavedSavedRouteIdRoute =
+  AuthedRouteBuilderSavedSavedRouteIdRouteImport.update({
+    id: '/route-builder_/saved/$savedRouteId',
+    path: '/route-builder/saved/$savedRouteId',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/route-builder/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -163,6 +171,7 @@ export interface FileRoutesByTo {
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/route-builder/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -185,6 +194,7 @@ export interface FileRoutesById {
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/_authed/route-builder_/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/portal/$orgSlug'
     | '/q/$token'
     | '/api/trpc/$'
+    | '/route-builder/saved/$savedRouteId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/portal/$orgSlug'
     | '/q/$token'
     | '/api/trpc/$'
+    | '/route-builder/saved/$savedRouteId'
   id:
     | '__root__'
     | '/'
@@ -248,6 +260,7 @@ export interface FileRouteTypes {
     | '/portal/$orgSlug'
     | '/q/$token'
     | '/api/trpc/$'
+    | '/_authed/route-builder_/saved/$savedRouteId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -397,6 +410,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/route-builder_/saved/$savedRouteId': {
+      id: '/_authed/route-builder_/saved/$savedRouteId'
+      path: '/route-builder/saved/$savedRouteId'
+      fullPath: '/route-builder/saved/$savedRouteId'
+      preLoaderRoute: typeof AuthedRouteBuilderSavedSavedRouteIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -411,6 +431,7 @@ interface AuthedRouteChildren {
   AuthedServicesRoute: typeof AuthedServicesRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTeamsRoute: typeof AuthedTeamsRoute
+  AuthedRouteBuilderSavedSavedRouteIdRoute: typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -424,6 +445,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedServicesRoute: AuthedServicesRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTeamsRoute: AuthedTeamsRoute,
+  AuthedRouteBuilderSavedSavedRouteIdRoute:
+    AuthedRouteBuilderSavedSavedRouteIdRoute,
 }
 
 const AuthedRouteWithChildren =

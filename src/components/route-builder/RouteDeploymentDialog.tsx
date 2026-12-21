@@ -1,3 +1,4 @@
+import { RoutePanel } from './RoutePanel'
 import { DeploymentOutlook } from './DeploymentOutlook'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
@@ -15,7 +16,6 @@ import {
   Badge,
   Btn,
   Field,
-  Modal,
   SelectInput,
   TextInput,
 } from '#/components/crm/ui'
@@ -103,7 +103,7 @@ export function RouteDeploymentDialog({
       ...scope.input,
       month: startOfMonth(validDate ? date : selection.date),
     }),
-    enabled: scope.enabled && validDate && !calendarSelection,
+    enabled: scope.enabled && validDate,
   })
   const calendarMonth = calendar.data
   const occurrences =
@@ -136,7 +136,11 @@ export function RouteDeploymentDialog({
     choices,
     agreementOverrides: Object.keys(consent).length ? consent : undefined,
   }
-  const ready = !!detail.data && (!detail.data.schedule || !!occurrenceDate)
+  const expired =
+    !!occurrenceDate &&
+    !occurrences.some((entry) => entry.occurrenceDate === occurrenceDate)
+  const ready =
+    !!detail.data && (!detail.data.schedule || !!occurrenceDate) && !expired
   const recommendations = useQuery({
     ...trpc.routes.previewDeployment.queryOptions(base),
     enabled: ready && scope.enabled && validDate && chosenCrew === undefined,
@@ -285,13 +289,8 @@ export function RouteDeploymentDialog({
           : 'Deploy route'
 
   return (
-    <Modal
-      open
-      width={730}
-      title={`Deploy ${selection.name}`}
-      onClose={() => {
-        if (!pending && !inFlight.current) onClose()
-      }}
+    <RoutePanel
+      title={`Deploy ${detail.data?.name ?? selection.name}`}
       footer={
         <>
           <Btn variant="outline" disabled={pending} onClick={onClose}>
@@ -419,7 +418,13 @@ export function RouteDeploymentDialog({
             </SelectInput>
           </Field>
         )}
-        {!calendarSelection && calendar.isError && (
+        {expired && calendar.isSuccess && (
+          <Alert
+            tone="warning"
+            title="This run is unavailable. Return to the calendar and select a current run."
+          />
+        )}
+        {calendar.isError && (
           <Alert
             tone="warning"
             title="Couldn’t check projected runs"
@@ -642,6 +647,6 @@ export function RouteDeploymentDialog({
           </>
         )}
       </div>
-    </Modal>
+    </RoutePanel>
   )
 }
