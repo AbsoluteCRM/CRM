@@ -209,7 +209,7 @@ export interface Job {
   start: string // HH:MM
   durationMinutes: number
   status: JobStatus
-  recurrence: Frequency
+  recurrence: Exclude<Frequency, 'as_needed'>
   price_cents: number
   notes: string
   completionNotes: string

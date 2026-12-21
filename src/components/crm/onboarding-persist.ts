@@ -1,3 +1,4 @@
+import type { Frequency } from '#/integrations/services/types'
 import type { BusinessHours } from '#/integrations/settings/schema'
 
 type OnboardingServiceInput = {
@@ -8,7 +9,7 @@ type OnboardingServiceInput = {
   default_duration_minutes: number | null
   color: string
   equipment: Array<string>
-  frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly'
+  frequency: Frequency
   season_start_month: number | null
   season_end_month: number | null
   precipitation_type?: 'none' | 'rain' | 'snow' | 'any'

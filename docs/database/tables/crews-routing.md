@@ -34,7 +34,7 @@ re-optimization unless someone first moves it back to `draft`.
 | `disabled_at`            | `timestamptz`           | yes  |           | Set: inactive. Stays on the board, takes no new routes |
 | `archived_at`            | `timestamptz`           | yes  |           |                                                        |
 
-**Lifecycle** (migration `crew_lifecycle`): a crew is active, **disabled**
+**Lifecycle** (migrations `crews` and `routing`): a crew is active, **disabled**
 (`disabled_at` set: keeps its roster and history, but a `before insert`
 trigger on `routes` rejects new routes for it with `55000`), **archived**
 (`archived_at` set: hidden from the board, members moved to Unassigned,
@@ -242,7 +242,7 @@ route locks: the loser raises `55000` ("that stop changed; reload"). Tests:
 unrouted visits on draft routes by service area. It is `security invoker`
 (RLS decides access) and also requires an office role (`owner`, `admin`,
 `dispatcher`; `42501` otherwise). Execute is granted to `authenticated` only.
-Migration `generate_draft_routes`; tests:
+Migration `route_planning`; tests:
 `supabase/tests/generate_draft_routes_test.sql`.
 
 **Owning crew**, first match wins:
@@ -294,8 +294,9 @@ makes the run fail with `23505` and change nothing; retrying works.
 
 ## Route optimizer
 
-[ADR 0016](../decisions/0016-optimizer-integration.md). Migration
-`optimizer_apply_results`; tests `supabase/tests/optimizer_apply_results_test.sql`.
+[ADR 0016](../decisions/0016-optimizer-integration.md). Migrations `routing`
+(the column and index) and `route_planning` (the functions); tests
+`supabase/tests/optimizer_apply_results_test.sql`.
 The solver call is made by server code (`src/server/optimizer/`), never by
 SQL. The database provides the inputs and takes the result.
 
@@ -370,3 +371,75 @@ route, and sets `published`. The existing trigger stamps `published_at`.
 Repeating publication returns the already-published route. The roster defines
 which workers can see the published route. Route Builder and the optimizer
 use their existing editability checks after publication.
+
+## Saved routes and deployments
+
+A row in `saved_routes` names a reusable ordered list of jobs for the
+organization. An optional active crew is a hint. Schedule dates live in
+`saved_route_schedules`. The operational `routes` table still has one
+route per organization, crew, and date.
+
+| Table                              | Purpose                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| `saved_routes`                     | Definition, optional default crew, revision and archival date                             |
+| `saved_route_jobs`                 | Tenant-scoped jobs in unique positions                                                    |
+| `saved_route_schedules`            | Optional weekly, biweekly or monthly projection with start and optional end               |
+| `saved_route_occurrence_overrides` | Skip (null target date) or move one original projected date                               |
+| `saved_route_deployments`          | Immutable request and result, plus a live daily-route link and current occurrence receipt |
+| `saved_route_deployment_visits`    | Expected visit coverage for the calendar, including already attached stops                |
+
+`saved_route_month` reads projections, exceptions, receipts, and daily routes
+for one month. It performs no writes. `preview_saved_route` resolves job
+eligibility and computes crew suggestions from the deployment date's service
+area rotation and default crews. Dispatch makes the final crew choice.
+
+`deploy_saved_route` checks the reviewed plan inside the transaction, creates
+or reuses visits, appends in saved order, and records the receipt. Route creation
+uses the regular depot and roster defaults. Published appends require separate
+confirmation. A retry returns the original result with the same actor, request ID,
+and inputs. If work was already attached, the dispatcher can mark an occurrence
+Already covered. A later stop removal or deleted route changes the calendar
+status. Crew changes repoint the live link while preserving the original receipt.
+
+### Automatic saved routes
+
+Schedules default to manual. Full publication requires an end date.
+Rolling publication uses 0–365 local calendar days of lead time.
+The minute cron drains private route cursors (31 days per batch), then
+processes up to 20 pending runs. The unique key on `saved_route_runs` is
+organization, definition and original date. Its state, reason, revision,
+attempts, retry time and deployment date support review and retry.
+Draft, optimized and started days wait for review. Published days accept
+new stops at the end. Each run has its own rollback boundary. Five failed
+attempts require office review. A series edit preserves published work.
+
+### Recurring service dates and deployment outlook
+
+A route's start and end dates limit the actual runs. Each job supplies its
+own valid occurrence dates. The closest run owns an occurrence and an equal
+distance goes to the earlier run. The calculation includes neighboring
+cadence dates beyond the schedule to preserve the phase of the first and
+last weeks. A moved run retains its original anchor.
+
+An office user can explicitly choose an in-agreement source occurrence
+and consent to serving it outside the agreement on a specific run date.
+The preview and deployment both check the selection. Automatic publication
+never supplies consent. Visit identity remains tied to the source date.
+
+The read-only office RPC `route_deployment_outlook` groups a month of
+original run dates with their effective dates, current stop coverage and
+ordered job descriptions. It uses the same service resolver as deployment.
+The outlook is a projection. Deployment rechecks the current preview under
+lock before writing visits and stops.
+
+## Route-owned recurrence
+
+Migration 20261221164612 supersedes nearest-service matching for saved routes. One active saved_route_jobs row per organization and job is enforced by a partial unique index. Archive releases claims while retaining membership history. Save replaces claims in one transaction. The nominal route date identifies the recurring visit even after a move. A service uses the first matching run of its week or month. Biweekly service on weekly routes uses the opening week or its alternate. The first_run lower bound limits midseason additions. A published receipt prevents automatic backfill.
+
+The shared outlook and deployment resolver holds unapproved agreement exceptions. A dispatcher can supply agreementOverrides for one run or approvals keyed by job and nominal date with actual dates on save. Membership records the approving actor, job timestamp and definition revision. A revision or job change expires approval. Review and save again to resume. Standing jobs use event dates. Same-day collisions, closed visits and edits still require review.
+
+Migration 20261221165946 anchors new biweekly assignments to the first eligible week following assignment, preserves the alternate choice and checks for existing deployed work in the same service period. Editing a definition previews agreement exceptions again because a new revision will supersede previous consent.
+
+The route_day_guards migration limits new one-time assignments to individual days and excludes retired visits from published move conflicts. An existing one-time template member may be retained or removed.
+
+Published moves with confirmed out-of-agreement service append an event to the deployment result in `moveApprovals`. The event includes the approving user, timestamp, revision, original and moved dates and affected job and visit IDs. The original actor and request remain intact.

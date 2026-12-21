@@ -503,9 +503,9 @@ function Overview({
         <Field
           label="Job notes"
           hint={
-            job.kind === 'recurring'
-              ? 'Shown to the crew on every visit of this recurring job.'
-              : 'Shown to the crew on the day.'
+            job.kind === 'one_off'
+              ? 'Shown to the crew on the day.'
+              : 'Shown to the crew on every visit for this job.'
           }
           className="sm:col-span-2"
         >

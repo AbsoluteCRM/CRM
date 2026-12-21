@@ -108,6 +108,7 @@ export type RouteBuilderProps = {
   status: 'loading' | 'error' | 'ready'
   errorMessage?: string
   focusVisitId?: string
+  focusRouteId?: string
   onRetry?: () => void
   /** False for roles that cannot manage jobs: the build button is not shown. */
   canBuild?: boolean
@@ -163,13 +164,16 @@ export function RouteBuilder({
   status,
   errorMessage,
   focusVisitId,
+  focusRouteId,
   onRetry,
   canBuild = true,
   optimization,
   actions,
   areas,
 }: RouteBuilderProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    focusRouteId ?? null,
+  )
   const [query, setQuery] = useState('')
   const [over, setOver] = useState<string | null>(null)
   const [feedback, setFeedback] = useState('')

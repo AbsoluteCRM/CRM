@@ -8,6 +8,7 @@ import {
 import { quotePolling } from './polling'
 
 import { useTRPC } from '#/integrations/trpc/react'
+import type { Frequency } from '#/integrations/services/types'
 
 const ok = () => true
 const failed = () => false
@@ -143,7 +144,7 @@ export function useQuoteBuilder(organizationId: string, quoteId: string) {
       quantity: number
       unitPriceCents: number
       isOptional: boolean
-      frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly'
+      frequency: Frequency
       seasonStartMonth: number | null
       seasonEndMonth: number | null
       taxRateIds: Array<string>

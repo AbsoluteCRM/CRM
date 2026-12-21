@@ -7,7 +7,7 @@ Scope: every `src/**/*.test.ts(x)`, `src/**/*.stories.tsx`, `src/test/**`, `src/
 - **Nothing from the first pass has been fixed.** All 18 earlier findings are still valid. The 42 commits since then added tests and stories but did no cleanup. Two findings grew:
   - D-06: the map-ready wait now appears in two more story files.
   - D-14: `jobs.test` gained a second pure-model block (`pickableCrews`).
-- **New, and the largest single item: tests and stories keep dead property code alive (D-19).** No screen calls the write half (`create`/`update`/`archive`) of the `properties` tRPC router; `properties.list` is live (RequestWorkspace.tsx:176) and `addressInput` is imported by `requests.ts:12`. The router's hooks (`useProperties`, `usePropertyMutations`) are never called, and `PropertyModal.tsx` is rendered only by its own story. knip treats tests and stories as entry points, so it misses all of this. Deleting the source (a server/UI-area call) lets this area delete `properties.test.ts` and `PropertyModal.stories.tsx`, about 400 lines. That also removes one of the seven files D-01 would otherwise have to port.
+- **New, and the largest single item: tests and stories keep dead property code alive (D-19).** No screen calls the write half (`create`/`update`/`archive`) of the `properties` tRPC router; `properties.list` is live (RequestWorkspace.tsx:176) and `addressInput` is imported by `requests.ts:12`. The router's hooks (`useProperties`, `usePropertyMutations`) are never called, and `PropertyModal.tsx` is rendered only by its own story. knip treats tests and stories as entry points, so it misses all of this. Deleting the source (a server/UI-area call) lets this area delete the write-procedure tests in `properties.test.ts` (the `list` tests stay) and `PropertyModal.stories.tsx`, about 245 lines. That also removes one of the seven files D-01 would otherwise have to port.
 - **Router tests that hand-roll their own Supabase mock (D-01) are still the biggest pure-test win, at about 330 lines.** Seven files still carry their own copy, and `quotes.test` added about 10 more `state.calls.find/some` scans this cycle.
 - **`appThemes.ts` and `palettes.ts` (D-02) are still dead and still imported only by their own tests.** They hold about 215 lines, with no behaviour risk.
 - **Story infrastructure is still copied: tRPC providers ×5, map helpers ×5, the team `member()` factory ×3.** The new stories added more repeated flows: CrewBuilder drag and archive actions (D-20), the WeekCalendar "open first stop" flow, and QuoteEditor's empty-quote data (D-21).
@@ -363,7 +363,7 @@ Scope: every `src/**/*.test.ts(x)`, `src/**/*.stories.tsx`, `src/test/**`, `src/
   Because knip counts tests and stories as entry points, it misses the router, the component and both test files. The duplicated create/update/archive behaviour is tested twice: in properties.test and in clients.properties.test.
 
 - Proposal: The server and UI areas delete the `create`/`update`/`archive` procedures (A-04), keeping `properties.list` and `addressInput` (or moving them into `clientsRouter` first), plus `useProperties`/`usePropertyMutations` and `PropertyModal.tsx`. The types `PropertyRow`, `PropertyAddressInput` and `propertyLines` are still used and stay. This area then deletes the write-procedure tests in `properties.test.ts` (keeping the `list` tests) and `PropertyModal.stories.tsx`, and D-01 has one file fewer to port.
-- Est. lines removed: about 397 in tests and stories, plus about 400 in source (counted by the other areas)
+- Est. lines removed: about 245 in tests and stories, plus about 400 in source (counted by the other areas)
 - Behaviour risk: none, if the source chain is deleted with it. While the router exists, keep its test.
 - Confidence: high on "no app caller"; med on whether the product wants the modal back.
 
@@ -462,7 +462,7 @@ None in the code under test.
 
 Cross-area notes (source, not this area's to fix):
 
-- **Dead property chain (D-19):** the write procedures in `src/integrations/trpc/properties.ts` (not `list` or `addressInput`), `useProperties`/`usePropertyMutations` in `src/integrations/clients/properties.ts`, `src/components/clients/PropertyModal.tsx`, (the `trpc.properties.list` invalidation at `requests.ts:68-70` stays, since `list` is live).
+- **Dead property chain (D-19):** the write procedures in `src/integrations/trpc/properties.ts` (not `list` or `addressInput`), `useProperties`/`usePropertyMutations` in `src/integrations/clients/properties.ts`, and `src/components/clients/PropertyModal.tsx`. The `trpc.properties.list` invalidation at `requests.ts:68-70` stays, since `list` is live.
 - `src/integrations/trpc/clients.ts`: the `clients.properties.*` procedures wrap their bodies in `Sentry.startSpan` (e.g. 266, 288). CLAUDE.md says tRPC procedures are traced by middleware and must not be wrapped by hand.
 - `invitations.ts` / `quote-email.ts` still duplicate the Resend config, token, `escapeHtml` and send code (D-16).
 - `portal/AddressAutocomplete` and `address/address` still have parallel `formatAddress` implementations, and their tests are near-mirror copies.

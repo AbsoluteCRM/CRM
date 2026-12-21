@@ -21,6 +21,7 @@ import {
   Toggle,
 } from '#/components/crm/ui'
 import SendQuoteDialog from './SendQuoteDialog'
+import { SERVICE_FREQUENCY_LABELS } from '#/integrations/services/types'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type Outputs = inferRouterOutputs<TRPCRouter>
@@ -50,13 +51,6 @@ export type LineInput = {
 }
 
 type Frequency = QuoteLine['frequency']
-
-const FREQUENCY_LABELS: Record<Frequency, string> = {
-  one_time: 'One-time',
-  weekly: 'Weekly',
-  biweekly: 'Every 2 weeks',
-  monthly: 'Monthly',
-}
 
 function activeMonthsText(line: {
   season_start_month: number | null
@@ -461,7 +455,7 @@ function LineRow({
         </p>
         <p className="mt-0.5 text-xs text-(--ink-3)">
           {line.quantity} × {money(line.unit_price_cents, true)} ·{' '}
-          {FREQUENCY_LABELS[line.frequency]} · {activeMonthsText(line)}
+          {SERVICE_FREQUENCY_LABELS[line.frequency]} · {activeMonthsText(line)}
           {names && ` · ${names}`}
         </p>
       </div>
@@ -615,7 +609,7 @@ function LineForm({
             disabled={serviceId !== ''}
             onChange={(e) => setFrequency(e.target.value as Frequency)}
           >
-            {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
+            {Object.entries(SERVICE_FREQUENCY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

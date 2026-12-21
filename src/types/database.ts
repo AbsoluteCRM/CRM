@@ -862,8 +862,10 @@ export type Database = {
           preferred_crew_id: string | null
           property_id: string
           quote_id: string | null
+          route_frequency:
+            Database['public']['Enums']['service_frequency'] | null
           rrule: string | null
-          start_date: string
+          start_date: string | null
           status: Database['public']['Enums']['job_status']
           title: string
           updated_at: string
@@ -889,8 +891,10 @@ export type Database = {
           preferred_crew_id?: string | null
           property_id: string
           quote_id?: string | null
+          route_frequency?:
+            Database['public']['Enums']['service_frequency'] | null
           rrule?: string | null
-          start_date: string
+          start_date?: string | null
           status?: Database['public']['Enums']['job_status']
           title: string
           updated_at?: string
@@ -915,8 +919,10 @@ export type Database = {
           preferred_crew_id?: string | null
           property_id?: string
           quote_id?: string | null
+          route_frequency?:
+            Database['public']['Enums']['service_frequency'] | null
           rrule?: string | null
-          start_date?: string
+          start_date?: string | null
           status?: Database['public']['Enums']['job_status']
           title?: string
           updated_at?: string
@@ -2187,6 +2193,334 @@ export type Database = {
           },
         ]
       }
+      saved_route_deployment_visits: {
+        Row: {
+          deployment_id: string
+          id: string
+          organization_id: string
+          visit_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          deployment_id: string
+          id?: string
+          organization_id: string
+          visit_id?: string | null
+        }
+        Update: {
+          deployment_id?: string
+          id?: string
+          organization_id?: string
+          visit_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_deployment_visits_organization_id_deployment_i_fkey'
+            columns: ['organization_id', 'deployment_id']
+            isOneToOne: false
+            referencedRelation: 'saved_route_deployments'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_deployment_visits_organization_id_visit_id_fkey'
+            columns: ['organization_id', 'visit_id']
+            isOneToOne: false
+            referencedRelation: 'visits'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_deployments: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          deployment_date: string
+          id: string
+          input: NonNullable<Json>
+          is_current: boolean
+          occurrence_date: string | null
+          organization_id: string
+          request_id: string
+          result: NonNullable<Json>
+          route_id: string | null
+          saved_route_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          deployment_date: string
+          id?: string
+          input: NonNullable<Json>
+          is_current?: boolean
+          occurrence_date?: string | null
+          organization_id: string
+          request_id: string
+          result: NonNullable<Json>
+          route_id?: string | null
+          saved_route_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          deployment_date?: string
+          id?: string
+          input?: NonNullable<Json>
+          is_current?: boolean
+          occurrence_date?: string | null
+          organization_id?: string
+          request_id?: string
+          result?: NonNullable<Json>
+          route_id?: string | null
+          saved_route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_deployments_organization_id_route_id_deploymen_fkey'
+            columns: ['organization_id', 'route_id', 'deployment_date']
+            isOneToOne: false
+            referencedRelation: 'routes'
+            referencedColumns: ['organization_id', 'id', 'route_date']
+          },
+          {
+            foreignKeyName: 'saved_route_deployments_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_jobs: {
+        Row: {
+          active: boolean
+          alternate: boolean
+          approval_revision: number | null
+          approvals: NonNullable<Json>
+          approved_by: string | null
+          approved_version: string | null
+          first_run: string | null
+          job_id: string
+          organization_id: string
+          position: number
+          saved_route_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          alternate?: boolean
+          approval_revision?: number | null
+          approvals?: NonNullable<Json>
+          approved_by?: string | null
+          approved_version?: string | null
+          first_run?: string | null
+          job_id: string
+          organization_id: string
+          position: number
+          saved_route_id: string
+        }
+        Update: {
+          active?: boolean
+          alternate?: boolean
+          approval_revision?: number | null
+          approvals?: NonNullable<Json>
+          approved_by?: string | null
+          approved_version?: string | null
+          first_run?: string | null
+          job_id?: string
+          organization_id?: string
+          position?: number
+          saved_route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_jobs_organization_id_job_id_fkey'
+            columns: ['organization_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'jobs'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_jobs_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_occurrence_overrides: {
+        Row: {
+          deployment_date: string | null
+          occurrence_date: string
+          organization_id: string
+          saved_route_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          deployment_date?: string | null
+          occurrence_date: string
+          organization_id: string
+          saved_route_id: string
+        }
+        Update: {
+          deployment_date?: string | null
+          occurrence_date?: string
+          organization_id?: string
+          saved_route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_occurrence_overri_organization_id_saved_route__fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_runs: {
+        Row: {
+          attempts: number
+          deployment_date: string
+          occurrence_date: string
+          organization_id: string
+          reason: string | null
+          retry_at: string
+          revision: number
+          saved_route_id: string
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          deployment_date: string
+          occurrence_date: string
+          organization_id: string
+          reason?: string | null
+          retry_at?: string
+          revision: number
+          saved_route_id: string
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          deployment_date?: string
+          occurrence_date?: string
+          organization_id?: string
+          reason?: string | null
+          retry_at?: string
+          revision?: number
+          saved_route_id?: string
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_runs_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_schedules: {
+        Row: {
+          cadence: string
+          end_date: string | null
+          lead_days: number | null
+          month_day: number | null
+          organization_id: string
+          publish_mode: string
+          saved_route_id: string
+          start_date: string
+          weekdays: number[] | null
+        }
+        ComputedFields: never
+        Insert: {
+          cadence: string
+          end_date?: string | null
+          lead_days?: number | null
+          month_day?: number | null
+          organization_id: string
+          publish_mode?: string
+          saved_route_id: string
+          start_date: string
+          weekdays?: number[] | null
+        }
+        Update: {
+          cadence?: string
+          end_date?: string | null
+          lead_days?: number | null
+          month_day?: number | null
+          organization_id?: string
+          publish_mode?: string
+          saved_route_id?: string
+          start_date?: string
+          weekdays?: number[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_schedules_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: true
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_routes: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          default_crew_id: string | null
+          id: string
+          name: string
+          organization_id: string
+          revision: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          default_crew_id?: string | null
+          id?: string
+          name: string
+          organization_id: string
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          default_crew_id?: string | null
+          id?: string
+          name?: string
+          organization_id?: string
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_routes_organization_id_default_crew_id_fkey'
+            columns: ['organization_id', 'default_crew_id']
+            isOneToOne: false
+            referencedRelation: 'crews'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_routes_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       service_area_rotations: {
         Row: {
           created_at: string
@@ -2688,6 +3022,61 @@ export type Database = {
           },
         ]
       }
+      visit_completion_photos: {
+        Row: {
+          content_type: string
+          created_at: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id: string | null
+          visit_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type: string
+          created_at?: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id?: string | null
+          visit_id: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          kind?: string
+          object_key?: string
+          organization_id?: string
+          public_url?: string
+          request_id?: string
+          size_bytes?: number
+          uploaded_by_member_id?: string | null
+          visit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'visit_completion_photos_organization_id_uploaded_by_member_fkey'
+            columns: ['organization_id', 'uploaded_by_member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'visit_completion_photos_organization_id_visit_id_fkey'
+            columns: ['organization_id', 'visit_id']
+            isOneToOne: false
+            referencedRelation: 'visits'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       visit_time_entries: {
         Row: {
           created_at: string
@@ -2762,7 +3151,9 @@ export type Database = {
           occurrence_date: string | null
           organization_id: string
           property_id: string
+          retired_occurrence: string | null
           scheduled_date: string | null
+          standing_service_date: string | null
           status: Database['public']['Enums']['visit_status']
           updated_at: string
           window_end: string | null
@@ -2783,7 +3174,9 @@ export type Database = {
           occurrence_date?: string | null
           organization_id: string
           property_id: string
+          retired_occurrence?: string | null
           scheduled_date?: string | null
+          standing_service_date?: string | null
           status?: Database['public']['Enums']['visit_status']
           updated_at?: string
           window_end?: string | null
@@ -2803,7 +3196,9 @@ export type Database = {
           occurrence_date?: string | null
           organization_id?: string
           property_id?: string
+          retired_occurrence?: string | null
           scheduled_date?: string | null
+          standing_service_date?: string | null
           status?: Database['public']['Enums']['visit_status']
           updated_at?: string
           window_end?: string | null
@@ -2929,6 +3324,10 @@ export type Database = {
         Args: { p_quote_id: string; p_selected_optional_line_ids?: string[] }
         Returns: undefined
       }
+      archive_route_definition: {
+        Args: { p_id: string; p_org: string; p_revision: number }
+        Returns: undefined
+      }
       authorize_image_upload: {
         Args: { p_folder: string; p_organization_id: string }
         Returns: string
@@ -2945,6 +3344,23 @@ export type Database = {
       clear_time_off: {
         Args: { p_end: string; p_member_id: string; p_start: string }
         Returns: number
+      }
+      create_awaiting_job: {
+        Args: {
+          p_client: string
+          p_duration: number
+          p_end: string
+          p_instructions: string
+          p_kind: Database['public']['Enums']['job_kind']
+          p_org: string
+          p_price: number
+          p_property: string
+          p_service: string
+          p_start: string
+          p_window_minutes: number
+          p_window_start: string
+        }
+        Returns: string
       }
       create_invoice_for_visits: {
         Args: {
@@ -3011,6 +3427,23 @@ export type Database = {
         }
         Returns: string
       }
+      create_route_service_job: {
+        Args: {
+          p_client: string
+          p_duration: number
+          p_end: string
+          p_instructions: string
+          p_kind: Database['public']['Enums']['job_kind']
+          p_org: string
+          p_price: number
+          p_property: string
+          p_service: string
+          p_start: string
+          p_window_minutes: number
+          p_window_start: string
+        }
+        Returns: string
+      }
       crew_history: {
         Args: { p_crew_id: string }
         Returns: {
@@ -3029,6 +3462,63 @@ export type Database = {
         Args: { p_organization_id: string; p_route_id: string }
         Returns: undefined
       }
+      deploy_saved_route: {
+        Args: {
+          p_allow_published: boolean
+          p_choices: Json
+          p_crew: string
+          p_date: string
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_request: string
+          p_review: Json
+        }
+        Returns: Json
+      }
+      edit_published_run: {
+        Args: {
+          p_action: string
+          p_date: string
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_remove: string[]
+          p_revision: number
+        }
+        Returns: undefined
+      }
+      finalize_visit_completion_photo: {
+        Args: {
+          p_actor_id: string
+          p_content_type: string
+          p_kind: string
+          p_object_key: string
+          p_organization_id: string
+          p_public_url: string
+          p_request_id: string
+          p_size_bytes: number
+          p_visit_id: string
+        }
+        Returns: {
+          content_type: string
+          created_at: string
+          kind: string
+          object_key: string
+          organization_id: string
+          public_url: string
+          request_id: string
+          size_bytes: number
+          uploaded_by_member_id: string | null
+          visit_id: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'visit_completion_photos'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       generate_draft_routes: {
         Args: { p_date: string; p_organization_id: string }
         Returns: Json
@@ -3039,6 +3529,10 @@ export type Database = {
       }
       get_portal: { Args: { p_slug: string }; Returns: Json }
       get_r2_upload_config: { Args: Record<PropertyKey, never>; Returns: Json }
+      job_backlog: {
+        Args: { p_limit: number; p_offset: number; p_org: string }
+        Returns: Json
+      }
       move_crew_member: {
         Args: {
           p_crew_id: string
@@ -3257,6 +3751,17 @@ export type Database = {
           sender_kind: string
         }[]
       }
+      preview_saved_route: {
+        Args: {
+          p_choices: Json
+          p_crew: string
+          p_date: string
+          p_id: string
+          p_occurrence: string
+          p_org: string
+        }
+        Returns: Json
+      }
       preview_service_area: {
         Args: {
           p_color?: string
@@ -3320,6 +3825,15 @@ export type Database = {
         Args: { p_from?: string; p_job_id: string }
         Returns: number
       }
+      retry_route_run: {
+        Args: {
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_revision: number
+        }
+        Returns: undefined
+      }
       review_time_off: {
         Args: { p_approve: boolean; p_id: string; p_note?: string }
         Returns: undefined
@@ -3327,6 +3841,35 @@ export type Database = {
       rotate_quote_token: {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
+      }
+      route_conversion: {
+        Args: {
+          p_alternate: boolean
+          p_job: string
+          p_org: string
+          p_schedule: Json
+        }
+        Returns: Json
+      }
+      route_deployment_outlook: {
+        Args: { p_input: Json; p_org: string }
+        Returns: Json
+      }
+      save_route_definition: {
+        Args: {
+          p_crew: string
+          p_id: string
+          p_jobs: string[]
+          p_name: string
+          p_org: string
+          p_revision: number
+          p_schedule: Json
+        }
+        Returns: string
+      }
+      saved_route_month: {
+        Args: { p_month: string; p_org: string }
+        Returns: Json
       }
       schedule_approved_request: {
         Args: {
@@ -3345,6 +3888,17 @@ export type Database = {
           scheduled_date: string
           visit_id: string
         }[]
+      }
+      schedule_backlog_job: {
+        Args: {
+          p_crew: string
+          p_date: string
+          p_job: string
+          p_occurrence: string
+          p_org: string
+          p_visit: string
+        }
+        Returns: string
       }
       send_quote: {
         Args: { p_quote_id: string; p_token_hash: string }
@@ -3367,6 +3921,17 @@ export type Database = {
           p_crew_id: string
           p_member_id: string
           p_organization_id: string
+        }
+        Returns: undefined
+      }
+      set_saved_route_override: {
+        Args: {
+          p_action: string
+          p_date: string
+          p_id: string
+          p_occurrence: string
+          p_org: string
+          p_revision: number
         }
         Returns: undefined
       }
@@ -3429,6 +3994,10 @@ export type Database = {
           p_source_ref?: string
         }
         Returns: string
+      }
+      visit_completion_photo_can_upload: {
+        Args: { p_organization_id: string; p_visit_id: string }
+        Returns: boolean
       }
       worker_add_attachment: {
         Args: {
@@ -3517,6 +4086,10 @@ export type Database = {
         }[]
       }
       worker_start_visit: { Args: { p_visit_id: string }; Returns: undefined }
+      worker_visit_completion_photos: {
+        Args: { p_organization_id: string; p_visit_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       billing_period: 'monthly'
@@ -3525,7 +4098,7 @@ export type Database = {
       document_kind: 'quote' | 'job' | 'invoice'
       invoice_status: 'draft' | 'sent' | 'partially_paid' | 'paid' | 'void'
       job_billing_mode: 'per_visit' | 'periodic'
-      job_kind: 'one_off' | 'recurring'
+      job_kind: 'one_off' | 'recurring' | 'as_needed'
       job_status: 'active' | 'on_hold' | 'completed' | 'cancelled'
       member_status: 'invited' | 'active' | 'disabled'
       optimization_status: 'queued' | 'running' | 'succeeded' | 'failed'
@@ -3547,7 +4120,8 @@ export type Database = {
         | 'converted'
       route_status:
         'draft' | 'optimized' | 'published' | 'in_progress' | 'completed'
-      service_frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly'
+      service_frequency:
+        'one_time' | 'weekly' | 'biweekly' | 'monthly' | 'as_needed'
       service_precipitation_action: 'none' | 'schedule' | 'reschedule'
       service_precipitation_type: 'none' | 'rain' | 'snow' | 'any'
       service_unit:
@@ -3693,7 +4267,7 @@ export const Constants = {
       document_kind: ['quote', 'job', 'invoice'],
       invoice_status: ['draft', 'sent', 'partially_paid', 'paid', 'void'],
       job_billing_mode: ['per_visit', 'periodic'],
-      job_kind: ['one_off', 'recurring'],
+      job_kind: ['one_off', 'recurring', 'as_needed'],
       job_status: ['active', 'on_hold', 'completed', 'cancelled'],
       member_status: ['invited', 'active', 'disabled'],
       optimization_status: ['queued', 'running', 'succeeded', 'failed'],
@@ -3732,7 +4306,13 @@ export const Constants = {
         'in_progress',
         'completed',
       ],
-      service_frequency: ['one_time', 'weekly', 'biweekly', 'monthly'],
+      service_frequency: [
+        'one_time',
+        'weekly',
+        'biweekly',
+        'monthly',
+        'as_needed',
+      ],
       service_precipitation_action: ['none', 'schedule', 'reschedule'],
       service_precipitation_type: ['none', 'rain', 'snow', 'any'],
       service_unit: [
