@@ -46,7 +46,7 @@ service in cart order. Each line starts at quantity one with the service’s
 current catalog defaults. Multi-service drafts start with the title “Service
 quote.” **New revision** copies the source quote’s lines and taxes.
 
-**Origin** comes from the [approved request portal cart plan](../plans/request-portal-cart.md).
+**Origin** comes from the [approved request portal cart plan](../plans/archive/request-portal-cart.md).
 
 **Code**: [`src/routes/_authed/requests.tsx`](../../src/routes/_authed/requests.tsx),
 [`src/components/requests/RequestsPanel.tsx`](../../src/components/requests/RequestsPanel.tsx),
@@ -62,7 +62,7 @@ quote.” **New revision** copies the source quote’s lines and taxes.
 - **States** Properties load before the form opens. A save disables the form while pending. Failures keep the fields available for retry. A converted quote links to the job. The linked job number remains visible if the visit is missing. An unscheduled visit can be opened in Jobs and needs a date before it can be routed.
 - **Interactions** Confirm the property and local date, then schedule the one-time visit. The returned date and visit open the available jobs pool in Route Builder. A manually entered property can be assigned to a route before a map location is added.
 - **Data** `quotes.listForRequest`, `properties.list`, `requests.scheduleVisit`, and `requests.linkedJob`.
-- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/archive/approved-request-dispatch.md).
 - **Code** `src/components/requests/RequestWorkspace.tsx`, `RequestDetail.tsx`, and `ScheduleVisitForm.tsx`.
 <img src="shots/schedule-approved-visit-desktop.png" alt="Schedule visit form with the service property, date, duration and arrival window" width="620">
 
@@ -115,7 +115,7 @@ catalog and checkout with a smaller page header.
 per IP and 50 per organization per hour). Both run through the trusted
 service-role helpers; see [requests tables](../database/tables/requests.md).
 
-**Origin** comes from the [approved request portal cart plan](../plans/request-portal-cart.md). It reuses the existing portal styling and address form.
+**Origin** comes from the [approved request portal cart plan](../plans/archive/request-portal-cart.md). It reuses the existing portal styling and address form.
 
 **Code**: [`src/routes/portal/$orgSlug.tsx`](../../src/routes/portal/$orgSlug.tsx),
 [`src/components/portal/RequestModal.tsx`](../../src/components/portal/RequestModal.tsx),

@@ -1,6 +1,6 @@
 See the [design record conventions](../design/README.md).
 
-Quote delivery and conversation are implemented under [the approved plan](../plans/quote-delivery-conversation.md).
+Quote delivery and conversation are implemented under [the approved plan](../plans/archive/quote-delivery-conversation.md).
 The screens below were captured in the running app on 2026-10-28 using an isolated
 QA organization, an authenticated staff session and a signed-out customer browser.
 Desktop captures use 1440×900; phone captures use 390×844; both use device scale 2.
@@ -96,7 +96,7 @@ status/message refresh; the remote database suites cover tenant and role gates.
 - **Layout and states** The customer still sees the accepted quote and its conversation. Staff see the converted revision and a link to the job. An active private link keeps the staff composer available when the quote is converted.
 - **Interactions** Staff and customers continue the same conversation until the private link expires or is revoked.
 - **Data** The existing quote and message procedures read the converted quote. Customer approval and decline still apply to sent quotes.
-- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md).
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/archive/approved-request-dispatch.md).
 - **Code** `src/components/requests/RequestWorkspace.tsx`, `src/components/quotes/PublicQuote.tsx`, and `src/routes/q/$token.tsx`.
 
 <img src="shots/converted-quote-job-desktop.png" alt="Converted quote with its job number and the Open job action" width="620">

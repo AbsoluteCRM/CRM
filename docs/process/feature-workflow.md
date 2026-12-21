@@ -15,8 +15,8 @@ Question ──▶ Plan ──▶ Audit ──▶ Approve ──▶ Implement �
 ```
 
 The decision records for these rules are
-[docs/plans/ai-workflow.md](../plans/ai-workflow.md) and
-[docs/plans/agent-roster.md](../plans/agent-roster.md).
+[docs/plans/archive/ai-workflow.md](../plans/archive/ai-workflow.md) and
+[docs/plans/archive/agent-roster.md](../plans/archive/agent-roster.md).
 
 ## Agents
 

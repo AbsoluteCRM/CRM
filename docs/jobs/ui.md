@@ -56,7 +56,7 @@ no other routes are drawn for them. The crew switcher stays the keyboard path.
 
 **Decisions**: All crews on one map, others faded (2026-12-10); see
 [decisions](../design/decisions.md) and the
-[plan](../plans/route-map-all-routes.md).
+[plan](../plans/archive/route-map-all-routes.md).
 
 **Data**: Live, through `useJobBoard` for the date (the jobs board rows and
 crews, with each crew's yard). Stop positions are the properties' lon/lat.
@@ -143,7 +143,7 @@ property procedures. Services and crews are labeled as sample data. The
 - **States** Loading, empty, paginated results, failed requests and assignment conflicts. An unassigned visit due today or earlier stays in the backlog until routed or rescheduled into the future.
 - **Interactions** New service job defaults to Awaiting assignment. Agreement dates are optional. A recurring job waits for a saved route to create visits. Standalone scheduling requires a start date. Schedule accepts a date and optional crew. Open daily board takes the dispatcher to that visit in Route Builder. Unassigned standing jobs appear here until added to a route. One-time jobs can be scheduled for a single day.
 - **Data** `jobs.backlog`, `jobs.createServiceJob`, `jobs.scheduleBacklog`, company settings, active crews, clients, properties and services.
-- **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
+- **Origin** Built without a mock from the [approved plan](../plans/archive/saved-route-automation.md).
 - **Code** `src/routes/_authed/jobs.tsx`, `src/components/crm/JobBacklog.tsx` and `src/components/route-builder/RouteServiceJobForm.tsx`.
 
 <img src="shots/awaiting-desktop.png" alt="New snow clearing job awaiting route assignment with optional agreement dates" width="620">
