@@ -549,8 +549,9 @@ function SavedRouteForm({
       {editing && (
         <>
           <Tabs<ManagementTab>
+            className="max-sm:gap-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs"
             tabs={[
-              { value: 'stops', label: 'Route & stops', count: jobs.length },
+              { value: 'stops', label: 'Stops', count: jobs.length },
               { value: 'calendar', label: 'Calendar' },
               { value: 'settings', label: 'Settings' },
             ]}

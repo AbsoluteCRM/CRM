@@ -364,6 +364,9 @@ export const OrderedStops: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    expect(await canvas.findByTestId('map-stops')).toHaveTextContent(
+      '1. Clear driveway',
+    )
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Move Clear walk up' }),
     )
@@ -375,11 +378,15 @@ export const OrderedStops: Story = {
       canvas.getByRole('button', { name: 'Select stop 2 Clear driveway' }),
     ).toBeVisible()
     expect(canvas.getByText('No map location')).toBeVisible()
+    expect(canvas.getByTestId('map-stops')).toHaveTextContent(
+      '2. Clear driveway',
+    )
+    expect(canvas.getByTestId('map-stops')).not.toHaveTextContent('Clear walk')
     expect(
       canvas.getByRole('region', { name: 'Saved route map' }),
     ).toBeVisible()
     await userEvent.click(canvas.getByRole('tab', { name: 'Settings' }))
-    await userEvent.click(canvas.getByRole('tab', { name: /Route . stops/ }))
+    await userEvent.click(canvas.getByRole('tab', { name: /Stops/ }))
     expect(
       canvas.getByRole('button', { name: 'Select stop 2 Clear driveway' }),
     ).toBeVisible()

@@ -194,6 +194,7 @@ export function RouteDeploymentMonth({
       )}
       {data.data && (
         <MonthGrid
+          singleRoute={!!savedRouteId}
           {...controls}
           key={`${month}:${todayJump}`}
           month={month}
@@ -218,7 +219,45 @@ export function RouteDeploymentMonth({
   )
 }
 
+const indicators = {
+  Actual: ['●', 'bg-emerald-100 text-emerald-900'],
+  Projected: ['○', 'bg-violet-100 text-violet-900'],
+  Moved: ['→', 'bg-sky-100 text-sky-900'],
+  Skipped: ['−', 'bg-zinc-200 text-zinc-800'],
+  Problem: ['!', 'bg-amber-100 text-amber-950'],
+} as const
+type Indicator = keyof typeof indicators
+function indicator(entry: Projection): Indicator {
+  if (entry.status === 'skipped') return 'Skipped'
+  if (
+    entry.status === 'changed' ||
+    (entry.status === 'projected' &&
+      entry.outcome &&
+      ['held', 'failed', 'empty'].includes(entry.outcome.state))
+  )
+    return 'Problem'
+  if (entry.occurrenceDate && entry.occurrenceDate !== entry.date)
+    return 'Moved'
+  return entry.status === 'projected' && entry.outcome?.state !== 'published'
+    ? 'Projected'
+    : 'Actual'
+}
+function Marker({ kind }: { kind: Indicator }) {
+  const [symbol, tone] = indicators[kind]
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-flex size-4 items-center justify-center rounded-full text-xs font-bold',
+        tone,
+      )}
+    >
+      {symbol}
+    </span>
+  )
+}
 function MonthGrid({
+  singleRoute,
   month,
   today,
   data,
@@ -227,6 +266,7 @@ function MonthGrid({
   onDeploy,
   ...controls
 }: CalendarControls & {
+  singleRoute: boolean
   month: string
   today: string
   data: Omit<DeploymentMonth, 'entries'> & { entries: Array<Projection> }
@@ -317,6 +357,16 @@ function MonthGrid({
 
   return (
     <>
+      {singleRoute && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs sm:hidden">
+          {(Object.keys(indicators) as Array<Indicator>).map((kind) => (
+            <span key={kind} className="flex items-center gap-1">
+              <Marker kind={kind} />
+              {kind}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-(--line) bg-(--paper)">
         <div
           className="grid grid-cols-7 border-b border-(--line) bg-(--sage)/45"
@@ -391,7 +441,14 @@ function MonthGrid({
                 >
                   {dayNumber}
                 </span>
-                {count > 0 && (
+                {singleRoute && count > 0 && (
+                  <span className="mt-1 flex flex-wrap justify-center gap-0.5 sm:hidden">
+                    {[...new Set(entries.map(indicator))].map((kind) => (
+                      <Marker key={kind} kind={kind} />
+                    ))}
+                  </span>
+                )}
+                {!singleRoute && count > 0 && (
                   <span
                     aria-hidden="true"
                     className="block text-[10px] font-semibold text-(--leaf-700) sm:hidden"
@@ -403,15 +460,27 @@ function MonthGrid({
                   aria-hidden="true"
                   className="mt-1 hidden space-y-0.5 sm:block"
                 >
-                  {cards.slice(0, 2).map((card) => (
-                    <span
-                      key={card.key}
-                      className="block truncate rounded-md border border-(--line) px-1 py-0.5 text-[10px] leading-tight"
-                    >
-                      <span className="font-semibold">{card.name}</span> ·{' '}
-                      {card.label}
-                    </span>
-                  ))}
+                  {singleRoute
+                    ? entries.slice(0, 2).map((entry) => (
+                        <span
+                          key={projectionKey(entry)}
+                          className={cn(
+                            'block rounded-md px-1 py-1 text-[11px] font-semibold leading-tight wrap-anywhere',
+                            indicators[indicator(entry)][1],
+                          )}
+                        >
+                          {runLabel(entry)}
+                        </span>
+                      ))
+                    : cards.slice(0, 2).map((card) => (
+                        <span
+                          key={card.key}
+                          className="block truncate rounded-md border border-(--line) px-1 py-0.5 text-[10px] leading-tight"
+                        >
+                          <span className="font-semibold">{card.name}</span> ·{' '}
+                          {card.label}
+                        </span>
+                      ))}
                   {count > 2 && (
                     <span className="block px-1 text-[10px] text-(--ink-3)">
                       +{count - 2} more
