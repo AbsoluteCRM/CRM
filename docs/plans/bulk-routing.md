@@ -199,7 +199,7 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 1. `Refresh the bulk routing plan` (main agent): this file and the epic reference.
 2. `Add the bulk routes design board` (main agent): the clickable board for the three screens and their states. Eric reviews it before any code or migration (commit 3).
 3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack once it holds this migration:
-   `devenv shell -- bash -c 'S=/tmp/claude-1002/s/150875174128/scratchpad; export PATH="$S/sbcli:$PATH"; supabase gen types --lang typescript --local --schema public > "$S/database.ts" && cp "$S/database.ts" src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
+   `devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; supabase gen types --lang typescript --local --schema public > src/types/database.ts.tmp && mv src/types/database.ts.tmp src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
 4. `Parse and validate address files` (implementer): `package.json`, `pnpm-lock.yaml`, `src/lib/bulk-routes/*`, `src/lib/geo/address-key.ts`, unit tests. The PR records `pnpm audit`'s result.
 5. `Add bulk route procedures` (implementer): `bulk-routes.ts`, `router.ts`, the `upsert` line in the fake, procedure tests.
 6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests.
@@ -235,10 +235,12 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ## Verify command
 
 ```
-devenv shell -- bash -c 'S=/tmp/claude-1002/s/150875174128/scratchpad; export PATH="$S/sbcli:$PATH"; pnpm lint && pnpm check && pnpm exec tsc --noEmit && LD_LIBRARY_PATH="$(cat "$S/pwlibs")" pnpm exec vitest run && pnpm db:test'
+devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; pnpm lint && pnpm check && pnpm exec tsc --noEmit && LD_LIBRARY_PATH="${CHROMIUM_LIBS:-$LD_LIBRARY_PATH}" pnpm exec vitest run && pnpm db:test'
 ```
 
-`sbcli` holds Supabase CLI 3.6.0, CI's version; devenv's 2.111.0 rejects `supabase/config.toml` and comes first unless PATH is set inside the shell. `pwlibs` is a file listing the library paths Chromium needs. `pnpm db:test` resets the local database, so only the agent that owns the local stack runs it.
+Both variables are optional. Export `SUPABASE_CLI_DIR` (a directory holding CLI 3.6.0, CI's version) while devenv's CLI, 2.111.0 today, rejects `supabase/config.toml`, and `CHROMIUM_LIBS` (a library path list) where Playwright's Chromium can't find its system libraries.
+
+`pnpm db:test` resets the local database, so only the agent that owns the local stack runs it.
 
 ## Verification
 
