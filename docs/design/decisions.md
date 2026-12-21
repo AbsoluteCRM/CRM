@@ -240,3 +240,12 @@ uses the original route calendar to determine frequency. Moving a run
 changes the service day and preserves its place in the rotation. Agreement
 exceptions require explicit approval for the listed dates. Published days
 remain available for individual edits. See the [route-first plan](../plans/archive/route-first-scheduling.md).
+
+## 2026-12-21 · Give each saved route a management page
+
+Dispatchers found the editor dialog difficult to scan. Creation, editing and
+deployment review now share a full page. The opening view pairs the ordered
+stop list with a live numbered map so dispatchers can check the sequence as
+they work. Settings groups the scheduling controls. Calendar distinguishes
+populated days from projections, moves, skips and issues, and exposes the
+available actions for the selected day. See the [management plan](../plans/archive/saved-route-management.md).

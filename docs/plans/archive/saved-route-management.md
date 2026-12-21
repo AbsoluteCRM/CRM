@@ -2,9 +2,9 @@
 
 - **Slug / branch** `saved-route-management` / `feat/saved-route-management`
 - **Tier** Full, UI and tRPC feature
-- **Status** approved
+- **Status** implemented
 - **Confidence** 96%, based on confirmed flow, layout and calendar decisions and existing planning APIs
-- **Plan-mode file** `docs/plans/saved-route-management.md`
+- **Plan-mode file** `docs/plans/archive/saved-route-management.md`
 
 ## Original request
 
