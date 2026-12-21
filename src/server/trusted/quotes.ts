@@ -137,7 +137,7 @@ const issuedLinkSchema = z.object({
 })
 
 /**
- * Mints a quote link as the acting staff member (ADR 0019). The database
+ * Mints a quote link as the acting staff member (ADR 0020). The database
  * makes the token and re-checks the actor's role; the raw token goes only to
  * the email, never back to the staff caller. Errors are returned, not thrown,
  * so the procedure maps them with dbError.

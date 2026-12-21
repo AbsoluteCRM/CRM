@@ -411,7 +411,132 @@ async function closeOneOff(
 
 const visitInput = z.object({ visitId: z.uuid() })
 
+const backlogRows = z.array(
+  z.object({
+    job_id: z.uuid(),
+    visit_id: z.uuid().nullable(),
+    occurrence_date: z.iso.date().nullable(),
+    due_date: z.iso.date().nullable(),
+    kind: z.enum(['one_off', 'recurring', 'as_needed']),
+    route_frequency: z.string().nullish(),
+    title: z.string(),
+    client_name: z.string(),
+  }),
+)
 export const jobsRouter = {
+  backlog: manageJobs
+    .input(
+      z.object({
+        cursor: z.number().int().nonnegative().max(2147483647).nullish(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const offset = input.cursor ?? 0
+      const { data, error } = await ctx.supabase.rpc('job_backlog', {
+        p_org: ctx.organizationId,
+        p_offset: offset,
+        p_limit: 31,
+      })
+      if (error) throw dbError(error)
+      const rows = backlogRows.parse(data)
+      return {
+        items: rows.slice(0, 30),
+        nextCursor: rows.length > 30 ? offset + 30 : null,
+      }
+    }),
+  scheduleBacklog: manageJobs
+    .input(
+      z.object({
+        jobId: z.uuid(),
+        visitId: z.uuid().nullable(),
+        occurrenceDate: z.iso.date().nullable(),
+        date: z.iso.date(),
+        crewId: z.uuid().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('schedule_backlog_job', {
+        p_org: ctx.organizationId,
+        p_job: input.jobId,
+        p_visit: input.visitId,
+        p_occurrence: input.occurrenceDate,
+        p_date: input.date,
+        p_crew: input.crewId ?? null,
+      })
+      if (error?.code === '40001' || error?.code === '40P01')
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Backlog changed. Refresh and review the job.',
+        })
+      if (error) throw dbError(error)
+      return { visitId: data }
+    }),
+  createServiceJob: manageJobs
+    .input(
+      z
+        .object({
+          clientId: z.uuid(),
+          propertyId: z.uuid(),
+          serviceId: z.uuid(),
+          kind: z.enum(['as_needed', 'recurring', 'one_off']),
+          mode: z.enum(['awaiting', 'standalone']).default('awaiting'),
+          startDate: z.iso.date().nullable(),
+          endDate: z.iso.date().nullish(),
+          priceCents: z.number().int().min(0).max(999_999_999),
+          durationMinutes: z.number().int().min(1).max(1440),
+          instructions: z.string().trim().max(4000).nullish(),
+          windowStart: hhmm.nullish(),
+          windowMinutes: z.number().int().min(1).max(1440).nullish(),
+        })
+        .refine(
+          ({ kind, startDate, endDate, mode }) =>
+            kind === 'one_off'
+              ? startDate === null && !endDate
+              : mode === 'awaiting' || !!startDate,
+          { message: 'Standalone service needs a start date' },
+        )
+        .refine(
+          ({ startDate, endDate }) =>
+            !endDate || !startDate || endDate >= startDate,
+          {
+            path: ['endDate'],
+            message: 'End date must be on or after the start date',
+          },
+        )
+        .refine(
+          ({ windowStart, windowMinutes }) =>
+            (windowStart == null) === (windowMinutes == null),
+          {
+            path: ['windowStart'],
+            message: 'Provide a start time and length for the arrival window',
+          },
+        ),
+    )
+    .output(z.object({ id: z.uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc(
+        input.mode === 'awaiting'
+          ? 'create_awaiting_job'
+          : 'create_route_service_job',
+        {
+          p_org: ctx.organizationId,
+          p_client: input.clientId,
+          p_property: input.propertyId,
+          p_service: input.serviceId,
+          p_kind: input.kind,
+          p_start: input.startDate,
+          p_end: input.endDate ?? null,
+          p_price: input.priceCents,
+          p_duration: input.durationMinutes,
+          p_instructions: input.instructions ?? null,
+          p_window_start: input.windowStart ?? null,
+          p_window_minutes: input.windowMinutes ?? null,
+        },
+      )
+      if (error) throw dbError(error)
+      return { id: data }
+    }),
+
   /**
    * Visits between `from` and `to` (inclusive, company dates), with the
    * crews, members and routes needed to show them. Office staff read tables

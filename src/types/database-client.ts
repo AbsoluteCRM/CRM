@@ -47,6 +47,18 @@ type NullableArgs = {
   portal_token_accept_quote: 'p_session_user_id' | 'p_ip_hash' | 'p_user_agent'
   portal_token_decline_quote: 'p_session_user_id' | 'p_reason'
   portal_token_post_customer_message: 'p_session_user_id'
+  save_route_definition: 'p_id' | 'p_revision' | 'p_crew'
+  set_saved_route_override: 'p_date'
+  preview_saved_route: 'p_occurrence' | 'p_crew'
+  deploy_saved_route: 'p_occurrence'
+  edit_published_run: 'p_date'
+  schedule_backlog_job: 'p_visit' | 'p_occurrence' | 'p_crew'
+  create_route_service_job:
+    | 'p_start'
+    | 'p_end'
+    | 'p_instructions'
+    | 'p_window_start'
+    | 'p_window_minutes'
 }
 
 // Mapping over Pick keeps an argument optional when it has a SQL default.

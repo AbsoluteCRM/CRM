@@ -1,11 +1,11 @@
 See the [design record README](../design/README.md) for the visual system and
-screen-spec conventions. This file covers only the Jobs screens' route maps so
-far; the rest of `/jobs` predates the design record.
+screen-spec conventions.
 
-| Screen                | Route              | What it shows                                                |
-| --------------------- | ------------------ | ------------------------------------------------------------ |
-| Routes & dispatch     | `/jobs`            | Every crew's day on a map, one in detail, with its stop list |
-| Job drawer, Route tab | overlay on `/jobs` | The job's crew route, with this job ringed                   |
+| Screen                | Route                | What it shows                                                |
+| --------------------- | -------------------- | ------------------------------------------------------------ |
+| Routes & dispatch     | `/jobs`              | Every crew's day on a map, one in detail, with its stop list |
+| Job drawer, Route tab | overlay on `/jobs`   | The job's crew route, with this job ringed                   |
+| Backlog               | `/jobs?view=backlog` | Unscheduled jobs and outstanding visits                      |
 
 ## Routes & dispatch
 
@@ -111,3 +111,40 @@ already on the job).
 
 **Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
 (`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).
+
+## Standing service visits
+
+A deployed snow visit appears on the Jobs board like other scheduled visits.
+The visit drawer describes the standing job's instructions as applying to
+each visit. Completing one visit keeps the underlying agreement available
+for future deployments.
+
+## Schedule a job
+
+Jobs **New job** opens the service form in Backlog. The Dashboard’s **Schedule job** and Calendar **New job** buttons open
+the same modal. Office users can select an active client and one of that
+client’s service addresses. **New client** opens an inline form with name, type,
+and optional phone and email. **Add address** opens the shared address fields
+for the selected client. Each successful save selects the new record and keeps
+the scheduling draft open. Failed saves retain the entered values for retry.
+
+Client and address saves use the active organization’s existing client and
+property procedures. Services and crews are labeled as sample data. The
+**Schedule job** button is disabled while appointment saving is unavailable.
+
+## Backlog
+
+<img src="shots/backlog-desktop.png" alt="Jobs backlog listing work awaiting dispatch with Schedule actions" width="620">
+<img src="shots/backlog-phone.png" alt="Backlog with job details and actions on a phone" width="240">
+
+- **Route** `/jobs?view=backlog`.
+- **Roles** Owners, admins and dispatchers. Workers retain their published work views.
+- **Layout** The date at the top uses company time. Each row shows the service, client, frequency, due date or unscheduled badge, and a Schedule action.
+- **States** Loading, empty, paginated results, failed requests and assignment conflicts. An unassigned visit due today or earlier stays in the backlog until routed or rescheduled into the future.
+- **Interactions** New service job defaults to Awaiting assignment. Agreement dates are optional. A recurring job waits for a saved route to create visits. Standalone scheduling requires a start date. Schedule accepts a date and optional crew. Open daily board takes the dispatcher to that visit in Route Builder. Unassigned standing jobs appear here until added to a route. One-time jobs can be scheduled for a single day.
+- **Data** `jobs.backlog`, `jobs.createServiceJob`, `jobs.scheduleBacklog`, company settings, active crews, clients, properties and services.
+- **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
+- **Code** `src/routes/_authed/jobs.tsx`, `src/components/crm/JobBacklog.tsx` and `src/components/route-builder/RouteServiceJobForm.tsx`.
+
+<img src="shots/awaiting-desktop.png" alt="New snow clearing job awaiting route assignment with optional agreement dates" width="620">
+<img src="shots/awaiting-phone.png" alt="Mobile job creation with the scheduling mode and price per visit" width="230">

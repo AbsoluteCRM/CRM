@@ -117,3 +117,10 @@ Unsaved edits in Quote details stay put when a line item is saved or deleted
 only after its own save succeeds, and the drafts are kept for a failed save.
 
 **Code**: `src/components/quotes/QuoteEditor.tsx` (`DetailsCard`).
+
+## As-needed quote lines
+
+The quote editor and public quote show **As needed** for standing service
+frequency. The supported one-time approved-request scheduling workflow retains
+its existing frequency requirement. Dispatch can set up standing service jobs
+from the Route Builder.

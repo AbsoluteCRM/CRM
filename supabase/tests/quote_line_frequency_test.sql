@@ -1,4 +1,4 @@
--- pgTAP tests for the quote_line_frequency migration.
+-- pgTAP tests for quote lines' billing frequency and active months.
 -- Hermetic: its own org ('pgtap-f') and users. See supabase/tests/README.md.
 
 begin;

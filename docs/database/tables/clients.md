@@ -151,7 +151,7 @@ A company's members can't be its portal customers: the
 the `security definer` `private.client_portal_user_not_member()`) raises
 `42501` when `user_id` has any `organization_members` row (any role or
 status) in the same organization. It applies to every role, the service
-role and the owner included (`20261211170000_quote_approval_guard`). The
+role and the owner included (`20261222000000_quote_approval_guard`). The
 table records no `granted_by`, so who added a portal login isn't audited;
 issue #46 adds it before portal accounts can approve quotes again (see
 [quotes.md](quotes.md#portal-rpcs)).

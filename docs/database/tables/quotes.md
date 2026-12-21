@@ -10,7 +10,7 @@ Tax rows snapshot their rate and compute their own amount. Quote totals are
 recalculated by triggers. The app never writes amounts or totals.
 
 Standard columns are described in the [README](../README.md#conventions).
-Migration: `quotes`.
+Migration: `quotes` (`supabase/migrations/20261210160007_quotes.sql`).
 
 ## Enums
 
@@ -57,7 +57,7 @@ null for a link approval).
 | `approved_at`            | `timestamptz`            | yes  |              | Set by trigger                                                                                |
 | `approved_by_user_id`    | `uuid`                   | yes  |              | FK → `auth.users`: the staff member who recorded a phone approval; null for a link approval   |
 | `declined_reason`        | `text`                   | yes  |              |                                                                                               |
-| `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261211170000`)      |
+| `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261222000000`)      |
 | `approval_note`          | `text`                   | yes  |              | Phone approvals: staff note (who approved, when), 1 to 500 characters after trimming          |
 | `approval_user_agent`    | `text`                   | yes  |              | Link approvals: the approver's user agent, at most 256 characters                             |
 | `approval_staff_session` | `boolean`                | yes  |              | Link approvals: the browser was signed in to an invited or disabled member of this company    |
@@ -85,8 +85,7 @@ Only `draft` quotes can be deleted (RLS). The conversion link lives on
 `jobs.quote_id` (unique), so quotes and jobs don't reference each other in
 a cycle.
 
-This migration also added `unique (organization_id, client_id, id)` on
-`properties`, the FK target that proves "property belongs to client". Jobs
+`properties` carries `unique (organization_id, client_id, id)`, the FK target that proves "property belongs to client". Jobs
 reuse it.
 
 ## `quote_line_items`
@@ -186,8 +185,7 @@ through `requests.status`. A request with no quotes is left alone.
 
 ## Clients and approval
 
-Since `20261029170000_quote_client_on_approval`, starting a quote never creates
-a client. A request's quote can stay without one (`client_id` null) while it is
+Starting a quote never creates a client. A request's quote can stay without one (`client_id` null) while it is
 `draft`, `sent`, `declined` or `expired` (check `quotes_client_required`); a
 property needs a client (`quotes_property_needs_client`).
 
@@ -225,7 +223,7 @@ else gets `P0002` (not found).
 `send_quote_as` and `rotate_quote_token_as` are `security definer`, executable
 by `service_role` only, and called by trusted server code behind the staff
 `quotes.send` and `quotes.retryDelivery` procedures
-([ADR 0019](../decisions/0019-service-role-rpcs-behind-staff-procedures.md)).
+([ADR 0020](../decisions/0020-service-role-rpcs-behind-staff-procedures.md)).
 `auth.uid()` is null under the service role, so each takes the acting staff
 member's id and checks that it is an active owner, admin or dispatcher of
 the org (`P0002` otherwise). The database makes the token (32 random bytes,
@@ -236,17 +234,15 @@ hex), stores only its SHA-256 hex, and returns the raw token once.
 | `send_quote_as(organization_id, quote_id, actor_user_id, issued_ip_hash)`         | Draft → sent, with `send_quote`'s checks (`55000`) and optional-selection clearing. Inserts the link with `issued_by`, `recipient_email` and `issued_ip_hash` (`23514` if not 64 hex). Returns `(token_id, token)` |
 | `rotate_quote_token_as(organization_id, quote_id, actor_user_id, issued_ip_hash)` | Resend, as `rotate_quote_token`. Returns `(token_id, token)`                                                                                                                                                       |
 
-The merge repair `20261106150625_reconcile_quote_send_optional_items.sql`
-combines client-or-request recipient lookup with optional-selection normalization:
-`send_quote` clears selected optional lines while the quote is still a locked
-draft, before changing its status. Totals recalculate in the same transaction;
-failed token creation rolls those changes back. The function signature is
-unchanged. This local migration has not been applied to the hosted project.
+`send_quote` sends to the client's email, or the request's when the quote has
+no client yet. It clears selected optional lines while the quote is still a
+locked draft, before changing its status. Totals recalculate in the same
+transaction; failed token creation rolls those changes back.
 
 ## `quote_messages`
 
 Append-only plain-text conversation for one quote revision. Migration:
-`20261027214207_quote_conversation`, applied to the remote project.
+`quotes`.
 Standard `id`, `organization_id`, `created_at` and `updated_at` columns apply.
 
 | Column              | Type             | Notes                                                                                             |
@@ -359,7 +355,7 @@ For signed-in portal users. All are `security definer`, limited to
 `approve_quote` and `decline_quote` also sync the linked request's status.
 
 **`approve_quote` and `decline_quote` are disabled until issue #46.** Since
-`20261211170000_quote_approval_guard`, no API role can execute them (bodies
+`20261222000000_quote_approval_guard`, no API role can execute them (bodies
 unchanged): a dispatcher could add a second account they control as a portal
 user and approve as it. Issue #46 must add the staff refusal,
 `approved_via = 'customer_account'` and an audit trail before granting them

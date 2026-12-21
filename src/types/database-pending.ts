@@ -1,6 +1,6 @@
 import type { Json } from './database'
 
-// Types for supabase/migrations/20261211170000_quote_approval_guard.sql, written
+// Types for supabase/migrations/20261222000000_quote_approval_guard.sql, written
 // in the generator's style until `pnpm db:types` can run against a database
 // that has the migration. After regenerating, delete this file and its use in
 // database-client.ts; tsc then shows any difference.
