@@ -58,7 +58,7 @@ no other routes are drawn for them. The crew switcher stays the keyboard path.
 
 **Decisions**: All crews on one map, others faded (2026-12-10); see
 [decisions](../design/decisions.md) and the
-[plan](../plans/route-map-all-routes.md).
+[plan](../plans/archive/route-map-all-routes.md).
 
 **Data**: Live, through `useJobBoard` for the date (the jobs board rows and
 crews, with each crew's yard). Stop positions are the properties' lon/lat.
@@ -129,17 +129,17 @@ metadata is scoped to staff with access to the visit.
 
 ## Drawer drafts and crew picker
 
-- The Overview and "Photos & completion" panels stay mounted, so a typed date,
-  time, completion note or unsaved photo survives switching tabs. Closing the
-  drawer (X, backdrop or Escape) with an unsaved completion note or photo asks
-  "Discard unsaved changes?". Date and start time save when the field loses
-  focus, so they never count as unsaved. Escape first blurs the focused field
-  so blur-saved fields save. Leaving the completion tab stops a running camera.
-- The crew select hides disabled crews (they take no new work). The visit's
-  current crew stays listed even if it is disabled, so the select never goes
-  blank.
-- Completing a job from the drawer sends the typed completion notes; leaving
-  the box untouched keeps the existing notes.
+- Overview and "Photos & completion" keep drafts across tab switches. Closing
+  with an unsaved completion note or photo asks "Discard unsaved
+  changes?" ([decision D2](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)). Date and start time save on blur, and Escape blurs
+  the focused field first.
+- The crew select lists enabled crews that have members, plus the visit's
+  current crew
+  ([decision D6](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
+- Photo previews are released on discard or close, and the same file can be
+  picked again. Leaving the completion tab stops a running camera.
+- Completing a job sends the typed completion notes; an untouched box keeps
+  the existing ones.
 
 **Code**: `src/components/crm/JobDrawer.tsx`, `src/integrations/trpc/jobs.ts`
 (`JobCrew.disabledAt`, optional `notes` on `jobs.complete`).
@@ -175,7 +175,7 @@ property procedures. Services and crews are labeled as sample data. The
 - **States** Loading, empty, paginated results, failed requests and assignment conflicts. An unassigned visit due today or earlier stays in the backlog until routed or rescheduled into the future.
 - **Interactions** New service job defaults to Awaiting assignment. Agreement dates are optional. A recurring job waits for a saved route to create visits. Standalone scheduling requires a start date. Schedule accepts a date and optional crew. Open daily board takes the dispatcher to that visit in Route Builder. Unassigned standing jobs appear here until added to a route. One-time jobs can be scheduled for a single day.
 - **Data** `jobs.backlog`, `jobs.createServiceJob`, `jobs.scheduleBacklog`, company settings, active crews, clients, properties and services.
-- **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
+- **Origin** Built without a mock from the [approved plan](../plans/archive/saved-route-automation.md).
 - **Code** `src/routes/_authed/jobs.tsx`, `src/components/crm/JobBacklog.tsx` and `src/components/route-builder/RouteServiceJobForm.tsx`.
 
 <img src="shots/awaiting-desktop.png" alt="New snow clearing job awaiting route assignment with optional agreement dates" width="620">

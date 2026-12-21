@@ -5,7 +5,7 @@
 - **Amends**: [0001](0001-supabase-sql-source-of-truth.md) (its "There is no
   local Supabase stack for now" and "There's no sandbox" points, for tests
   only).
-- **Plan**: [ci-database-tests.md](../../plans/ci-database-tests.md) (issue
+- **Plan**: [ci-database-tests.md](../../plans/archive/ci-database-tests.md) (issue
   #83)
 
 ## Context

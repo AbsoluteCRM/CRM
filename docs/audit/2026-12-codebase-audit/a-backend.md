@@ -173,7 +173,7 @@ Re-audit on 2026-12-11 against origin/main at 1590e2e (previous pass: 1f4c553). 
 - Proposal: delete `suggest` (interface, chain, maptiler, test), `GeocodeSuggestion`, `KNOWN_PROVIDERS` and the barrel re-exports.
 - Est. lines removed: ~50
 - Behaviour risk: none
-- Confidence: high (med if server-side autocomplete is planned; check docs/plans/property-geocoding.md)
+- Confidence: high (med if server-side autocomplete is planned; check docs/plans/archive/property-geocoding.md)
 
 ### A-12 Hand-rolled timeout/abort plumbing ×2 → `AbortSignal.any` + `AbortSignal.timeout`
 

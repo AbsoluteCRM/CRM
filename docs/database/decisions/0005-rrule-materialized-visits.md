@@ -52,7 +52,7 @@ appointments or changed biweekly parity remain authoritative for their affected
 visits. Rules outside this subset can supply existing materialized visits.
 The rolling-horizon design above continues to use app-side RRULE expansion.
 
-The [automation change](../../plans/saved-route-automation.md) lets the
+The [automation change](../../plans/archive/saved-route-automation.md) lets the
 scheduled day differ from the suggested date. Each supported suggestion
 belongs to its nearest original run, earlier on ties, even across weeks.
 The service occurrence remains the generation key. Skips reserve their

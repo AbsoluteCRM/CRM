@@ -25,7 +25,7 @@ Roadmap section "Route ordering and travel times" and phase 5. Eric's
 decisions for this phase: road-network travel times come from a self-hosted
 VROOM + OSRM pair (no per-request provider fees); the optimizer is
 provider-agnostic per
-[ADR 0006](../database/decisions/0006-external-route-optimizer.md)
+[ADR 0006](../../database/decisions/0006-external-route-optimizer.md)
 (`optimization_runs.provider`); the straight-line ordering from
 `generate_draft_routes` stays as the fallback and the default when no
 optimizer is configured; hosting is Eric's call later, so this PR ships the

@@ -94,7 +94,7 @@ archives invalidate the list and coverage queries; adding a city invalidates
 the region list.
 
 **Origin**: Built without a mock, from the roadmap in
-[the plan](../plans/service-areas-editor.md).
+[the plan](../plans/archive/service-areas-editor.md).
 
 **Code**: `src/routes/_authed/settings.tsx` (`HoursTab`),
 `src/components/service-areas/` (`ServiceAreasSection` on live data,

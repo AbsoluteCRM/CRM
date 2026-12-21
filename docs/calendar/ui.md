@@ -67,16 +67,11 @@ whose addresses carry approximate Calgary coordinates.
 
 ## Updating a stop
 
-The success toast ("moved", "marked completed", "updated") shows only after the
-save succeeds. If it fails, the error shows as a warning toast and the modal
-stays open with what was typed. Completing a stop from the calendar never
-writes or blanks completion notes. Workers see "Notes for the crew" read-only
-with the hint "Ask the office to change crew notes." until crew notes become a
-per-visit worker-writable field (a later change).
-
-"New job" opens the (demo-only) job form only for people who can manage jobs,
-including from `?new`, and saving it says "Demo only, not saved to your
-company".
+A success toast follows a successful save. A failed save shows a warning toast
+and keeps the modal open with the typed values. Workers see "Notes for the
+crew" read-only, and completing a stop leaves completion notes unchanged
+([decision D1](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)). "New job" (also `?new`) is offered to people who can manage jobs
+and opens the demo-only form.
 
 **Code**: `src/routes/_authed/calendar.tsx`,
 `src/components/calendar/WeekCalendar.tsx`,
