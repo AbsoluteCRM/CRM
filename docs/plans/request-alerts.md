@@ -95,7 +95,7 @@ Migration `request_alerts` only adds objects, so it is safe before the merge.
   `organization_members.user_id`, and `accept_invitation` can link a new one.
 - Grants: `revoke all` from `anon` and `authenticated`, then `select`, `delete`
   and `insert (organization_id, member_id, user_id)` to `authenticated`.
-- One policy for all actions, `using` and `with check`:
+- RLS on, with one policy for all actions, `using` and `with check`:
   `user_id = (select auth.uid()) and organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}'))) and member_id = private.my_member_id(organization_id)`.
 
 **`public.request_alert_attempts`**: the limits.
