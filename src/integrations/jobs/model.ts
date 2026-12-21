@@ -8,8 +8,8 @@ import type { LonLat } from '#/lib/map/geo'
 import type { Database } from '#/types/database'
 
 export type VisitStatus = Database['public']['Enums']['visit_status']
-export type InvoiceStatus = Database['public']['Enums']['invoice_status']
-export type RouteStatus = Database['public']['Enums']['route_status']
+type InvoiceStatus = Database['public']['Enums']['invoice_status']
+type RouteStatus = Database['public']['Enums']['route_status']
 
 /**
  * What the screens show. `scheduled` is a visit with no crew yet and
@@ -24,13 +24,13 @@ export type JobStatus =
   | 'skipped'
   | 'no_show'
 
-export interface JobService {
+interface JobService {
   id: string | null
   name: string
   color: string | null
 }
 
-export interface JobInvoice {
+interface JobInvoice {
   id: string
   number: string
   status: InvoiceStatus
@@ -41,10 +41,10 @@ export interface JobRow {
   /** The visit's id. */
   id: string
   jobId: string
-  /** The job's number, e.g. `J-1004`. Recurring jobs share it across visits. */
+  /** The job's number, e.g. `J-1004`. A job shares it across visits. */
   number: string
   title: string
-  kind: 'one_off' | 'recurring'
+  kind: Database['public']['Enums']['job_kind']
   /** Null for workers, who read through `worker_route_stops`. */
   clientId: string | null
   clientName: string
@@ -86,6 +86,8 @@ export interface JobCrew {
   /** The default roster (`crew_members`). */
   memberIds: Array<string>
   leadId: string | null
+  /** When the crew was disabled: it takes no new work. */
+  disabledAt: string | null
 }
 
 export interface JobMember {
@@ -211,6 +213,22 @@ export function serviceNames(row: Pick<JobRow, 'services' | 'title'>) {
   return row.services.length
     ? row.services.map((s) => s.name).join(', ')
     : row.title
+}
+
+/**
+ * Crews a visit can be assigned to: crews with members that aren't disabled
+ * (they take no new work). The visit's current crew always stays listed so a
+ * select showing it never goes blank.
+ */
+export function pickableCrews(
+  crews: Array<JobCrew>,
+  currentCrewId: string | null,
+) {
+  return crews.filter(
+    (c) =>
+      c.id === currentCrewId ||
+      (c.memberIds.length > 0 && c.disabledAt === null),
+  )
 }
 
 /**

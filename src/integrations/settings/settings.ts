@@ -9,8 +9,6 @@ import { useTRPC } from '#/integrations/trpc/react'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
-export { LOGO_TYPES, LOGO_MAX_BYTES } from './logo'
-
 export type CompanyProfile = inferRouterOutputs<TRPCRouter>['settings']['get']
 type Inputs = inferRouterInputs<TRPCRouter>['settings']
 export type ProfilePatch = Omit<Inputs['updateProfile'], 'organizationId'>
@@ -55,13 +53,15 @@ export function useSettingsMutations() {
   const profile = useMutation(
     trpc.settings.updateProfile.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't save the company profile: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't save the company profile: ${e.message}`, 'warning'),
     }),
   )
   const settings = useMutation(
     trpc.settings.updateSettings.mutationOptions({
       ...settle,
-      onError: (e) => toast(`Couldn't save your settings: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't save your settings: ${e.message}`, 'warning'),
     }),
   )
   const activeOrganization = useRef({ id: organizationId })

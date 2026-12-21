@@ -121,6 +121,27 @@ describe('clients.summaries', () => {
   })
 })
 
+describe('orgTimezone', () => {
+  it('fails on a lookup error instead of using a default zone', async () => {
+    fake.results.organizations = [
+      { data: null, error: { message: 'timeout', code: '57014' } },
+    ]
+    await expect(caller().clients.summaries(base)).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Database error',
+    })
+  })
+
+  it('uses Edmonton only when the organization row is missing', async () => {
+    fake.results.organizations = [{ data: null, error: null }]
+    const { orgTimezone } = await import('./client-history')
+    const { createSupabaseServerClient } = await import('./test/fake-supabase')
+    await expect(
+      orgTimezone(createSupabaseServerClient() as never, ORG),
+    ).resolves.toBe('America/Edmonton')
+  })
+})
+
 describe('clients.history', () => {
   it('returns ordered cart services and falls back to the lead service for older requests', async () => {
     const mow = { id: 's1', name: 'Mowing', color: '#abc' }

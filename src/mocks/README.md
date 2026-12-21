@@ -31,7 +31,7 @@ Rules while it exists:
 
 Onboarding never creates a real organization. The `create_organization(p_name,
 p_slug, p_timezone, p_currency, p_country)` RPC
-(`supabase/migrations/20261002014238_tenancy_identity.sql`) exists and is
+(`supabase/migrations/20261210160002_tenancy_identity.sql`) exists and is
 unused; wire onboarding to it, then call `reloadAndSelectOrganization(id)`.
 
 ## Replacement checklist

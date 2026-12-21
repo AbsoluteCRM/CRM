@@ -109,3 +109,18 @@ the same catalog service displays its saved cadence. Custom lines have a
 frequency selector.
 
 <img src="shots/catalog-line-frequency.png" alt="Catalog-backed quote line showing its saved weekly frequency" width="620">
+
+## Quote detail drafts
+
+Unsaved edits in Quote details stay put when a line item is saved or deleted
+(a line save used to remount the form). The form resets to the stored values
+only after its own save succeeds, and the drafts are kept for a failed save.
+
+**Code**: `src/components/quotes/QuoteEditor.tsx` (`DetailsCard`).
+
+## As-needed quote lines
+
+The quote editor and public quote show **As needed** for standing service
+frequency. The supported one-time approved-request scheduling workflow retains
+its existing frequency requirement. Dispatch can set up standing service jobs
+from the Route Builder.

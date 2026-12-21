@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Btn, Card, TextArea } from '#/components/crm/ui'
 import { MONTHS } from '#/components/crm/format'
+import { SERVICE_FREQUENCY_LABELS } from '#/integrations/services/types'
 import type { PublicQuoteData } from '#/integrations/quotes/public.schemas'
 
 export default function PublicQuote({
@@ -106,15 +107,7 @@ export default function PublicQuote({
               </div>
               <p className="text-sm text-(--ink-3)">
                 {line.quantity} × {money(line.unit_price_cents)} ·{' '}
-                {
-                  {
-                    one_time: 'One-time',
-                    weekly: 'Weekly',
-                    biweekly: 'Every 2 weeks',
-                    monthly: 'Monthly',
-                  }[line.frequency]
-                }{' '}
-                ·{' '}
+                {SERVICE_FREQUENCY_LABELS[line.frequency]} ·{' '}
                 {line.season_start_month && line.season_end_month
                   ? `${MONTHS[line.season_start_month - 1]} to ${MONTHS[line.season_end_month - 1]}`
                   : 'Year-round'}

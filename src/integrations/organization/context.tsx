@@ -6,9 +6,11 @@
  * Wraps the application with the organization context.
  */
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/integrations/auth/context'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
+import { applyRefreshedMemberships, createForbiddenRefresher } from './refresh'
 import {
   membershipOrganizations,
   pickActiveOrganizationId,
@@ -78,6 +80,48 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   const currentUserId = useRef(userId)
   currentUserId.current = userId
   const loadVersion = useRef(0)
+  const queryClient = useQueryClient()
+
+  // A FORBIDDEN from any request may mean this user's role changed. Reload
+  // the memberships in the background (no loading flip, so open drafts stay),
+  // at most once every 30 seconds.
+  useEffect(() => {
+    if (!userId) return
+    const activeUserId = userId
+
+    async function refresh() {
+      const version = loadVersion.current
+      const supabase = createSupabaseBrowserClient()
+      const { data, error } = await supabase
+        .from('organization_members')
+        .select(
+          'role, organizations!organization_members_organization_id_fkey(id, name)',
+        )
+        .eq('user_id', activeUserId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+      if (error || version !== loadVersion.current) return
+      if (currentUserId.current !== activeUserId) return
+      const organizations = membershipOrganizations(data)
+      setState((current) =>
+        applyRefreshedMemberships(
+          current,
+          activeUserId,
+          organizations,
+          savedOrganization(activeUserId),
+        ),
+      )
+    }
+
+    const onEvent = createForbiddenRefresher(refresh)
+    const stopQueries = queryClient.getQueryCache().subscribe(onEvent)
+    const stopMutations = queryClient.getMutationCache().subscribe(onEvent)
+    return () => {
+      stopQueries()
+      stopMutations()
+    }
+  }, [userId, queryClient])
 
   // Fetch context on user authentication change
   useEffect(() => {

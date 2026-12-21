@@ -118,3 +118,17 @@ export const FiltersAndReadOnlyDetails: Story = {
     await expect(canvas.queryByText('Ava Green')).toBeNull()
   },
 }
+
+export const OpensTheLinkedRequestEvenWhenClosed: Story = {
+  args: { initialSelectedId: '0198f0a0-0000-7000-8000-000000000012' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const dialog = within(canvas.getByRole('dialog'))
+    await expect(
+      dialog.getByRole('heading', { name: 'Ben Stone' }),
+    ).toBeVisible()
+    // The default "open" filter would hide a rejected request: it widened.
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }))
+    await expect(canvas.getByText('Ben Stone')).toBeInTheDocument()
+  },
+}

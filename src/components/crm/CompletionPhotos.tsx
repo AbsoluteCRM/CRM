@@ -57,12 +57,14 @@ export function VisitCompletionPhotos({
   visitId,
   viewerId,
   disabled,
+  active,
   onPendingChange,
 }: {
   organizationId: string
   visitId: string
   viewerId: string
   disabled: boolean
+  active?: boolean
   onPendingChange: (pending: boolean) => void
 }) {
   const { query, upload } = useCompletionPhotos(
@@ -96,6 +98,7 @@ export function VisitCompletionPhotos({
           photos={query.isSuccess ? query.data.photos : undefined}
           canUpload={query.isSuccess && query.data.canUpload && !disabled}
           upload={upload}
+          active={active}
           onPendingChange={onPendingChange}
         />
       )}
@@ -107,11 +110,14 @@ export function CompletionPhotos({
   photos,
   canUpload,
   upload,
+  active = true,
   onPendingChange,
 }: {
   photos: Array<CompletionPhoto> | undefined
   canUpload: boolean
   upload: (photo: PendingPhoto) => Promise<void>
+  /** False while the panel is hidden but still mounted. */
+  active?: boolean
   onPendingChange: (pending: boolean) => void
 }) {
   const id = useId()
@@ -154,6 +160,11 @@ export function CompletionPhotos({
       frame.srcObject = null
     }
   }, [cameraStream])
+
+  // A hidden panel must not keep the camera running.
+  useEffect(() => {
+    if (!active) cancelCamera()
+  }, [active])
 
   function clearPreview() {
     if (preview.current) URL.revokeObjectURL(preview.current)

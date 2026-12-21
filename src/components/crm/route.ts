@@ -31,16 +31,8 @@ export function demoLonLat(
   }
 }
 
-/** The mock store's demo yard, at grid position (48, 56). */
-export const DEPOT = { x: 48, y: 56 }
-
-/** The demo yard for an org in `city` (mock data only). */
-export function depotLonLat(city: string): LonLat | null {
-  return demoLonLat(city, DEPOT)
-}
-
 /** Kilometres between two points (haversine). */
-export function distanceKm(a: LonLat, b: LonLat) {
+function distanceKm(a: LonLat, b: LonLat) {
   const rad = Math.PI / 180
   const dLat = (b.lat - a.lat) * rad
   const dLon = (b.lon - a.lon) * rad

@@ -1,6 +1,6 @@
 import CompanyLogo from '#/components/settings/CompanyLogo'
-import { useEffect, useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import {
   Building2,
   Check,
@@ -22,6 +22,7 @@ import {
   Btn,
   Card,
   CardHeader,
+  ConfirmDiscard,
   EmptyState,
   Field,
   SelectInput,
@@ -73,6 +74,27 @@ function SettingsPage() {
   const access = useRole()
   const [tab, setTab] = useState<Tab>('company')
   const company = useCompanySettings()
+  // Tab panels stay mounted, so each reports its own unsaved edits.
+  const [dirty, setDirty] = useState<Partial<Record<Tab, boolean>>>({})
+  const anyDirty = Object.values(dirty).some(Boolean)
+  const setCompanyDirty = useCallback(
+    (v: boolean) => setDirty((d) => ({ ...d, company: v })),
+    [],
+  )
+  const setHoursDirty = useCallback(
+    (v: boolean) => setDirty((d) => ({ ...d, hours: v })),
+    [],
+  )
+  const setOnlineDirty = useCallback(
+    (v: boolean) => setDirty((d) => ({ ...d, online: v })),
+    [],
+  )
+  const blocker = useBlocker({
+    shouldBlockFn: () => anyDirty,
+    enableBeforeUnload: () => anyDirty,
+    disabled: !anyDirty,
+    withResolver: true,
+  })
   const tabs: Array<{ value: Tab; label: string }> = [
     { value: 'company', label: 'Company profile' },
     { value: 'hours', label: 'Hours & service areas' },
@@ -110,14 +132,34 @@ function SettingsPage() {
       ) : (
         // Remount per organization so drafts never leak between workspaces.
         <div key={company.data.id}>
-          {tab === 'company' && <CompanyTab org={company.data} />}
-          {tab === 'hours' && <HoursTab org={company.data} />}
-          {tab === 'online' && <OnlineTab org={company.data} />}
-          {tab === 'subscription' && <SubscriptionTab />}
-          {tab === 'roles' && <RolesTab />}
-          {tab === 'security' && <SecurityTab org={company.data} />}
+          <div hidden={tab !== 'company'}>
+            <CompanyTab org={company.data} onDirtyChange={setCompanyDirty} />
+          </div>
+          <div hidden={tab !== 'hours'}>
+            <HoursTab org={company.data} onDirtyChange={setHoursDirty} />
+          </div>
+          <div hidden={tab !== 'online'}>
+            <OnlineTab org={company.data} onDirtyChange={setOnlineDirty} />
+          </div>
+          {access.can('manageBilling') && (
+            <div hidden={tab !== 'subscription'}>
+              <SubscriptionTab />
+            </div>
+          )}
+          <div hidden={tab !== 'roles'}>
+            <RolesTab />
+          </div>
+          <div hidden={tab !== 'security'}>
+            <SecurityTab org={company.data} />
+          </div>
         </div>
       )}
+      <ConfirmDiscard
+        open={blocker.status === 'blocked'}
+        what="settings"
+        onCancel={() => blocker.reset?.()}
+        onDiscard={() => blocker.proceed?.()}
+      />
     </PageShell>
   )
 }
@@ -176,7 +218,13 @@ function useNow() {
   return now
 }
 
-function CompanyTab({ org }: { org: CompanyProfile }) {
+function CompanyTab({
+  org,
+  onDirtyChange,
+}: {
+  org: CompanyProfile
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const save = useSave()
   const brand = org.settings.brand_color
 
@@ -198,6 +246,11 @@ function CompanyTab({ org }: { org: CompanyProfile }) {
     (k) => draft[k].trim() !== initial[k],
   )
   const nameMissing = draft.name.trim() === ''
+  const dirty = changed.length > 0
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
 
   const saveProfile = async () => {
     const patch = Object.fromEntries(
@@ -322,7 +375,13 @@ const DAY_LABEL: Record<Weekday, string> = {
   sun: 'Sunday',
 }
 
-function HoursTab({ org }: { org: CompanyProfile }) {
+function HoursTab({
+  org,
+  onDirtyChange,
+}: {
+  org: CompanyProfile
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const save = useSave()
   const saved = org.settings.business_hours
   const [hours, setHours] = useState<BusinessHours>(saved)
@@ -331,6 +390,10 @@ function HoursTab({ org }: { org: CompanyProfile }) {
   const dirty = WEEKDAYS.some(
     (d) => JSON.stringify(hours[d]) !== JSON.stringify(saved[d]),
   )
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
   const invalid = WEEKDAYS.filter(
     (d) => !hours[d].closed && hours[d].open >= hours[d].close,
   )
@@ -484,7 +547,13 @@ function HoursTab({ org }: { org: CompanyProfile }) {
   )
 }
 
-function OnlineTab({ org }: { org: CompanyProfile }) {
+function OnlineTab({
+  org,
+  onDirtyChange,
+}: {
+  org: CompanyProfile
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const save = useSave()
   return (
     <OnlineRequestsSettings
@@ -495,6 +564,7 @@ function OnlineTab({ org }: { org: CompanyProfile }) {
       pageUrl={portalUrl(org.slug)}
       embedUrl={portalUrl(org.slug, { embed: true })}
       saving={save.saving}
+      onDirtyChange={onDirtyChange}
       onSave={(online_requests) => save.settings({ online_requests })}
     />
   )

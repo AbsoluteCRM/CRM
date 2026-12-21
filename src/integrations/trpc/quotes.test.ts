@@ -392,6 +392,7 @@ describe('quotes access', () => {
 
   it.each(['owner', 'admin', 'dispatcher'])('allows %s', async (role) => {
     state.role = role
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     await expect(
       caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
     ).resolves.toEqual({ id: QUOTE })
@@ -539,6 +540,7 @@ describe('quotes writes', () => {
     ['23514', 'BAD_REQUEST'],
     [undefined, 'INTERNAL_SERVER_ERROR'],
   ])('maps database error %s to %s', async (code, trpcCode) => {
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     state.rpc = { data: null, error: { message: 'boom', code } }
     await expect(
       caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
@@ -613,20 +615,40 @@ describe('quotes writes', () => {
     ])
   })
 
-  it('uses the active organization service frequency for a new quote line', async () => {
-    state.results.services = [{ data: { frequency: 'weekly' }, error: null }]
+  it.each(['weekly', 'as_needed'])(
+    'uses the active organization service frequency %s for a new quote line',
+    async (frequency) => {
+      state.results.services = [{ data: { frequency }, error: null }]
+      state.results.quote_line_items = [
+        { data: [], error: null },
+        { data: { id: LINE }, error: null },
+        { data: { id: LINE }, error: null },
+      ]
+      await caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE })
+
+      expect(state.calls).toContainEqual([
+        'services.eq',
+        'organization_id',
+        ORG,
+      ])
+      expect(state.calls).toContainEqual(['services.eq', 'id', SERVICE])
+      expect(state.calls).toContainEqual([
+        'quote_line_items.insert',
+        expect.objectContaining({ service_id: SERVICE, frequency }),
+      ])
+    },
+  )
+
+  it('accepts the as-needed frequency on a custom quote line', async () => {
     state.results.quote_line_items = [
       { data: [], error: null },
       { data: { id: LINE }, error: null },
       { data: { id: LINE }, error: null },
     ]
-    await caller().quotes.upsertLine({ ...lineInput, serviceId: SERVICE })
-
-    expect(state.calls).toContainEqual(['services.eq', 'organization_id', ORG])
-    expect(state.calls).toContainEqual(['services.eq', 'id', SERVICE])
+    await caller().quotes.upsertLine({ ...lineInput, frequency: 'as_needed' })
     expect(state.calls).toContainEqual([
       'quote_line_items.insert',
-      expect.objectContaining({ service_id: SERVICE, frequency: 'weekly' }),
+      expect.objectContaining({ service_id: null, frequency: 'as_needed' }),
     ])
   })
 
@@ -646,7 +668,10 @@ describe('quotes writes', () => {
     const update = state.calls.find(
       ([key]) => key === 'quote_line_items.update',
     )
-    expect(update?.[1]).not.toHaveProperty('frequency')
+    // As sent: JSON drops undefined keys.
+    expect(JSON.parse(JSON.stringify(update?.[1]))).not.toHaveProperty(
+      'frequency',
+    )
     expect(state.calls.some(([key]) => key.startsWith('services.'))).toBe(false)
   })
 
@@ -696,6 +721,12 @@ describe('quotes writes', () => {
       caller().quotes.upsertLine({ ...lineInput, unitPriceCents: -1 }),
     ).rejects.toThrow()
     await expect(
+      caller().quotes.upsertLine({ ...lineInput, quantity: 1.005 }),
+    ).rejects.toThrow()
+    await expect(
+      caller().quotes.upsertLine({ ...lineInput, unitPriceCents: 2 ** 31 }),
+    ).rejects.toThrow()
+    await expect(
       caller().quotes.upsertLine({ ...lineInput, seasonStartMonth: 5 }),
     ).rejects.toThrow()
     await expect(
@@ -731,7 +762,17 @@ describe('quotes writes', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
+  it('pullBack 404s on a quote outside the active org without calling the RPC', async () => {
+    state.results.quotes = [{ data: null, error: null }]
+    await expect(
+      caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(state.calls).toContainEqual(['quotes.eq', 'organization_id', ORG])
+    expect(state.rpcCalls).toHaveLength(0)
+  })
+
   it('pullBack calls pull_back_quote', async () => {
+    state.results.quotes = [{ data: { id: QUOTE }, error: null }]
     await caller().quotes.pullBack({ organizationId: ORG, quoteId: QUOTE })
     expect(state.rpcCalls[0]).toEqual([
       'pull_back_quote',

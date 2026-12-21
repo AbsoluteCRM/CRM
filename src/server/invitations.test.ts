@@ -36,7 +36,18 @@ describe('invitation email', () => {
     expect(result.html).not.toContain('<script>')
     expect(result.html).toContain('&lt;script&gt;&quot;&amp;&#39;Team')
     expect(result.text).toContain(message.organization)
-    expect(result.text).toContain(message.expiresAt)
+    expect(result.text).toContain('October 27, 2026')
+    expect(result.text).not.toContain(message.expiresAt)
+  })
+  it('uses the role label and the organization time zone', () => {
+    const result = invitationMessage({
+      ...message,
+      role: 'admin',
+      timezone: 'Pacific/Auckland',
+    })
+    expect(result.text).toContain('as Manager.')
+    expect(result.html).toContain('as Manager.')
+    expect(result.text).toContain('expires on October 28, 2026')
   })
   it('sends with fixed provider URL and sender, timeout and hash idempotency key', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{"id":"email-id"}'))

@@ -6,7 +6,23 @@
 /** `service_unit` in catalog-tax.md. */
 export type ServiceUnit =
   'monthly' | 'hour' | 'visit' | 'sqft' | 'linear_ft' | 'yard' | 'bag'
-export type Frequency = 'one_time' | 'weekly' | 'biweekly' | 'monthly'
+export const SERVICE_FREQUENCIES = [
+  'one_time',
+  'weekly',
+  'biweekly',
+  'monthly',
+  'as_needed',
+] as const
+
+export type Frequency = (typeof SERVICE_FREQUENCIES)[number]
+
+export const SERVICE_FREQUENCY_LABELS: Record<Frequency, string> = {
+  one_time: 'One-time',
+  weekly: 'Weekly',
+  biweekly: 'Every 2 weeks',
+  monthly: 'Monthly',
+  as_needed: 'As needed',
+}
 
 export interface Service {
   id: string

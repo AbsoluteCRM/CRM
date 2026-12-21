@@ -4,6 +4,7 @@ import superjson from 'superjson'
 import { createTRPCClient, httpBatchStreamLink } from '@trpc/client'
 import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
 
+import { MAX_BATCH_SIZE } from '#/integrations/trpc/limits'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 import { TRPCProvider } from '#/integrations/trpc/react'
 
@@ -20,6 +21,7 @@ export const trpcClient = createTRPCClient<TRPCRouter>({
     httpBatchStreamLink({
       transformer: superjson,
       url: getUrl(),
+      maxItems: MAX_BATCH_SIZE,
     }),
   ],
 })

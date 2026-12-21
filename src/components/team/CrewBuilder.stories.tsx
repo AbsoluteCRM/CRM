@@ -247,3 +247,54 @@ export const Failed: Story = {
     )
   },
 }
+
+const history = (upcomingRoutes: number) => ({
+  pastRoutes: 4,
+  upcomingRoutes,
+  completedVisits: 12,
+  lastRouteDate: '2026-11-20',
+})
+
+export const ArchiveWarnsAboutUpcomingRoutes: Story = {
+  args: {
+    actions: {
+      createCrew: fn(() => Promise.resolve({ id: 'new' })),
+      renameCrew: fn(),
+      setVehicle: fn(),
+      moveMember: fn(),
+      setLead: fn(),
+      archiveCrew: fn(() => Promise.resolve(true)),
+      crewHistory: fn(() => Promise.resolve(history(3))),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Archive' })[0])
+    await expect(
+      await canvas.findByText('This crew has 3 upcoming routes'),
+    ).toBeVisible()
+  },
+}
+
+export const ArchiveWithoutUpcomingRoutesHasNoWarning: Story = {
+  args: {
+    actions: {
+      createCrew: fn(() => Promise.resolve({ id: 'new' })),
+      renameCrew: fn(),
+      setVehicle: fn(),
+      moveMember: fn(),
+      setLead: fn(),
+      archiveCrew: fn(() => Promise.resolve(true)),
+      crewHistory: fn(() => Promise.resolve(history(0))),
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Archive' })[0])
+    await expect(
+      await canvas.findByRole('button', { name: 'Archive crew' }),
+    ).toBeVisible()
+    await expect(args.actions.crewHistory).toHaveBeenCalled()
+    await expect(canvas.queryByText(/upcoming route/)).toBeNull()
+  },
+}

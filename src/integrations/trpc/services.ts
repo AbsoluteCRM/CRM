@@ -1,10 +1,10 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
-
-import * as Sentry from '@sentry/tanstackstart-react'
+import { SERVICE_FREQUENCIES } from '#/integrations/services/types'
 
 import { localToday, orgTimezone } from './client-history'
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
+import { MAX_CENTS } from './limits'
 import { organizationProcedure, requireOrgPermission } from './init'
 import { can } from '#/integrations/organization/permissions'
 
@@ -38,8 +38,8 @@ function chunks<T>(items: Array<T>, size = 150) {
 const month = z.number().int().min(1).max(12)
 
 const fields = {
-  name: z.string().trim().min(1),
-  description: z.string().trim().nullable(),
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).nullable(),
   unit: z.enum([
     'monthly',
     'hour',
@@ -49,11 +49,11 @@ const fields = {
     'yard',
     'bag',
   ]),
-  default_price_cents: z.number().int().min(0),
-  default_duration_minutes: z.number().int().min(1).nullable(),
+  default_price_cents: z.number().int().min(0).max(MAX_CENTS),
+  default_duration_minutes: z.number().int().min(1).max(1440).nullable(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  equipment: z.array(z.string().trim().min(1)),
-  frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
+  equipment: z.array(z.string().trim().min(1).max(100)).max(50),
+  frequency: z.enum(SERVICE_FREQUENCIES),
   // Both months or neither; start after end wraps over new year.
   season_start_month: month.nullable(),
   season_end_month: month.nullable(),
@@ -93,71 +93,69 @@ export const servicesRouter = {
    * what those lines were worth before tax. A visit counts once per service.
    * Revenue is null for roles that can't see revenue.
    */
-  usage: viewUsage.query(({ ctx }) =>
-    Sentry.startSpan({ name: 'services.usage' }, async () => {
-      const org = ctx.organizationId
-      const today = localToday(await orgTimezone(ctx.supabase, org))
-      const since = shiftDate(today, -USAGE_DAYS)
+  usage: viewUsage.query(async ({ ctx }) => {
+    const org = ctx.organizationId
+    const today = localToday(await orgTimezone(ctx.supabase, org))
+    const since = shiftDate(today, -USAGE_DAYS)
 
-      const visits = await ctx.supabase
-        .from('visits')
-        .select('job_id')
-        .eq('organization_id', org)
-        .eq('status', 'completed')
-        .gte('scheduled_date', since)
-        .lte('scheduled_date', today)
-      if (visits.error) throw dbError(visits.error)
+    const visits = await ctx.supabase
+      .from('visits')
+      .select('job_id')
+      .eq('organization_id', org)
+      .eq('status', 'completed')
+      .gte('scheduled_date', since)
+      .lte('scheduled_date', today)
+    if (visits.error) throw dbError(visits.error)
 
-      // Completed visits per job: each one repeats the job's lines.
-      const visitsPerJob = new Map<string, number>()
-      for (const v of visits.data) {
-        visitsPerJob.set(v.job_id, (visitsPerJob.get(v.job_id) ?? 0) + 1)
-      }
+    // Completed visits per job: each one repeats the job's lines.
+    const visitsPerJob = new Map<string, number>()
+    for (const v of visits.data) {
+      visitsPerJob.set(v.job_id, (visitsPerJob.get(v.job_id) ?? 0) + 1)
+    }
 
-      const lines = await Promise.all(
-        chunks([...visitsPerJob.keys()]).map((ids) =>
-          ctx.supabase
-            .from('job_line_items')
-            .select('job_id, service_id, amount_cents')
-            .eq('organization_id', org)
-            .in('job_id', ids),
-        ),
-      )
+    const lines = await Promise.all(
+      chunks([...visitsPerJob.keys()]).map((ids) =>
+        ctx.supabase
+          .from('job_line_items')
+          .select('job_id, service_id, amount_cents')
+          .eq('organization_id', org)
+          .in('job_id', ids),
+      ),
+    )
 
-      const byService = new Map<
-        string,
-        { jobs: Set<string>; visits: number; revenueCents: number }
-      >()
-      for (const result of lines) {
-        if (result.error) throw dbError(result.error)
-        for (const line of result.data) {
-          if (!line.service_id) continue
-          const times = visitsPerJob.get(line.job_id) ?? 0
-          let entry = byService.get(line.service_id)
-          if (!entry) {
-            entry = { jobs: new Set(), visits: 0, revenueCents: 0 }
-            byService.set(line.service_id, entry)
-          }
-          if (!entry.jobs.has(line.job_id)) {
-            entry.jobs.add(line.job_id)
-            entry.visits += times
-          }
-          entry.revenueCents += (line.amount_cents ?? 0) * times
+    const byService = new Map<
+      string,
+      { jobs: Set<string>; visits: number; revenueCents: number }
+    >()
+    for (const result of lines) {
+      if (result.error) throw dbError(result.error)
+      for (const line of result.data) {
+        if (!line.service_id) continue
+        const times = visitsPerJob.get(line.job_id) ?? 0
+        let entry = byService.get(line.service_id)
+        if (!entry) {
+          entry = { jobs: new Set(), visits: 0, revenueCents: 0 }
+          byService.set(line.service_id, entry)
         }
+        if (!entry.jobs.has(line.job_id)) {
+          entry.jobs.add(line.job_id)
+          entry.visits += times
+        }
+        entry.revenueCents += (line.amount_cents ?? 0) * times
       }
+    }
 
-      const showRevenue = can.viewRevenue(ctx.role)
-      return {
-        since,
-        days: USAGE_DAYS,
-        services: [...byService].map(([serviceId, u]) => ({
-          serviceId,
-          visits: u.visits,
-          revenueCents: showRevenue ? u.revenueCents : null,
-        })),
-      }
-    }),
-  ),
+    const showRevenue = can.viewRevenue(ctx.role)
+    return {
+      since,
+      days: USAGE_DAYS,
+      services: [...byService].map(([serviceId, u]) => ({
+        serviceId,
+        visits: u.visits,
+        revenueCents: showRevenue ? u.revenueCents : null,
+      })),
+    }
+  }),
 
   list: organizationProcedure.query(async ({ ctx }) => {
     const { data, error } = await ctx.supabase
@@ -216,12 +214,7 @@ export const servicesRouter = {
         .eq('id', id)
         .select(SERVICE_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Service not found',
-        })
-      }
+      if (data.length === 0) throw notFound('Service')
       return data[0]
     }),
 
@@ -237,12 +230,7 @@ export const servicesRouter = {
         .eq('id', input.id)
         .select(SERVICE_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Service not found',
-        })
-      }
+      if (data.length === 0) throw notFound('Service')
       return data[0]
     }),
 } satisfies TRPCRouterRecord

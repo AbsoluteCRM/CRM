@@ -41,8 +41,8 @@ import {
 } from './model'
 import type { AreaDraft, CrewOption, RegionDraft, RegionInput } from './model'
 
-export type AreaInput = ReturnType<typeof toAreaInput>
-export type RotationInput = Array<{ weekday: number; crewId: string }>
+type AreaInput = ReturnType<typeof toAreaInput>
+type RotationInput = Array<{ weekday: number; crewId: string }>
 
 /** What the editor asks of the server. Each rejects with an `Error`. */
 export interface ServiceAreaActions {

@@ -36,3 +36,19 @@ Desktop viewport: 1440×900. Phone viewport: 390×844.
 - **Code**: `src/routes/_authed/settings.tsx`,
   `src/components/settings/CompanyLogo.tsx`, and
   `src/integrations/settings/settings.ts`.
+
+## Drafts survive tab switches
+
+The settings tab panels stay mounted (hidden when not shown), so an unsaved
+company profile, hours or request-page draft is still there after visiting
+another tab. The owner-only Subscription tab mounts only for people who can
+manage billing. Leaving the page with unsaved drafts (link, back button or
+reload) asks "Discard unsaved changes?"; Keep editing leaves everything as it
+was. Each draft tab reports whether it is dirty to the page.
+
+**Code**: `src/routes/_authed/settings.tsx`,
+`src/components/settings/OnlineRequestsSettings.tsx` (`onDirtyChange`),
+`ConfirmDiscard` in `src/components/crm/ui.tsx`.
+
+**Shots**: not captured; the hosted database is not reachable from the
+implementation environment.

@@ -1,8 +1,11 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import { SERVICE_FREQUENCIES } from '#/integrations/services/types'
 
-import { dbError } from './errors'
+import { dbError, notFound } from './errors'
+import { MAX_CENTS } from './limits'
 import { requireOrgPermission } from './init'
+import type { OrgCtx } from './scope'
 import {
   messagePage,
   quoteMessageBodySchema,
@@ -34,9 +37,7 @@ const manageQuotes = requireOrgPermission('manageRequests')
 
 const date = z.iso.date()
 
-type Ctx = Parameters<Parameters<typeof manageQuotes.query>[0]>[0]['ctx']
-
-async function scopedQuote(ctx: Ctx, quoteId: string) {
+async function scopedQuote(ctx: OrgCtx, quoteId: string) {
   const { data, error } = await ctx.supabase
     .from('quotes')
     .select(QUOTE_COLUMNS)
@@ -44,14 +45,13 @@ async function scopedQuote(ctx: Ctx, quoteId: string) {
     .eq('id', quoteId)
     .maybeSingle()
   if (error) throw dbError(error)
-  if (!data)
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
+  if (!data) throw notFound('Quote')
   return data
 }
 
 /** Resolve main's prospect fallback without weakening client availability checks. */
 async function resolveQuoteRecipient(
-  ctx: Ctx,
+  ctx: OrgCtx,
   quote: { client_id: string | null; request_id: string | null },
 ) {
   const [client, request] = await Promise.all([
@@ -83,7 +83,7 @@ async function resolveQuoteRecipient(
   }
 }
 
-async function deliver(ctx: Ctx, quoteId: string, retry: boolean) {
+async function deliver(ctx: OrgCtx, quoteId: string, retry: boolean) {
   const quote = await scopedQuote(ctx, quoteId)
   const config = quoteEmailConfig()
   const [recipient, organization] = await Promise.all([
@@ -234,9 +234,7 @@ export const quotesRouter = {
       if (quote.error) throw dbError(quote.error)
       if (lines.error) throw dbError(lines.error)
       if (delivery.error) throw dbError(delivery.error)
-      if (!quote.data) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
-      }
+      if (!quote.data) throw notFound('Quote')
       const recipient = await resolveQuoteRecipient(ctx, quote.data)
       return {
         quote: quote.data,
@@ -294,9 +292,7 @@ export const quotesRouter = {
         .eq('id', input.quoteId)
         .select(QUOTE_COLUMNS)
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Quote not found' })
-      }
+      if (data.length === 0) throw notFound('Quote')
       return data[0]
     }),
 
@@ -306,15 +302,12 @@ export const quotesRouter = {
         .object({
           quoteId: z.uuid(),
           lineId: z.uuid().nullable().optional(),
-          serviceId: z
-            .uuid()
-            .transform((id) => id.toLowerCase())
-            .nullable(),
+          serviceId: z.uuid().toLowerCase().nullable(),
           description: z.string().trim().min(1).max(500),
-          quantity: z.number().positive().max(99999999),
-          unitPriceCents: z.number().int().min(0),
+          quantity: z.number().positive().max(99999999).multipleOf(0.01),
+          unitPriceCents: z.number().int().min(0).max(MAX_CENTS),
           isOptional: z.boolean(),
-          frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
+          frequency: z.enum(SERVICE_FREQUENCIES),
           seasonStartMonth: z.number().int().min(1).max(12).nullable(),
           seasonEndMonth: z.number().int().min(1).max(12).nullable(),
           taxRateIds: z.array(z.uuid()).max(10),
@@ -340,12 +333,7 @@ export const quotesRouter = {
             .eq('id', input.lineId)
             .maybeSingle()
           if (previous.error) throw dbError(previous.error)
-          if (!previous.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Line not found',
-            })
-          }
+          if (!previous.data) throw notFound('Line')
           previousServiceId = previous.data.service_id
         }
 
@@ -360,12 +348,7 @@ export const quotesRouter = {
             .eq('id', input.serviceId)
             .maybeSingle()
           if (service.error) throw dbError(service.error)
-          if (!service.data) {
-            throw new TRPCError({
-              code: 'NOT_FOUND',
-              message: 'Service not found',
-            })
-          }
+          if (!service.data) throw notFound('Service')
           frequency = service.data.frequency
         }
       }
@@ -376,7 +359,7 @@ export const quotesRouter = {
         quantity: input.quantity,
         unit_price_cents: input.unitPriceCents,
         is_optional: input.isOptional,
-        ...(frequency === undefined ? {} : { frequency }),
+        frequency,
         season_start_month: input.seasonStartMonth,
         season_end_month: input.seasonEndMonth,
       }
@@ -397,12 +380,7 @@ export const quotesRouter = {
         }
         const { data, error } = await update.select('id')
         if (error) throw dbError(error)
-        if (data.length === 0) {
-          throw new TRPCError({
-            code: 'NOT_FOUND',
-            message: 'Line not found',
-          })
-        }
+        if (data.length === 0) throw notFound('Line')
       } else {
         const last = await ctx.supabase
           .from('quote_line_items')
@@ -472,15 +450,14 @@ export const quotesRouter = {
         .eq('id', input.lineId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Line not found' })
-      }
+      if (data.length === 0) throw notFound('Line')
       return { id: input.lineId }
     }),
 
   pullBack: manageQuotes
     .input(z.object({ quoteId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
+      await scopedQuote(ctx, input.quoteId)
       const { error } = await ctx.supabase.rpc('pull_back_quote', {
         p_quote_id: input.quoteId,
       })

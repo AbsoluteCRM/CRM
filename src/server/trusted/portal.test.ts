@@ -28,7 +28,7 @@ vi.mock('./supabase-admin', () => ({
     storage: { from: () => ({ createSignedUrl: state.sign }) },
   }),
 }))
-const { getPortal } = await import('./portal')
+const { getPortal, rateLimitSubject } = await import('./portal')
 beforeEach(() => {
   state.sign.mockClear()
 })
@@ -46,4 +46,30 @@ it('returns the initial fallback for a missing reference', async () => {
   state.logo = null
   expect((await getPortal('acme')).logo_url).toBeNull()
   expect(state.sign).not.toHaveBeenCalled()
+})
+it('does not sign a logo path outside the organization', async () => {
+  state.logo = 'other-org/branding/x.png'
+  expect((await getPortal('acme')).logo_url).toBeNull()
+  state.logo = 'org/private/secret.png'
+  expect((await getPortal('acme')).logo_url).toBeNull()
+  expect(state.sign).not.toHaveBeenCalled()
+})
+it('signs the organization own branding path', async () => {
+  state.logo = 'org/branding/x.png'
+  expect((await getPortal('acme')).logo_url).toBe('signed:org/branding/x.png')
+})
+
+it('counts an IPv6 /64 as one rate-limit subject', () => {
+  expect(rateLimitSubject('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64')
+  expect(rateLimitSubject('2001:DB8:1:2:ffff:ffff:ffff:ffff')).toBe(
+    '2001:db8:1:2::/64',
+  )
+  expect(rateLimitSubject('2001:db8::1')).toBe('2001:db8:0:0::/64')
+  expect(rateLimitSubject('fe80::1%eth0')).toBe('fe80:0:0:0::/64')
+})
+
+it('keeps IPv4 and IPv4-mapped addresses whole', () => {
+  expect(rateLimitSubject('203.0.113.7')).toBe('203.0.113.7')
+  expect(rateLimitSubject('::ffff:203.0.113.7')).toBe('203.0.113.7')
+  expect(rateLimitSubject('::ffff:cb00:7107')).toBe('::ffff:cb00:7107')
 })

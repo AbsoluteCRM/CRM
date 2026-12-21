@@ -57,7 +57,7 @@ export function useClientMutations() {
         queryClient.setQueryData<ClientList>(listKey, (old) =>
           old ? [...old, client] : [client],
         ),
-      onError: (e) => toast(`Couldn't add the client: ${e.message}`),
+      onError: (e) => toast(`Couldn't add the client: ${e.message}`, 'warning'),
     }),
   )
 
@@ -109,7 +109,7 @@ export function useClientMutations() {
             : old,
         )
       },
-      onError: (e) => toast(`Couldn't save: ${e.message}`),
+      onError: (e) => toast(`Couldn't save: ${e.message}`, 'warning'),
     }),
   )
 
@@ -157,7 +157,8 @@ export function useRecordPayment() {
   const { input } = useOrgScope()
   const record = useMutation(
     trpc.clients.recordPayment.mutationOptions({
-      onError: (e) => toast(`Couldn't record the payment: ${e.message}`),
+      onError: (e) =>
+        toast(`Couldn't record the payment: ${e.message}`, 'warning'),
       onSettled: () =>
         Promise.all([
           queryClient.invalidateQueries(trpc.clients.history.pathFilter()),
@@ -214,7 +215,7 @@ export function usePropertyLocation() {
   )
   const pin = useMutation(
     trpc.clients.properties.setLocation.mutationOptions({
-      onError: (e) => toast(`Couldn't save the pin: ${e.message}`),
+      onError: (e) => toast(`Couldn't save the pin: ${e.message}`, 'warning'),
       onSettled: refresh,
     }),
   )

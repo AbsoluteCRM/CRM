@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -14,7 +15,6 @@ import {
   Settings,
   Sparkles,
   UserPlus,
-  Users,
   Wrench,
   X,
 } from 'lucide-react'
@@ -28,7 +28,9 @@ import {
   TextInput,
   Toggle,
 } from '#/components/crm/ui'
-import { DEFAULT_HOURS, DEFAULT_SERVICES, actions } from '#/mocks/crm-store'
+import { DEFAULT_HOURS, DEFAULT_SERVICES } from '#/mocks/crm-store'
+import { persistOnboarding } from '#/components/crm/onboarding-persist'
+import { useTRPC } from '#/integrations/trpc/react'
 import { fmtDuration, money } from '#/components/crm/format'
 import { cn } from '#/lib/utils'
 import type { DayHours, Weekday } from '#/mocks/crm-types'
@@ -45,11 +47,6 @@ const STEPS: Array<{ title: string; icon: LucideIcon; blurb: string }> = [
   { title: 'Address', icon: MapPin, blurb: 'Where your yard or office is.' },
   { title: 'Service area', icon: MapPin, blurb: 'Where you take on work.' },
   {
-    title: 'Team size',
-    icon: Users,
-    blurb: 'How many people work in the field?',
-  },
-  {
     title: 'Services',
     icon: Wrench,
     blurb: 'What you offer. You can edit pricing later.',
@@ -59,14 +56,6 @@ const STEPS: Array<{ title: string; icon: LucideIcon; blurb: string }> = [
     icon: Clock,
     blurb: 'When crews can be scheduled.',
   },
-]
-
-const TEAM_SIZES = [
-  { value: '1', label: 'Just me', sub: 'Owner-operator' },
-  { value: '2-5', label: '2–5', sub: 'One crew' },
-  { value: '6-10', label: '6–10', sub: '2–3 crews' },
-  { value: '11-25', label: '11–25', sub: 'Several crews' },
-  { value: '26+', label: '26+', sub: 'Multiple branches' },
 ]
 
 const DAY_LABEL: Array<[Weekday, string]> = [
@@ -82,6 +71,17 @@ const DAY_LABEL: Array<[Weekday, string]> = [
 function OnboardingPage() {
   const { user } = useAuth()
   const { reloadAndSelectOrganization } = useOrganization()
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  // The hooks in integrations/settings and /services fix the organization at
+  // render, so onboarding calls the procedures with the new id explicitly.
+  const updateProfile = useMutation(
+    trpc.settings.updateProfile.mutationOptions(),
+  )
+  const updateSettings = useMutation(
+    trpc.settings.updateSettings.mutationOptions(),
+  )
+  const createService = useMutation(trpc.services.create.mutationOptions())
   const [createError, setCreateError] = useState<string | null>(null)
   const [createdOrganizationId, setCreatedOrganizationId] = useState<
     string | null
@@ -96,7 +96,6 @@ function OnboardingPage() {
   })
   const [areas, setAreas] = useState<Array<string>>([])
   const [areaInput, setAreaInput] = useState('')
-  const [teamSize, setTeamSize] = useState('2-5')
   const [services, setServices] = useState<Array<string>>(
     DEFAULT_SERVICES.map((s) => s.name),
   )
@@ -107,7 +106,6 @@ function OnboardingPage() {
     name.trim().length > 1,
     addr.street.trim() && addr.city.trim(),
     areas.length > 0,
-    !!teamSize,
     services.length > 0,
     Object.values(hours).some((h) => !h.closed),
   ][step]
@@ -154,28 +152,46 @@ function OnboardingPage() {
 
       await reloadAndSelectOrganization(organizationId)
 
-      // Other onboarding details still use the local demo store.
-      // They are not yet persisted to the hosted Supabase database.
-      actions.createOrganization({
-        name: name.trim(),
-        address_line1: addr.street,
-        city: addr.city,
-        region: addr.region,
-        postal_code: addr.postal,
-        serviceAreas: areas,
-        teamSize,
-        serviceNames: services,
-        businessHours: hours,
-        ownerName:
-          user.user_metadata.full_name ?? user.email?.split('@')[0] ?? 'Owner',
-        ownerEmail: user.email ?? '',
-      })
+      await persistOnboarding(
+        {
+          updateProfile: (input) => updateProfile.mutateAsync(input),
+          updateSettings: (input) => updateSettings.mutateAsync(input),
+          listServices: (input) =>
+            queryClient.fetchQuery({
+              ...trpc.services.list.queryOptions(input),
+              staleTime: 0,
+            }),
+          createService: (input) => createService.mutateAsync(input),
+        },
+        organizationId,
+        {
+          address: addr,
+          hours,
+          areas,
+          services: DEFAULT_SERVICES.filter((d) =>
+            services.includes(d.name),
+          ).map((d) => ({
+            name: d.name,
+            description: d.description || null,
+            unit: d.unit,
+            default_price_cents: d.default_price_cents,
+            default_duration_minutes: d.default_duration_minutes,
+            color: d.color,
+            equipment: d.equipment,
+            frequency: d.frequency,
+            season_start_month: d.season?.start ?? null,
+            season_end_month: d.season?.end ?? null,
+            precipitation_type: d.precipitation_type,
+            precipitation_action: d.precipitation_action,
+          })),
+        },
+      )
 
       setPhase('done')
     } catch (error) {
       setCreateError(
         organizationId
-          ? 'The organization was created, but setup could not finish. Retry to continue without creating a duplicate. Details: ' +
+          ? 'The organization was created, but setup could not finish. Go back to fix the step named below if needed, then retry; nothing is created twice. ' +
               (error instanceof Error ? error.message : 'Unknown error')
           : error instanceof Error
             ? error.message
@@ -380,28 +396,6 @@ function OnboardingPage() {
                   </div>
                 )}
                 {step === 3 && (
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {TEAM_SIZES.map((s) => (
-                      <button
-                        key={s.value}
-                        type="button"
-                        onClick={() => setTeamSize(s.value)}
-                        className={cn(
-                          'cursor-pointer rounded-2xl border p-5 text-left transition-colors',
-                          teamSize === s.value
-                            ? 'border-(--leaf-700) bg-(--lime-100) ring-2 ring-(--lime)'
-                            : 'border-(--line-2) hover:border-(--leaf-500)',
-                        )}
-                      >
-                        <p className="crm-display text-3xl font-semibold">
-                          {s.label}
-                        </p>
-                        <p className="mt-1 text-sm text-(--ink-3)">{s.sub}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {step === 4 && (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {DEFAULT_SERVICES.map((s) => (
                       <CheckPill
@@ -424,7 +418,7 @@ function OnboardingPage() {
                     ))}
                   </div>
                 )}
-                {step === 5 && (
+                {step === 4 && (
                   <div className="divide-y divide-(--line) rounded-2xl border border-(--line)">
                     {DAY_LABEL.map(([d, label]) => (
                       <div
@@ -539,8 +533,8 @@ function Creating({
   const items = [
     `Company workspace for ${name}`,
     'Admin account (you, as Owner)',
-    `${serviceCount} default services`,
-    'CRM records: clients, jobs, crews, invoices',
+    'Address, business hours and service areas',
+    `${serviceCount} ${serviceCount === 1 ? 'service' : 'services'}`,
   ]
   const shown = done ? items.length : 0
 

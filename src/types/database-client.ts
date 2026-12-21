@@ -2,21 +2,46 @@ import type { Database as GeneratedDatabase } from './database'
 
 type Functions = GeneratedDatabase['public']['Functions']
 
-// The generator omits nullable RPC arguments. These two functions explicitly
-// accept null to clear assignments (20261014180000_crew_builder_mutations.sql).
+// The generator types RPC arguments as non-null, but these SQL arguments
+// accept null (to clear a value or leave it unset). List them here instead of
+// casting at the call site.
+type NullableArgs = {
+  move_crew_member: 'p_crew_id'
+  set_crew_lead: 'p_member_id'
+  request_time_off: 'p_note'
+  record_time_off: 'p_note'
+  review_time_off: 'p_note'
+  submit_request_cart: 'p_phone' | 'p_notes'
+  record_quote_delivery: 'p_message_id' | 'p_error'
+  save_route_definition: 'p_id' | 'p_revision' | 'p_crew'
+  set_saved_route_override: 'p_date'
+  preview_saved_route: 'p_occurrence' | 'p_crew'
+  deploy_saved_route: 'p_occurrence'
+  edit_published_run: 'p_date'
+  schedule_backlog_job: 'p_visit' | 'p_occurrence' | 'p_crew'
+  create_route_service_job:
+    | 'p_start'
+    | 'p_end'
+    | 'p_instructions'
+    | 'p_window_start'
+    | 'p_window_minutes'
+}
+
+// Mapping over Pick keeps an argument optional when it has a SQL default.
+type WithNullable<
+  TFn extends keyof NullableArgs,
+  TArgs = Functions[TFn]['Args'],
+  TWidened = Pick<TArgs, NullableArgs[TFn] & keyof TArgs>,
+> = Omit<Functions[TFn], 'Args'> & {
+  Args: Omit<TArgs, NullableArgs[TFn]> & {
+    [K in keyof TWidened]: TWidened[K] | null
+  }
+}
+
 export type Database = Omit<GeneratedDatabase, 'public'> & {
   public: Omit<GeneratedDatabase['public'], 'Functions'> & {
-    Functions: Omit<Functions, 'move_crew_member' | 'set_crew_lead'> & {
-      move_crew_member: Omit<Functions['move_crew_member'], 'Args'> & {
-        Args: Omit<Functions['move_crew_member']['Args'], 'p_crew_id'> & {
-          p_crew_id: string | null
-        }
-      }
-      set_crew_lead: Omit<Functions['set_crew_lead'], 'Args'> & {
-        Args: Omit<Functions['set_crew_lead']['Args'], 'p_member_id'> & {
-          p_member_id: string | null
-        }
-      }
+    Functions: Omit<Functions, keyof NullableArgs> & {
+      [TFn in keyof NullableArgs]: WithNullable<TFn>
     }
   }
 }

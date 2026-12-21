@@ -4,7 +4,7 @@ import type { AddressParts } from '#/components/portal/AddressAutocomplete'
 import type { ClientAddressInput } from '#/integrations/clients/clients'
 import type { PropertyAddressInput } from '#/integrations/clients/properties'
 
-export const COUNTRIES: Array<{ code: string; name: string }> = [
+const COUNTRIES: Array<{ code: string; name: string }> = [
   { code: 'CA', name: 'Canada' },
   { code: 'US', name: 'United States' },
 ]

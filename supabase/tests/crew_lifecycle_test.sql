@@ -1,4 +1,4 @@
--- pgTAP tests for 20261030200000_crew_lifecycle: disabling, the history
+-- pgTAP tests for the crew lifecycle: disabling, the history
 -- lookup, and permanently deleting a crew. Hermetic: its own orgs
 -- ('pgtap-cl', 'pgtap-cl2').
 

@@ -303,6 +303,28 @@ describe('availability procedures', () => {
   })
 })
 
+describe('availability review and cancel scoping', () => {
+  it.each(['review', 'cancel'] as const)(
+    '%s 404s on time off outside the active org without calling the RPC',
+    async (name) => {
+      state.result = { data: null, error: null }
+      const input =
+        name === 'review'
+          ? { ...base, id: TO, approve: true, note: null }
+          : { ...base, id: TO }
+      await expect(
+        caller().availability[name](input as never),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+      expect(state.calls).toContainEqual([
+        'time_off.eq',
+        'organization_id',
+        ORG,
+      ])
+      expect(state.rpcCalls).toHaveLength(0)
+    },
+  )
+})
+
 describe('availability.clear', () => {
   const input = {
     ...base,

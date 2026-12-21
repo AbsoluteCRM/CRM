@@ -429,36 +429,3 @@ export function DonutChart({
     </div>
   )
 }
-
-export function Sparkline({
-  values,
-  color = '#2f7350',
-  width = 96,
-  height = 32,
-}: {
-  values: Array<number>
-  color?: string
-  width?: number
-  height?: number
-}) {
-  if (values.length < 2) return null
-  const max = Math.max(...values, 1)
-  const min = Math.min(...values, 0)
-  const pts = values.map((v, i) => {
-    const px = (i / (values.length - 1)) * (width - 4) + 2
-    const py = height - 3 - ((v - min) / (max - min || 1)) * (height - 6)
-    return `${px.toFixed(1)},${py.toFixed(1)}`
-  })
-  return (
-    <svg width={width} height={height} aria-hidden>
-      <polyline
-        points={pts.join(' ')}
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}

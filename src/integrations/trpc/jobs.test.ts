@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORG, fake } from './test/fake-supabase'
 import {
   detectConflicts,
+  pickableCrews,
   localDateTime,
   parsePoint,
   uiStatus,
@@ -85,6 +86,33 @@ beforeEach(() => {
     { data: [{ timezone: 'America/Regina' }], error: null },
   ]
 })
+
+it.each(['awaiting', 'standalone'] as const)(
+  'creates %s recurring jobs in the selected organization',
+  async (mode) => {
+    fake.memberships = { [ORG]: 'worker', [OTHER]: 'dispatcher' }
+    fake.rpc = { data: JOB, error: null }
+    await caller().jobs.createServiceJob({
+      organizationId: OTHER,
+      clientId: VISIT,
+      propertyId: CREW,
+      serviceId: ROUTE,
+      kind: 'recurring',
+      mode,
+      startDate: mode === 'awaiting' ? null : '2027-02-01',
+      priceCents: 500,
+      durationMinutes: 30,
+    })
+    expect(fake.callsTo('rpc')[0]).toEqual([
+      'rpc',
+      mode === 'awaiting' ? 'create_awaiting_job' : 'create_route_service_job',
+      expect.objectContaining({
+        p_org: OTHER,
+        p_start: mode === 'awaiting' ? null : '2027-02-01',
+      }),
+    ])
+  },
+)
 
 describe('time and shape helpers', () => {
   it('converts wall-clock times in the company timezone, across DST', () => {
@@ -307,6 +335,7 @@ describe('jobs.board', () => {
             vehicle: 'F-150',
             default_start_location:
               '0101000020E61000000000000000605CC00000000000C04A40',
+            disabled_at: '2026-11-01T00:00:00Z',
             crew_members: [
               { member_id: 'm1', is_lead: false },
               { member_id: 'm2', is_lead: true },
@@ -335,6 +364,7 @@ describe('jobs.board', () => {
       memberIds: ['m1', 'm2'],
       leadId: 'm2',
       yard: { lon: -113.5, lat: 53.5 },
+      disabledAt: '2026-11-01T00:00:00Z',
     })
     // The signed-in member (m1 in the fake) is on this crew.
     expect(board.myCrewId).toBe(CREW)
@@ -437,6 +467,23 @@ describe('jobs.start / complete / cancel', () => {
     ])
     // Nothing is invoiced.
     expect(fake.called('rpc')).toBe(false)
+  })
+
+  it('keeps completion notes when none are sent (office and worker)', async () => {
+    fake.results.visits = [{ data: [{ id: VISIT, job_id: JOB }], error: null }]
+    await caller().jobs.complete({ organizationId: ORG, visitId: VISIT })
+    expect(fake.callsTo('visits.update')).toContainEqual([
+      'visits.update',
+      { status: 'completed', completed_by_member_id: 'm1' },
+    ])
+
+    fake.setRole('worker')
+    await caller().jobs.complete({ organizationId: ORG, visitId: VISIT })
+    expect(fake.callsTo('rpc')).toContainEqual([
+      'rpc',
+      'worker_complete_visit',
+      { p_visit_id: VISIT },
+    ])
   })
 
   it('refuses to complete a closed visit', async () => {
@@ -851,5 +898,29 @@ describe('jobs: completion photos', () => {
     await expect(
       caller().jobs.completionPhotos({ organizationId: ORG, visitId: VISIT }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})
+
+describe('pickableCrews', () => {
+  const crew = (id: string, over: Partial<JobCrew> = {}): JobCrew => ({
+    id,
+    name: id,
+    color: null,
+    vehicle: null,
+    yard: null,
+    memberIds: ['m1'],
+    leadId: null,
+    disabledAt: null,
+    ...over,
+  })
+
+  it('hides disabled and empty crews but keeps the current one', () => {
+    const crews = [
+      crew('a'),
+      crew('off', { disabledAt: '2026-11-01T00:00:00Z' }),
+      crew('empty', { memberIds: [] }),
+    ]
+    expect(pickableCrews(crews, null).map((c) => c.id)).toEqual(['a'])
+    expect(pickableCrews(crews, 'off').map((c) => c.id)).toEqual(['a', 'off'])
   })
 })

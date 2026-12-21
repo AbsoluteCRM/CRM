@@ -179,7 +179,7 @@ export function bboxCenter([w, s, e, n]: Bbox): LonLat {
 }
 
 /** Parses a typed coordinate; null when it is empty, not a number, or out of range. */
-export function parseCoordinate(text: string, limit: number): number | null {
+function parseCoordinate(text: string, limit: number): number | null {
   if (text.trim() === '') return null
   const n = Number(text)
   return Number.isFinite(n) && Math.abs(n) <= limit ? n : null
@@ -199,14 +199,6 @@ export function crewLabel(
 ): string {
   if (!crewId) return 'No crew'
   return crews.find((c) => c.id === crewId)?.name ?? 'Archived crew'
-}
-
-/** Whether two geometries are the same list of positions. */
-export function sameGeometry(
-  a: AreaGeometry | null,
-  b: AreaGeometry | null,
-): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 /** The "Add city" form. Coordinates stay text while typing. */

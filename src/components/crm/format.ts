@@ -27,7 +27,7 @@ export function compactMoney(cents: number) {
   return `$${Math.round(dollars)}`
 }
 
-export function pad(n: number) {
+function pad(n: number) {
   return String(n).padStart(2, '0')
 }
 
@@ -68,16 +68,16 @@ export function startOfMonth(iso: string) {
   return `${iso.slice(0, 7)}-01`
 }
 
-export function addMonths(iso: string, months: number) {
-  const d = parseDate(iso)
-  d.setDate(1)
-  d.setMonth(d.getMonth() + months)
-  return toISODate(d)
-}
-
-export function isWeekend(iso: string) {
-  const day = parseDate(iso).getDay()
-  return day === 0 || day === 6
+/**
+ * The same stretch of the previous month as month-to-date: its first day to
+ * the matching day of that month, clamped to the month's last day (on the
+ * 31st, "to date" in a 30-day month is the whole month, not into this one).
+ */
+export function previousMonthToDate(today: string) {
+  const from = startOfMonth(addDays(startOfMonth(today), -1))
+  const lastDay = addDays(startOfMonth(today), -1)
+  const matching = addDays(from, Number(today.slice(8, 10)) - 1)
+  return { from, to: matching < lastDay ? matching : lastDay }
 }
 
 export function fmtDate(

@@ -138,6 +138,14 @@ describe('crews.history / delete', () => {
     })
   })
 
+  it('only reads the history of a crew of the verified company', async () => {
+    fake.results.crews = [{ data: null, error: null }]
+    await expect(caller().crews.history(input)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect(fake.called('rpc')).toBe(false)
+  })
+
   it('only deletes a crew of the verified company', async () => {
     fake.results.crews = [{ data: null, error: null }]
     await expect(caller().crews.delete(input)).rejects.toMatchObject({

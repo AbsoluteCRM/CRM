@@ -188,6 +188,26 @@ Notes:
     payloads. `routes.optimized_stop_count` has no column grant to
     `authenticated`, so only this function sets it.
 
+### Saved-route planning
+
+Owners, admins, and dispatchers can select the saved route, schedule,
+override, and deployment records in their organizations. The planning
+tables have authenticated SELECT grants and office-only RLS. A worker,
+portal user, or non-member gets no planning rows. Application queries also
+filter to the active organization.
+
+The public planning procedures are invoker wrappers. The private helpers
+that write restricted planning tables or visit provenance check the current
+user's office role and organization before reading or writing. They validate
+organization-scoped inputs and use composite foreign keys. Their reviewed
+exceptions include saving definitions and overrides, creating service jobs,
+previewing eligibility, committing deployments, and relinking receipts when
+the daily route's crew changes. Existing worker RPCs continue to read the
+operational day and its published stops.
+The read-only `route_deployment_outlook` invoker calls its private definer,
+which verifies active office membership before reading organization-scoped
+jobs, lines, visits and deployments. The shared visit resolver is internal.
+
 ## Storage
 
 Bucket `org-files` (private). Object paths are
@@ -250,6 +270,17 @@ The Supabase advisors report these by design. Don't "fix" them:
 | `payments` composite FK `(organization_id, client_id, invoice_id)` has no covering index                                                                                                                                                                                                                                                                     | Payments are always read by invoice (`payments_invoice_idx`) or by client; the FK is a write-time check  |
 | Unused indexes                                                                                                                                                                                                                                                                                                                                               | The database is nearly empty. Re-evaluate with real traffic                                              |
 | Leaked password protection disabled                                                                                                                                                                                                                                                                                                                          | An Auth dashboard setting. Enable it before launch                                                       |
+
+### Saved route automation
+
+Office membership gates the definer implementations of `job_backlog`,
+`schedule_backlog_job`, `retry_route_run` and `edit_published_run`. Each
+uses a fixed search path and organization-scoped lookups. Authenticated
+office members may read run outcomes. Clients cannot mutate queue rows
+or invoke the internal deployment cores, cursor refresh or cron worker.
+The scheduler derives the organization from its locked queue entry.
+
+Route scheduling migration 20261221164612 retains office-only policies. The authenticated invoker RPCs `create_awaiting_job` and `route_conversion` enter private functions that verify the organization and office role. Only the existing office save RPC writes assignment and approval columns. Generation excludes route-managed jobs.
 
 ## Appointment completion photos
 

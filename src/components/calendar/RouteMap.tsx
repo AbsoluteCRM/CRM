@@ -3,7 +3,7 @@ import type { BasemapChoice, MapStop } from '#/components/map/MapView'
 import { UnplacedStops } from '#/components/map/UnplacedStops'
 import { fmtTime } from '#/components/crm/format'
 import type { LonLat } from '#/lib/map/geo'
-import type { RouteStop } from './mock-routes'
+import type { RouteStop } from './types'
 
 const DEFAULT_COLOR = '#2f7350'
 

@@ -1,5 +1,10 @@
-import { resolveLogoUrl } from '#/integrations/settings/logo'
+import '@tanstack/react-start/server-only'
+import {
+  resolveLogoUrl,
+  validLogoReference,
+} from '#/integrations/settings/logo'
 import { createHmac } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 
 import { TRPCError } from '@trpc/server'
 
@@ -100,7 +105,11 @@ export async function getPortal(slug: string): Promise<Portal> {
     ).map((s) => (online.show_prices ? s : { ...s, default_price_cents: null }))
   }
 
-  const logoUrl = await resolveLogoUrl(org.logo_path, async (path) => {
+  const logoPath =
+    org.logo_path && validLogoReference(org.logo_path, org.id)
+      ? org.logo_path
+      : null
+  const logoUrl = await resolveLogoUrl(logoPath, async (path) => {
     const signed = await admin.storage
       .from('org-files')
       .createSignedUrl(path, LOGO_URL_TTL_SECONDS)
@@ -154,7 +163,33 @@ export function hashClientIp(headers: Headers) {
       message: 'Could not identify the client',
     })
   }
-  return createHmac('sha256', env.PORTAL_IP_HMAC_KEY).update(ip).digest('hex')
+  return createHmac('sha256', env.PORTAL_IP_HMAC_KEY)
+    .update(rateLimitSubject(ip))
+    .digest('hex')
+}
+
+/**
+ * An IPv6 subscriber usually holds a whole /64, so the rate limit counts the
+ * /64 prefix as one client. IPv4 and IPv4-mapped addresses count as-is.
+ */
+export function rateLimitSubject(ip: string) {
+  const address = ip.replace(/%.*$/, '').toLowerCase()
+  if (!isIPv6(address)) return address
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)
+  if (mapped) return mapped[1]
+  if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(address)) return address
+  if (address.includes('.')) return address
+  const [head, tail = null] = address.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups =
+    tail === null
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+  return `${groups
+    .slice(0, 4)
+    .map((g) => parseInt(g, 16).toString(16))
+    .join(':')}::/64`
 }
 
 const CAPTCHA_FAILED = {
@@ -163,12 +198,20 @@ const CAPTCHA_FAILED = {
 }
 
 /**
- * Cloudflare Turnstile check. Skipped when TURNSTILE_SECRET_KEY isn't set
- * (local development); the honeypot and rate limit still apply.
+ * Cloudflare Turnstile check. Outside production it is skipped when
+ * TURNSTILE_SECRET_KEY isn't set (local development); the honeypot and rate
+ * limit still apply. In production a missing key refuses every submission,
+ * so a lost secret can't quietly switch the bot check off.
  */
 export async function verifyCaptcha(token: string | null, headers: Headers) {
   const secret = env.TURNSTILE_SECRET_KEY
-  if (!secret) return
+  if (!secret) {
+    if (process.env.NODE_ENV !== 'production') return
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Portal is not configured',
+    })
+  }
   if (!token) throw new TRPCError(CAPTCHA_FAILED)
   const body = new URLSearchParams({ secret, response: token })
   const ip = headers.get('x-real-ip')?.trim()
@@ -235,10 +278,9 @@ export async function submitRequest(args: {
       p_service_ids: args.serviceIds,
       p_name: args.name,
       p_email: args.email,
-      // The generated Args omit nullability; the SQL function accepts null phone and notes.
-      p_phone: args.phone as string,
+      p_phone: args.phone,
       p_address: args.address,
-      p_notes: args.notes as string,
+      p_notes: args.notes,
       p_ip_hash: args.ipHash,
     },
   )

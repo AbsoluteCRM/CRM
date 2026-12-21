@@ -37,19 +37,46 @@ EC2, Azure). 1 vCPU and 2 GB RAM is enough. Open ports 22, 80 and 443.
    RESEND_FROM_EMAIL=requests@terraformaflow.com
    WEATHER_API_KEY=...
    MAPTILER_API_KEY=...
-   TURNSTILE_SECRET_KEY=...           # optional
+   TURNSTILE_SECRET_KEY=...           # required: no key refuses request forms
    ```
 
 4. Point the domain's DNS A record at the server's IP.
 5. In Supabase, add the site URL and redirect URLs (Authentication > URL
    Configuration) for the production domain.
 
+## Cloudflare in front of Caddy
+
+The public portal rate-limits by client IP, which the app reads from the
+`X-Real-IP` header. `deploy/Caddyfile` sets that header from Caddy's
+`{client_ip}`, and trusts `CF-Connecting-IP` only when the TCP peer is inside
+Cloudflare's published ranges (`trusted_proxies`). Anyone else connecting
+directly cannot spoof the header. Without Cloudflare in front, `{client_ip}` is
+simply the socket peer.
+
+- **Proxy the domain** (orange cloud) and set SSL/TLS mode to **Full (strict)**.
+- **Keep the ranges current.** The list in `deploy/Caddyfile` is copied from
+  https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6.
+  Compare it with those pages now and then, and redeploy if it changed.
+- **Use an A record only, or enable Docker IPv6.** If the domain has an AAAA
+  record while Docker does not listen on IPv6, `docker-proxy` rewrites the
+  source address of IPv6 connections. Caddy then sees Docker's address, not
+  Cloudflare's, ignores `CF-Connecting-IP`, and every visitor shares one
+  rate-limit bucket.
+- **First certificate issuance through the proxy.** Either use HTTP-01 with
+  "Always Use HTTPS" turned off for `/.well-known/acme-challenge/` (a
+  Configuration Rule), or use DNS-01 issuance (the stock `caddy:2` image has no Cloudflare DNS module, so that needs a custom Caddy build). Alternatively, issue the
+  certificate before turning the proxy on.
+
 ## GitHub setup
 
 - Repo **variables** (Settings > Secrets and variables > Actions > Variables):
-  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and any of the optional
-  `VITE_*` values from `.env.example`. These are baked into the browser bundle,
-  so they are public values only.
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`,
+  and any of the optional `VITE_*` values from `.env.example`. These are baked
+  into the browser bundle, so they are public values only.
+- Turnstile needs both keys in production: `VITE_TURNSTILE_SITE_KEY` here, and
+  `TURNSTILE_SECRET_KEY` in the server's `.env`. Without the secret, the server
+  refuses every public request form ("Portal is not configured"); without the
+  site key, the form shows no check and every submission fails it.
 - Repo **secrets**: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key).
 - Create an environment named `production` (optional approval gate).
 - Set variable `DEPLOY_ENABLED=true` to switch the deploy job on. Until then the

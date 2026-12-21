@@ -25,6 +25,7 @@ const CHAIN = [
   'gte',
   'lte',
   'order',
+  'range',
   'limit',
   'insert',
   'update',

@@ -1,3 +1,4 @@
+import '@tanstack/react-start/server-only'
 import * as Sentry from '@sentry/tanstackstart-react'
 import { z } from 'zod'
 

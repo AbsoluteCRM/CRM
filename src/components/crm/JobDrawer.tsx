@@ -18,6 +18,7 @@ import { useTRPC } from '#/integrations/trpc/react'
 import {
   detectConflicts,
   isOpen,
+  pickableCrews,
   rowEnd,
   useJobBoard,
   useJobMutations,
@@ -32,6 +33,7 @@ import {
   Btn,
   Card,
   ColorDot,
+  ConfirmDiscard,
   Drawer,
   EmptyState,
   Field,
@@ -91,6 +93,16 @@ export default function JobDrawer({
     'overview',
   )
   const jobs = useJobMutations()
+  // Unsaved edits in the mounted tab panels; closing with any asks first.
+  const [completionDirty, setCompletionDirty] = useState(false)
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  // Date and start time save on blur, so only notes and photos can be lost.
+  const anyDirty = completionDirty
+  const requestClose = () => {
+    if (confirmingClose) return
+    if (anyDirty) setConfirmingClose(true)
+    else onClose()
+  }
 
   if (!job) {
     const loading = visit.isLoading || day.isLoading
@@ -126,7 +138,7 @@ export default function JobDrawer({
   return (
     <Drawer
       open
-      onClose={onClose}
+      onClose={requestClose}
       width={720}
       title={
         <span className="flex items-center gap-3">
@@ -208,7 +220,8 @@ export default function JobDrawer({
         </>
       }
     >
-      {tab === 'overview' && (
+      {/* Overview and completion stay mounted so drafts survive tab switches. */}
+      <div hidden={tab !== 'overview'}>
         <Overview
           key={`${job.id}|${job.date}|${job.start}|${job.notes}`}
           job={job}
@@ -216,19 +229,6 @@ export default function JobDrawer({
           editable={editable}
           conflicts={conflicts.map((c) => c.message)}
         />
-      )}
-      {tab === 'route' && <RouteTab job={job} board={board} />}
-      {tab === 'completion' && organizationId && viewerId && (
-        <CompletionTab
-          key={`${viewerId}:${organizationId}:${job.id}`}
-          viewerId={viewerId}
-          organizationId={organizationId}
-          job={job}
-          canWork={canWork}
-          onDone={() => setTab('overview')}
-        />
-      )}
-      {tab === 'overview' && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Card className="p-4">
             <p className="mb-3 text-xs font-bold tracking-wider text-(--ink-3) uppercase">
@@ -284,7 +284,31 @@ export default function JobDrawer({
             <AssignedCrew job={job} board={board} crewId={crew.id} />
           )}
         </div>
-      )}
+      </div>
+      {tab === 'route' && <RouteTab job={job} board={board} />}
+      <div hidden={tab !== 'completion'}>
+        {organizationId && viewerId && (
+          <CompletionTab
+            key={`${viewerId}:${organizationId}:${job.id}`}
+            viewerId={viewerId}
+            organizationId={organizationId}
+            job={job}
+            active={tab === 'completion'}
+            canWork={canWork}
+            onDone={() => setTab('overview')}
+            onDirtyChange={setCompletionDirty}
+          />
+        )}
+      </div>
+      <ConfirmDiscard
+        open={confirmingClose}
+        what="edits on this job"
+        onCancel={() => setConfirmingClose(false)}
+        onDiscard={() => {
+          setConfirmingClose(false)
+          onClose()
+        }}
+      />
     </Drawer>
   )
 }
@@ -395,7 +419,7 @@ function Overview({
   const jobs = useJobMutations()
   const [date, setDate] = useState(job.date)
   const [start, setStart] = useState(job.start)
-  const crews = (board?.crews ?? []).filter((c) => c.memberIds.length > 0)
+  const crews = pickableCrews(board?.crews ?? [], job.crewId)
 
   const saveDate = async () => {
     if (!date || date === job.date) return
@@ -489,9 +513,9 @@ function Overview({
         <Field
           label="Job notes"
           hint={
-            job.kind === 'recurring'
-              ? 'Shown to the crew on every visit of this recurring job.'
-              : 'Shown to the crew on the day.'
+            job.kind === 'one_off'
+              ? 'Shown to the crew on the day.'
+              : 'Shown to the crew on every visit for this job.'
           }
           className="sm:col-span-2"
         >
@@ -637,14 +661,18 @@ function CompletionTab({
   organizationId,
   viewerId,
   job,
+  active,
   canWork,
   onDone,
+  onDirtyChange,
 }: {
   organizationId: string
   viewerId: string
   job: JobRow
+  active: boolean
   canWork: boolean
   onDone: () => void
+  onDirtyChange: (dirty: boolean) => void
 }) {
   const jobs = useJobMutations()
   const [notes, setNotes] = useState(job.completionNotes)
@@ -658,6 +686,12 @@ function CompletionTab({
     }
   }, [])
 
+  const dirty = notes !== job.completionNotes || pendingPhoto
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
+
   const onPendingChange = useCallback((pending: boolean) => {
     setPendingPhoto(pending)
     if (!pending) setConfirmDiscard(false)
@@ -665,6 +699,8 @@ function CompletionTab({
 
   async function complete() {
     if ((await jobs.complete(job.id, notes)) && mounted.current) {
+      // The server stores trimmed notes.
+      setNotes(notes.trim())
       toast(`${job.number} completed`)
       onDone()
     }
@@ -676,6 +712,7 @@ function CompletionTab({
         organizationId={organizationId}
         visitId={job.id}
         viewerId={viewerId}
+        active={active}
         disabled={jobs.pending}
         onPendingChange={onPendingChange}
       />

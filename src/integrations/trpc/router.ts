@@ -11,7 +11,6 @@ import {
   protectedProcedure,
 } from './init'
 import { portalRouter, requestsRouter } from './requests'
-import { quoteLinkRouter } from './quote-links'
 import { quotesRouter } from './quotes'
 import { routesRouter } from './routes'
 import { serviceAreasRouter } from './serviceAreas'
@@ -69,7 +68,6 @@ export const trpcRouter = createTRPCRouter({
   requests: requestsRouter,
   quotes: quotesRouter,
   routes: routesRouter,
-  quoteLink: quoteLinkRouter,
 })
 
 export type TRPCRouter = typeof trpcRouter

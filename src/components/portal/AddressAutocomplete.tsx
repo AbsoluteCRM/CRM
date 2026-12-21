@@ -5,7 +5,7 @@ import { TextInput } from '#/components/crm/ui'
 import { cn } from '#/lib/utils'
 
 /** Browser key, restricted to the site's domain in the Geoapify dashboard. */
-export const GEOAPIFY_API_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY as
+const GEOAPIFY_API_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY as
   string | undefined
 
 export type AddressParts = {

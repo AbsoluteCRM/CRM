@@ -30,7 +30,10 @@ import {
   Toggle,
 } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
-import { inSeason } from '#/integrations/services/types'
+import {
+  SERVICE_FREQUENCY_LABELS,
+  inSeason,
+} from '#/integrations/services/types'
 import {
   MONTHS,
   fmtDuration,
@@ -67,11 +70,9 @@ const UNIT_LABEL: Record<ServiceUnit, string> = {
   bag: 'per bag',
 }
 
-const FREQ_LABEL: Record<Frequency, string> = {
-  one_time: 'One-time',
-  weekly: 'Weekly',
+const FREQ_LABEL = {
+  ...SERVICE_FREQUENCY_LABELS,
   biweekly: 'Bi-weekly',
-  monthly: 'Monthly',
 }
 
 const SWATCHES = [
@@ -89,7 +90,11 @@ const SWATCHES = [
   '#e07a8f',
 ]
 
-type Filter = 'all' | 'recurring' | 'one_time' | 'in_season' | 'inactive'
+type Filter =
+  'all' | 'recurring' | 'as_needed' | 'one_time' | 'in_season' | 'inactive'
+
+const isRecurring = (frequency: Frequency) =>
+  frequency !== 'one_time' && frequency !== 'as_needed'
 
 function ServicesPage() {
   const access = useRole()
@@ -106,11 +111,11 @@ function ServicesPage() {
   const usageFor = (id: string) =>
     usage.data?.byId.get(id) ?? { visits: 0, revenueCents: 0 }
 
-  const isRecurring = (s: Service) => s.frequency !== 'one_time'
   const rows = catalog
     .filter((s) => {
-      if (filter === 'recurring' && !isRecurring(s)) return false
-      if (filter === 'one_time' && isRecurring(s)) return false
+      if (filter === 'recurring' && !isRecurring(s.frequency)) return false
+      if (filter === 'one_time' && s.frequency !== 'one_time') return false
+      if (filter === 'as_needed' && s.frequency !== 'as_needed') return false
       if (filter === 'in_season' && !(s.is_active && inSeason(s, month)))
         return false
       if (filter === 'inactive' && s.is_active) return false
@@ -155,6 +160,7 @@ function ServicesPage() {
             [
               ['all', `All ${catalog.length}`],
               ['recurring', 'Recurring'],
+              ['as_needed', 'As needed'],
               ['one_time', 'One-time'],
               ['in_season', `In season (${MONTHS[month - 1]})`],
               ['inactive', 'Inactive'],
@@ -287,10 +293,8 @@ function ServicesPage() {
                   </p>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-1.5 px-5">
-                  <Badge tone={s.frequency === 'one_time' ? 'gray' : 'lime'}>
-                    {s.frequency !== 'one_time' && (
-                      <Repeat className="size-3" />
-                    )}
+                  <Badge tone={isRecurring(s.frequency) ? 'lime' : 'gray'}>
+                    {isRecurring(s.frequency) && <Repeat className="size-3" />}
                     {FREQ_LABEL[s.frequency]}
                   </Badge>
                 </div>
@@ -487,6 +491,7 @@ function ServiceModal({
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             placeholder="e.g. Lawn Mowing"
+            maxLength={200}
             autoFocus
           />
         </Field>
@@ -497,6 +502,7 @@ function ServiceModal({
               setForm((f) => ({ ...f, description: e.target.value }))
             }
             className="min-h-20"
+            maxLength={2000}
           />
         </Field>
         <Field label="Price">
@@ -589,6 +595,7 @@ function ServiceModal({
             ))}
             <input
               value={equip}
+              maxLength={100}
               onChange={(e) => setEquip(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ',') {

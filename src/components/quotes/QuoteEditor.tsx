@@ -21,11 +21,12 @@ import {
   Toggle,
 } from '#/components/crm/ui'
 import SendQuoteDialog from './SendQuoteDialog'
+import { SERVICE_FREQUENCY_LABELS } from '#/integrations/services/types'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 type Outputs = inferRouterOutputs<TRPCRouter>
 export type QuoteData = Outputs['quotes']['get']
-export type QuoteLine = QuoteData['lines'][number]
+type QuoteLine = QuoteData['lines'][number]
 export type TaxRate = Outputs['quotes']['taxRates'][number]
 type ServiceRow = Outputs['services']['list'][number]
 
@@ -50,13 +51,6 @@ export type LineInput = {
 }
 
 type Frequency = QuoteLine['frequency']
-
-const FREQUENCY_LABELS: Record<Frequency, string> = {
-  one_time: 'One-time',
-  weekly: 'Weekly',
-  biweekly: 'Every 2 weeks',
-  monthly: 'Monthly',
-}
 
 function activeMonthsText(line: {
   season_start_month: number | null
@@ -144,8 +138,9 @@ export default function QuoteEditor({
         )}
 
         <DetailsCard
-          // Remount when the saved values change so the form resets.
-          key={`${quote.id}:${quote.updated_at}`}
+          // Remount only for another quote or status. Line saves bump
+          // updated_at and must not wipe unsaved detail edits.
+          key={`${quote.id}:${quote.status}`}
           quote={quote}
           editable={editable}
           busy={busy}
@@ -351,14 +346,20 @@ function DetailsCard({
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    void onSave({
-      title,
+    const saved = await onSave({
+      title: title.trim(),
       message: message.trim() || null,
       conditions: conditions.trim() || null,
       validUntil: validUntil || null,
     })
+    // Reset the draft to what was stored, only once the save succeeded.
+    if (saved) {
+      setTitle(title.trim())
+      setMessage(message.trim())
+      setConditions(conditions.trim())
+    }
   }
 
   return (
@@ -367,7 +368,7 @@ function DetailsCard({
         title="Quote details"
         subtitle="The client sees the title, message, conditions and expiry date."
       />
-      <form onSubmit={submit} className="grid gap-4 p-5 pt-2">
+      <form onSubmit={(e) => void submit(e)} className="grid gap-4 p-5 pt-2">
         <Field label="Title" htmlFor="quote-title">
           <TextInput
             id="quote-title"
@@ -454,7 +455,7 @@ function LineRow({
         </p>
         <p className="mt-0.5 text-xs text-(--ink-3)">
           {line.quantity} × {money(line.unit_price_cents, true)} ·{' '}
-          {FREQUENCY_LABELS[line.frequency]} · {activeMonthsText(line)}
+          {SERVICE_FREQUENCY_LABELS[line.frequency]} · {activeMonthsText(line)}
           {names && ` · ${names}`}
         </p>
       </div>
@@ -608,7 +609,7 @@ function LineForm({
             disabled={serviceId !== ''}
             onChange={(e) => setFrequency(e.target.value as Frequency)}
           >
-            {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
+            {Object.entries(SERVICE_FREQUENCY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

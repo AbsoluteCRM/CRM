@@ -137,39 +137,47 @@ export const ReadOnly: Story = {
 
 export const SavedPhotos: Story = { args: { photos: saved } }
 
+async function leaveWhileCameraPermissionPending(
+  canvasElement: HTMLElement,
+  leave: string,
+) {
+  const canvas = within(canvasElement)
+  const stream = document.createElement('canvas').captureStream()
+  const [track] = stream.getVideoTracks()
+  const stop = fn(track.stop.bind(track))
+  track.stop = stop
+  let resolvePermission!: (stream: MediaStream) => void
+  const pending = new Promise<MediaStream>((resolve) => {
+    resolvePermission = resolve
+  })
+  const mediaDevices = navigator.mediaDevices
+  const original = mediaDevices.getUserMedia
+  mediaDevices.getUserMedia = fn(() => pending)
+  try {
+    const before = within(canvas.getByRole('region', { name: 'Before photos' }))
+    await userEvent.click(before.getByRole('button', { name: 'Take photo' }))
+    await expect(before.getByRole('status')).toHaveTextContent(
+      'Waiting for camera',
+    )
+    await userEvent.click(canvas.getByRole('button', { name: leave }))
+    resolvePermission(stream)
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  } finally {
+    mediaDevices.getUserMedia = original
+    if (track.readyState !== 'ended') track.stop()
+  }
+}
+
 export const LeaveWhileCameraPermissionPending: Story = {
   render: (args) => <CameraPermissionPreview args={args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const stream = document.createElement('canvas').captureStream()
-    const [track] = stream.getVideoTracks()
-    const stop = fn(track.stop.bind(track))
-    track.stop = stop
-    let resolvePermission!: (stream: MediaStream) => void
-    const pending = new Promise<MediaStream>((resolve) => {
-      resolvePermission = resolve
-    })
-    const mediaDevices = navigator.mediaDevices
-    const original = mediaDevices.getUserMedia
-    mediaDevices.getUserMedia = fn(() => pending)
-    try {
-      const before = within(
-        canvas.getByRole('region', { name: 'Before photos' }),
-      )
-      await userEvent.click(before.getByRole('button', { name: 'Take photo' }))
-      await expect(before.getByRole('status')).toHaveTextContent(
-        'Waiting for camera',
-      )
-      await userEvent.click(
-        canvas.getByRole('button', { name: 'Close photos' }),
-      )
-      resolvePermission(stream)
-      await waitFor(() => expect(stop).toHaveBeenCalledOnce())
-    } finally {
-      mediaDevices.getUserMedia = original
-      if (track.readyState !== 'ended') track.stop()
-    }
-  },
+  play: ({ canvasElement }) =>
+    leaveWhileCameraPermissionPending(canvasElement, 'Close photos'),
+}
+
+export const HideWhileCameraPermissionPending: Story = {
+  render: (args) => <CameraPermissionPreview args={args} />,
+  play: ({ canvasElement }) =>
+    leaveWhileCameraPermissionPending(canvasElement, 'Hide photos'),
 }
 
 function CameraPermissionPreview({
@@ -178,10 +186,12 @@ function CameraPermissionPreview({
   args: React.ComponentProps<typeof CompletionPhotos>
 }) {
   const [open, setOpen] = useState(true)
+  const [active, setActive] = useState(true)
   return (
     <div className="crm-app max-w-[720px] p-4">
       <button onClick={() => setOpen(false)}>Close photos</button>
-      {open && <CompletionPhotos {...args} />}
+      <button onClick={() => setActive(false)}>Hide photos</button>
+      {open && <CompletionPhotos {...args} active={active} />}
     </div>
   )
 }

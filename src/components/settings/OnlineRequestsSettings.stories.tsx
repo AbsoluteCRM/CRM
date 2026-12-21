@@ -92,3 +92,14 @@ export const SavesPageContent: Story = {
     )
   },
 }
+
+const onDirtyChange = fn((_dirty: boolean) => {})
+
+export const ReportsUnsavedEdits: Story = {
+  args: { onDirtyChange },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(canvas.getByLabelText('Tagline'), 'x')
+    await expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+  },
+}
