@@ -277,7 +277,7 @@ About 19% smaller. The rest is real schema. It is already compact SQL; comment d
   - docs/database/seed.md:176-249.
 - Category: dead-code
 - Severity: high
-- Problem: seed.md:176-178 says "The add-ons below were written for the older, smaller seed. `seed.sql` now covers what they add, so they aren't needed for the demo; they run against every org". `supabase/config.toml:72` seeds only `./seed.sql`. Four files are referenced by nothing; `seed_client_history.sql` only by another add-on; the other two only by seed.md and old plans. They still cost upkeep: PR #125's plan (docs/plans/single-service-frequency.md:50) had to list `seed_recurring_jobs.sql` among the files to update, and its diff rewrote 8 lines there. Every future schema change will hit the same files.
+- Problem: seed.md:176-178 says "The add-ons below were written for the older, smaller seed. `seed.sql` now covers what they add, so they aren't needed for the demo; they run against every org". `supabase/config.toml:72` seeds only `./seed.sql`. Four files are referenced by nothing; `seed_client_history.sql` only by another add-on; the other two only by seed.md and old plans. They still cost upkeep: PR #125's plan (docs/plans/archive/single-service-frequency.md:50) had to list `seed_recurring_jobs.sql` among the files to update, and its diff rewrote 8 lines there. Every future schema change will hit the same files.
 - Proposal: Delete the 7 files (keep `teardown.sql`). Delete seed.md's "Jobs history" and "Recurring jobs" sections and the bullet introducing them.
 - Est. lines removed: about 1,465 SQL and about 75 docs
 - Behaviour risk: none. They are data-only scripts and not part of `sql_paths`.
@@ -474,7 +474,7 @@ About 19% smaller. The rest is real schema. It is already compact SQL; comment d
   - docs/design/README.md:44-64 says each section is a screen, with Route, Roles, Layout, States, Interactions, Data, Origin and Code, and each ui.md starts with a pointer and a screens table. The new sections are titled after the fix instead, and two new files (clients, onboarding) have no pointer or table.
   - They narrate history, which goes stale like a "changed X" comment: "The earlier 'Team size' step is gone" (onboarding:9-10), "(a line save used to remount the form)" (quotes:116), "its placeholder no longer mentions jobs" (requests:145), "the dialog works as before" (team).
   - "Header search" is a layout component documented in requests/ui.md.
-  - D1–D6 are written out three times: the plan (docs/plans/ui-lost-edits.md), docs/design/decisions.md ("Lost-edit fixes: agent defaults D1 to D6"), and again in these ui.md sections.
+  - D1–D6 are written out three times: the plan (docs/plans/archive/ui-lost-edits.md), docs/design/decisions.md ("Lost-edit fixes: agent defaults D1 to D6"), and again in these ui.md sections.
   - "**Shots**: not captured; the hosted database is not reachable from the implementation environment" (onboarding:38, settings:53) is process status in a spec.
 - Proposal: Rewrite each addition in the present tense as States/Interactions bullets under the screen it belongs to. Move "Header search" to a layout or shell section. Link decisions.md for the "why" instead of restating it. Add the pointer and screens table to clients/ui.md and onboarding/ui.md. Replace the "Shots: not captured" lines with nothing; the missing shot is visible from the absent `<img>`.
 - Est. lines removed: about 25
@@ -495,14 +495,14 @@ About 19% smaller. The rest is real schema. It is already compact SQL; comment d
 ### E-17 (new) Stale and inconsistent plan status markers
 
 - Where:
-  - docs/plans/maps-service-areas.md:4: "approved by Eric on 2026-11-02, with implementation started". Every phase plan it spawned is `implemented` (openlayers-maps, service-areas-db, service-areas-editor, property-geocoding, auto-assign-routes, route-optimizer).
-  - docs/plans/quote-delivery-merge-repair.md:3-4: "merge remains pending… pending main merge". Merged as PR #49 (38798c4). It also lacks the `- **Status**:` form, so a `grep '\*\*Status\*\*'` misses it.
-  - docs/plans/r2-image-upload.md:5: "draft PR retains repository database blockers". Merged as PR #100 (ef3baad).
+  - docs/plans/archive/maps-service-areas.md:4: "approved by Eric on 2026-11-02, with implementation started". Every phase plan it spawned is `implemented` (openlayers-maps, service-areas-db, service-areas-editor, property-geocoding, auto-assign-routes, route-optimizer).
+  - docs/plans/archive/quote-delivery-merge-repair.md:3-4: "merge remains pending… pending main merge". Merged as PR #49 (38798c4). It also lacks the `- **Status**:` form, so a `grep '\*\*Status\*\*'` misses it.
+  - docs/plans/archive/r2-image-upload.md:5: "draft PR retains repository database blockers". Merged as PR #100 (ef3baad).
   - Format drift against `_template.md:10` (`- **Status**: draft | audited | approved | implemented`):
     - `Status: implemented` (as-needed-service-frequency.md);
     - `- **Status** Implemented` (approved-request-dispatch, published-route-additions, request-portal-cart, single-service-frequency);
     - `- Status: …` (quote-delivery-merge-repair).
-  - docs/plans/invite-team-member.md:32, :89, :105: three markdown links to absolute paths in a developer's home directory. They are broken for everyone else; the only broken relative link in the docs is E-02's ADR 0015 link.
+  - docs/plans/archive/invite-team-member.md:32, :89, :105: three markdown links to absolute paths in a developer's home directory. They are broken for everyone else; the only broken relative link in the docs is E-02's ADR 0015 link.
 - Category: docs (stale status)
 - Severity: low
 - Problem: The workflow (feature-workflow.md "Approval") defines four states and the merge gate checks for `implemented`, so a status line that reads as unfinished or is unparseable misleads both people and agents. The 49 plans (9,765 lines) are the workflow's decision records, so keep them. Only their headers need to be true.

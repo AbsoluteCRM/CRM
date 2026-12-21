@@ -1,13 +1,15 @@
 # Onboarding UI
 
+Screen specs; see [the design record](../design/README.md).
+
 **Route**: `/onboarding` (`src/routes/_authed/onboarding.tsx`), reached from
 "Add a company", "Set up a new company", or automatically for a signed-in user
 with no company (`PageShell`).
 
 ## Steps
 
-Company, Address, Service area, Services, Business hours. The earlier "Team
-size" step is gone: there is nowhere to store it, so it is not asked.
+Company, Address, Service area, Services, Business hours. There is no team
+size step ([decision D5](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
 
 ## What is saved
 
@@ -34,6 +36,3 @@ per company). The user can go Back to fix a value the server rejected first.
 
 **Code**: `src/components/crm/onboarding-persist.ts` (the writes, tested in
 `onboarding-persist.test.ts`), `src/routes/_authed/onboarding.tsx`.
-
-**Shots**: not captured; the hosted database is not reachable from the
-implementation environment.

@@ -1,7 +1,7 @@
 # Roadmap: OpenLayers maps and PostGIS crew service areas
 
 - **Slug**: `maps-service-areas` (roadmap; each phase has its own `docs/plans/<slug>.md` and PR)
-- **Status**: approved by Eric on 2026-11-02, with implementation started
+- **Status**: implemented (approved by Eric on 2026-11-02; every phase plan is implemented, property pin drag deferred)
 - **Working doc**: https://claude.ai/artifact/VVcS2CcPkXHjzK64TsxeKx
 
 ## Original request

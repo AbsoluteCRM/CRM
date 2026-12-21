@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-11-03)
 - **Date**: 2026-11-03
-- **Plan**: [route-optimizer.md](../../plans/route-optimizer.md) (roadmap
+- **Plan**: [route-optimizer.md](../../plans/archive/route-optimizer.md) (roadmap
   `maps-service-areas`, phase 5)
 
 ## Context

@@ -1,6 +1,6 @@
 # Quote delivery merge repair
 
-- Status: implemented (user approved repair; merge remains pending)
+- **Status**: implemented (merged as PR #49)
 - Branch: existing feat/quote-delivery-conversation; pending main merge.
 - Confidence: 95%; both parents and broken callers inspected.
 

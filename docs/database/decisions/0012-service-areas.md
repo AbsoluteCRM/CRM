@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-11-02)
 - **Date**: 2026-11-02
-- **Plan**: [service-areas-db.md](../../plans/service-areas-db.md) (roadmap
+- **Plan**: [service-areas-db.md](../../plans/archive/service-areas-db.md) (roadmap
   `maps-service-areas`, PR #89)
 
 ## Context

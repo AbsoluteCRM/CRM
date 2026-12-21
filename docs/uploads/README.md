@@ -139,7 +139,7 @@ pnpm dlx supabase@3.0.0 functions deploy upload-image --remote=skygtamcakhoirlrq
 CLI v2 uses different project-selection flags; consult that installed version's
 `functions deploy --help` instead of copying v3 syntax. Do not pass
 `--no-verify-jwt`. Deployment and live verification results are recorded in
-[the company-logo plan](../plans/company-logo-upload.md).
+[the company-logo plan](../plans/archive/company-logo-upload.md).
 
 ## Company settings
 
