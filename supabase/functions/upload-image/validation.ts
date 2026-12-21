@@ -2,18 +2,24 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024
 export const MAX_BODY_SIZE = MAX_FILE_SIZE + 64 * 1024
 export const UUID =
   '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const organizationPattern = new RegExp(`^${UUID}$`)
+export const uuidPattern = new RegExp(`^${UUID}$`)
+const visitPhotoPattern = new RegExp(
+  `^visit_completion_photos/(${UUID})/(${UUID})$`,
+)
 const targets = [
   { pattern: new RegExp(`^company_logos/(${UUID})$`), logo: true },
   { pattern: new RegExp(`^jobs/(${UUID})$`), logo: false },
 ]
 
 export function resolveTarget(organizationId: string, folder: string) {
-  if (!organizationPattern.test(organizationId)) return null
+  if (!uuidPattern.test(organizationId)) return null
+  const visitPhoto = visitPhotoPattern.exec(folder)
+  if (visitPhoto?.[1] === organizationId)
+    return { logo: false, visitId: visitPhoto[2] }
   for (const target of targets) {
     const match = target.pattern.exec(folder)
     if (match && (!target.logo || match[1] === organizationId)) {
-      return { folder, logo: target.logo }
+      return { logo: target.logo, visitId: null }
     }
   }
   return null
