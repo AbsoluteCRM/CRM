@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `unify-route-models` / `chore/unify-route-models`
 - **Tier**: full (types, two screens' components and a gated route file)
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 95%. The map and date behaviour below was read and run, not assumed, and Eric answered the one choice that could change the outcome (Q3).
 
 ## Original request
