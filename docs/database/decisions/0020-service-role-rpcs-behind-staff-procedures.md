@@ -1,7 +1,7 @@
 # 0020. Service-role RPCs behind staff procedures
 
-- **Status**: Proposed (2026-12-11); awaits the owner's approval at review
-  (decision D1 of the plan)
+- **Status**: Accepted (2026-12-21): the owner approved this exception (decision
+  D1 of the plan)
 - **Date**: 2026-12-11
 - **Amends**: [0009](0009-supabase-js-data-access.md) (its rule that user
   requests go through the per-request client, under RLS)

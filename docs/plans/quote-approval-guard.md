@@ -3,28 +3,13 @@
 - **Slug / branch**: `quote-approval-guard` / `feat/quote-approval-guard`
 - **Tier**: full. It changes schema, functions and grants, trusted server
   code, tRPC procedures, the public `/q/$token` route and staff UI.
-- **Status**: built; plan audit round 5 is the clean round (pass, no
-  blocking findings). The user approved building with the recommended
-  defaults on 2026-12-11 (see "Open questions and decisions"). Not
-  `implemented` until the merge precondition below holds and Commits step 4
-  is done.
-- **Confidence**: 90%. The approach (option 2) is the user's choice, and the
-  facts below were read from the repo and from the live database
-  (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema` grants, read
-  only on 2026-12-11). The user answered both open questions (Q-E: block
-  staff posting as "Customer"; the window: keep the two-step order). The
-  agent defaults (D1 to D16) stand as written. **Confidence is capped below
-  95% by D1**: a service-role call behind a staff procedure (ADR 0019), an
-  exception to the CLAUDE.md tenancy rule, which the user's go-ahead did not
-  name. It is also capped by the Assumptions rows still marked unconfirmed.
-- **Merge precondition (D1)**: the user approves D1 by name, and that
-  approval (their words and the date) is logged in Decisions. Until then
-  the PR stays a draft, Status stays short of `implemented`, and the merge
-  gate is not met, whatever the reviewer and security gate return. Once D1
-  is approved, ADR 0019's Status and its row in
-  `docs/database/decisions/README.md` change from Proposed to Accepted,
-  with the date. If the user rejects D1, stop and re-plan: that is a scope
-  change, not a fix.
+- **Status**: approved. Built; D1 approved 2026-12-21. Not `implemented`
+  until the migration is applied to the hosted project (Commits step 4).
+- **Confidence**: 90%. The approach (option 2) is the user's choice, D1 is
+  approved, and the facts below were read from the repo and from the live
+  database (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema`
+  grants, read only on 2026-12-11). What remains unconfirmed are the two
+  "no" rows in Assumptions.
 - **Plan-mode file**: none. Written by a planning subagent in the worktree
   `/home/user/wt-quote-approval-guard`.
 - **Two PRs (expand, then contract)**: this PR adds the new functions beside
@@ -119,7 +104,7 @@ visit). The staff quote view shows how each quote was approved.
   `service_role`. They admit any user listed in `client_portal_users` for
   the quote's client. **No code calls them**: `git grep` over `src`,
   `supabase/tests`, `supabase/seed.sql` and `scripts` on this branch and on
-  every open PR branch (#112, #126, #136 to #149) finds them only in
+  every open PR branch (checked 2026-12-11) finds them only in
   migrations and the generated `src/types/database.ts`.
 - `client_portal_users`: RLS insert policy "Office staff can grant portal
   access" lets owner/admin/dispatcher insert any `user_id`, their own or a
@@ -173,7 +158,7 @@ key)`, with a pgTAP test that no public function body keeps a role
   worktree. Deploys: `.github/workflows/deploy.yml` builds on every push to
   `main` and rolls the server only when the repo variable
   `DEPLOY_ENABLED` is `true`.
-- Every open PR branch (#112, #126, #136 to #149) calls the five current
+- Open PR branches call the five current
   signatures (`send_quote(uuid,text)`, `rotate_quote_token(uuid,text)`,
   `portal_token_get_quote(text)`, `portal_token_approve(text,uuid[])`,
   `portal_token_decline(text,text)`) from `src/` and from pgTAP, because
@@ -192,23 +177,20 @@ key)`, with a pgTAP test that no public function body keeps a role
   (`fix/db-error-allowlist`) shows clients only messages listed in a
   generated `messages.gen.ts`, regenerated with `pnpm db:messages`, and a
   staleness test fails CI until it is rerun after a new `raise`.
-- ADR numbers: 0016 is the last on `main`. PR #140 takes 0017 and PR #139
-  takes 0018 (both built), so this PR takes 0019, and PR #142's plan moves
-  to 0020.
-- Live migration history (reported by the main agent, 2026-12-11): the
-  flattened set from PR #144 (`20261210160001` … `20261210160015`) plus
-  `20261210165505` and `20261211142218`. Until #144 merges, that differs
-  from `supabase/migrations/` on `main` and on this branch, so the
-  `list_migrations` compare in Commits step 4 expects that set, not a
-  file-for-file match.
+- ADR numbers: 0019 is the last on `main`. PR #140 (open) takes 0017, so
+  this PR takes 0020.
+- `main` has no quote caller of its own beyond what this PR moves to the
+  new functions, and no migration after the flattened set changes a quote,
+  token, message or portal-user object (checked 2026-12-21).
 
 ## Decisions
 
-| #   | Question         | Answer (user's words or a faithful summary)                                                                                                                                                                                    |
-| --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Q1  | Which fix for M4 | "2." Block staff, plus the audit trail: server-made links, approval refuses a signed-in staff member of that company, staff can't be portal customers, a separate staff-labeled "approved by phone" action. Includes option 1. |
-| Q2  | Residual risk    | Accepted by choosing option 2: a staff member in a private window can still approve through a link they hold; the audit trail must show it.                                                                                    |
-| Q3  | Permission model | The user wants fine-grained, company-configurable permissions in general (timeline). For this plan: a new, separate key that maps one to one to PR #142's catalog, so that work can make it configurable.                      |
+| #   | Question          | Answer (user's words or a faithful summary)                                                                                                                                                                                    |
+| --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q1  | Which fix for M4  | "2." Block staff, plus the audit trail: server-made links, approval refuses a signed-in staff member of that company, staff can't be portal customers, a separate staff-labeled "approved by phone" action. Includes option 1. |
+| Q2  | Residual risk     | Accepted by choosing option 2: a staff member in a private window can still approve through a link they hold; the audit trail must show it.                                                                                    |
+| Q3  | Permission model  | The user wants fine-grained, company-configurable permissions in general (timeline). For this plan: a new, separate key that maps one to one to PR #142's catalog, so that work can make it configurable.                      |
+| D1  | Server-made links | 2026-12-21: "accept the narrow exception where the server uses the service-role key to create quote links, so staff never see them", approved with "Start the plan". ADR 0020 is Accepted.                                     |
 
 Agent defaults (the user may veto any of them; none is a question):
 
@@ -308,11 +290,10 @@ company's quotes` (plain text, so it fits PR #140's allowlist). Trusted
 
 ## Open questions and decisions
 
-One item is open: D1 (below). Everything else is answered. The
-coordinator asked the user (2026-12-11) whether to build with the plan's
-recommended defaults: block staff posting as "Customer" (yes), and the
-two-step order for removing the old send functions (yes). The user's
-answer, verbatim:
+None is open. The coordinator asked the user (2026-12-11) whether to build
+with the plan's recommended defaults: block staff posting as "Customer"
+(yes), and the two-step order for removing the old send functions (yes).
+The user's answer, verbatim:
 
 > Yes please run the things and get PRs open so I can merge
 
@@ -327,11 +308,6 @@ answer, verbatim:
   the old `send_quote(uuid, text)` and `rotate_quote_token(uuid, text)` stay
   callable by signed-in staff until the contract PR drops them; this PR's
   migration doesn't revoke them.
-- **Open: D1 is not yet approved by name.** The user approved the build
-  with the recommended defaults but did not name D1 (service-role minting
-  behind a staff procedure, ADR 0019). It is built as planned. Merging waits for the
-  user's approval of D1 by name, logged in Decisions (header, "Merge
-  precondition (D1)").
 
 ## Assumptions
 
@@ -344,7 +320,7 @@ an unvetoed agent default; "no" otherwise, with the reason.
 
 | Assumption                                                                                                                                                        | User-confirmed?                                                                                                                                                            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1 service-role minting behind a staff procedure (ADR 0019) is acceptable                                                                                         | no: an exception to a written CLAUDE.md rule, so the go-ahead's defaults don't cover it; approval by name is the merge precondition (header)                               |
+| D1 service-role minting behind a staff procedure (ADR 0020) is acceptable                                                                                         | yes (2026-12-21, asked by name)                                                                                                                                            |
 | Option 2 covers both accepting and declining on `/q` (D4)                                                                                                         | default (2026-12-11 go-ahead)                                                                                                                                              |
 | Workers count as staff for the refusal (D2)                                                                                                                       | default (2026-12-11 go-ahead)                                                                                                                                              |
 | Switching off the unused portal-account approval until issue #46 is within option 2 ("staff can't add themselves as portal customers") (D3)                       | default (2026-12-11 go-ahead)                                                                                                                                              |
@@ -366,8 +342,8 @@ an unvetoed agent default; "no" otherwise, with the reason.
       contract PR adds `<ts>_quote_approval_guard_contract.sql`)
 - [x] RLS policies / grants / pgTAP tests
 - [x] `docs/database` (`README.md`, `tables/quotes.md`, `tables/clients.md`,
-      `erd.md`, ADR 0019 and the decisions index)
-- [x] Types (`pnpm db:types`; must be redone after PR #126 merges)
+      `erd.md`, ADR 0020 and the decisions index)
+- [x] Types (`pnpm db:types`)
 - [ ] Middleware (none: existing `requireOrgPermission`)
 - [x] tRPC procedures (`quotes.send`, `quotes.retryDelivery`, `quotes.get`,
       new `quotes.recordPhoneApproval`)
@@ -398,9 +374,9 @@ regenerated, not hand-edited (see Commits).
 
 ### Schema: migration `quote_approval_guard` (expand)
 
-One new file, `supabase/migrations/<timestamp>_quote_approval_guard.sql`,
-timestamped after the newest migration on `main` at the time it's written
-(after any flattening another thread lands), applied under the name
+One new file,
+`supabase/migrations/20261222000000_quote_approval_guard.sql`, which sorts
+after `main`'s newest migration, applied under the name
 `quote_approval_guard` and renamed to the version `apply_migration`
 assigns. Every new function: empty `search_path`, schema-qualified names,
 explicit `revoke … from public, anon, authenticated, service_role` then the
@@ -493,7 +469,7 @@ security definer; grant execute to service_role only
   `(p_organization_id, p_quote_id)` (locked `for update` as today).
 - A malformed `p_issued_ip_hash` is rejected by the column's check
   (`23514`) at the token insert, after selections were normalized, so the
-  whole call rolls back. The rollback test in `quote_send_merge_test.sql`
+  whole call rolls back. The rollback test in `quote_send_test.sql`
   uses this in place of its duplicate-hash trick, which can't be forced
   once the database picks the token.
 - The rest copies today's `send_quote` body (request lock, `draft` only,
@@ -672,7 +648,7 @@ and a client quote in A.
   succeeds and leaves `approved_by_user_id` null.
 
 Update existing tests to call the new functions (no behavior change
-intended): `quote_send_merge_test.sql` (replace "service role cannot
+intended): `quote_send_test.sql` (replace "service role cannot
 impersonate staff send" with "authenticated cannot mint links" and "service
 role needs an active office actor", and move its two grant assertions on
 `public.send_quote(uuid,text)`, lines 34 and 35, to the `_as` signatures or
@@ -785,7 +761,7 @@ z.enum(['customer_link','customer_account','staff_phone']).nullable()`,
 auditIpHash(ctx.headers)`, instead of `ctx.supabase.rpc`. The rest
   (config and recipient checks before minting, email, delivery recording)
   is unchanged. This is the new service-role use from a tRPC procedure,
-  recorded in `docs/database/README.md` and ADR 0019 (Commits, step 3).
+  recorded in `docs/database/README.md` and ADR 0020 (Commits, step 3).
 - `quotes.get` adds to `QUOTE_COLUMNS`: `approved_by_user_id, approved_via,
 approval_note, approval_user_agent, approval_staff_session,
 approval_same_network`, and to `DELIVERY_COLUMNS`: `recipient_email`. It
@@ -911,13 +887,13 @@ Stories with `play` tests (all under `src/components/`):
   0009's per-request-client rule, so it is recorded in a new ADR (next
   bullet) and the Conventions bullet links it. (PR #140 adds another
   Conventions bullet; keep both on merge.)
-- `docs/database/decisions/0019-service-role-rpcs-behind-staff-procedures.md`
+- `docs/database/decisions/0020-service-role-rpcs-behind-staff-procedures.md`
   (new): amends ADR 0009 with the rule above, why the raw link token must
   not reach the staff caller, the conditions (explicit actor id, membership
   and role re-checked in SQL, permission checked first in the procedure,
   `service_role` only), and the first use. Its row goes in
   `docs/database/decisions/README.md`. ADR 0009's own status line is a
-  #126 file, so its "Amended by 0019" note waits for #126 to merge
+  #126 file, so its "Amended by 0020" note waits for #126 to merge
   (Out of scope).
 - `docs/database/tables/quotes.md`: channel enum, new columns and check,
   trigger rules, `quote_approval_networks`, the new functions and grants,
@@ -974,40 +950,28 @@ Stories with `play` tests (all under `src/components/`):
 
 ## Commits
 
-1. `Add quote approval guard plan` (planner): this file. Done.
-2. `Revise quote approval guard plan after audit round 1` (planner) and
-   `Revise quote approval guard plan after audit round 2` (main agent):
-   done; a third revision records round 3, a fourth the round 4
-   fixes, and a fifth round 5 and its notes.
-3. `Add quote approval guard migration and database tests` (main agent):
-   the migration file, the new pgTAP file, the four updated pgTAP files,
-   `supabase/seed.sql`, and the `docs/database` changes under Docs. Done
-   as files; applying them is step 4.
+Built (steps 1 to 3, 5 and 6 of the original split): the plan; the
+migration, pgTAP files, seed and `docs/database`; trusted code, public
+server functions and procedures; phone approval and approval source UI with
+stories; then the merge of `main`. Left:
+
 4. Apply the migration and replace the pending types (**main agent only**,
-   before merge; not done yet). Until then `src/types/database-pending.ts`
-   stands in for the generated types (Scope-change log). In this order:
-   1. Compare `list_migrations` with `supabase/migrations/`. Until PR #144
-      merges, expect the live history in Verified facts (the flattened
-      #144 set `20261210160001` … `20261210160015`, plus `20261210165505`
-      and `20261211142218`) and nothing else; anything more or less stops
-      the step and goes to the user.
+   needs the user's yes). Until then `src/types/database-pending.ts` stands
+   in for the generated types (Scope-change log). In this order:
+   1. Compare `list_migrations` with `supabase/migrations/`. Expect
+      `main`'s set, plus `20261210165505_visit_completion_photos` (PR
+      #126); anything else stops the step and goes to the user.
    2. `apply_migration` named `quote_approval_guard`. The migration only
       adds (D16), so this is safe for deployed `main` and every other
       worktree.
-   3. Rename `supabase/migrations/20261211170000_quote_approval_guard.sql`
+   3. Rename `supabase/migrations/20261222000000_quote_approval_guard.sql`
       to the version the tool assigned, and update every reference that
-      `git grep 20261211170000` finds outside this plan: today two in
-      `docs/database/tables/quotes.md` and one in
-      `docs/database/tables/clients.md`. The header comment of
-      `src/types/database-pending.ts` also names it, but that file goes in
-      step 6.
-   4. Run every quote pgTAP file through `execute_sql` (and, from one other
-      open branch's checkout, its `quote_send_merge_test.sql` to confirm
-      the old signatures still pass), then the security and performance
-      advisors.
-   5. `pnpm db:types` inside `devenv shell`. `src/types/database.ts` is
-      #126's file, so **redo this after #126 merges** (merge `main` in,
-      regenerate, never hand-merge).
+      `git grep 20261222000000` finds outside this plan.
+   4. Run every quote pgTAP file through `execute_sql`, then the security
+      and performance advisors.
+   5. `pnpm db:types` inside `devenv shell`. Never hand-merge
+      `src/types/database.ts`; PR #126 regenerates it again when it merges
+      `main`.
    6. Delete `src/types/database-pending.ts` and its merge in
       `src/types/database-client.ts` (the pending imports, `WithColumns`,
       the `Tables` override, the `PendingFunctions` merge and the
@@ -1016,25 +980,12 @@ Stories with `play` tests (all under `src/components/`):
    7. `pnpm typecheck`: any difference between the pending and the
       generated types shows here. Fix the callers, never the generated
       file.
-5. `Mint quote links in the database and guard customer decisions`
-   (implementer): trusted code, `quote-public.ts`, public server functions
-   and schemas, `database-client.ts`, `quotes.send`/`retryDelivery`/`get`
-   with `DeliverCtx`, remove `generateQuoteToken`, unit and procedure
-   tests. Done (e4f1e57, with review fixes in 74fadc0, f4ef96b, e3d92e5).
-6. `Add phone approval and approval source to quotes` (implementer):
-   permission key, `quotes.recordPhoneApproval`, hook, `PhoneApprovalDialog`,
-   `ApprovalSource`, `RequestWorkspace`/`requests.tsx` wiring,
-   `PublicQuote` states, stories with play tests. Done (a88e2fa, with
-   review fixes in d319893, 222e162, 66002ca).
-7. `Record quote approval screens` (main agent or implementer after the
-   running-app check): `docs/quotes/ui.md` section and shots. Not done:
-   it waits on step 4, because the running app needs the migration
-   applied.
-8. `Regenerate database messages` (whichever of this PR and PR #140 merges
-   `main` second): `pnpm db:messages` and commit `messages.gen.ts`, so the
-   new `raise` messages (D4, (11), (12)) are listed. #140's staleness test
-   enforces it.
-9. Follow-ups that touch PR #126's files, done in this PR only if #126 has
+5. `Record quote approval screens`: `docs/quotes/ui.md` section and shots,
+   after step 4, because the running app needs the migration applied.
+6. `Regenerate database messages` (only if PR #140 merges first): merge
+   `main`, run `pnpm db:messages` and commit `messages.gen.ts`, so the new
+   `raise` messages (D4, (11), (12)) are listed. Otherwise #140 does it.
+7. Follow-ups that touch PR #126's files, done in this PR only if #126 has
    merged first (merge `main` in), otherwise as a small docs PR right after:
    `docs/database/rls.md` (accepted advisor finding for
    `record_phone_approval`; `send_quote_as`/`rotate_quote_token_as`
@@ -1044,14 +995,6 @@ Stories with `play` tests (all under `src/components/`):
    matrix and in the accepted "RLS enabled, no policies" advisor finding) and
    `docs/design/decisions.md` (the user's option-2 decision and the
    phone-approval labeling).
-
-Q-E's parts go with the commit of their layer: its function in step 3,
-its trusted code and server function in step 5, and the `/q` composer in
-step 6.
-
-No step here takes the PR out of draft or marks the plan `implemented`
-until the user has approved D1 by name and it is logged in Decisions
-(header, "Merge precondition (D1)").
 
 ## Contract PR (`db/quote-approval-guard-contract`)
 
@@ -1143,7 +1086,6 @@ contract PR flips it.
   #142 either merges after the contract PR, or exempts the two deprecated
   signatures in that test until the contract PR drops them. It doesn't
   rewrite them.
-- ADR numbers: #142's plan moves from 0017 to 0020.
 
 ## Unhappy paths
 
@@ -1201,7 +1143,7 @@ contract PR flips it.
 - Selecting optional lines in a phone approval (empty selection, as on the
   customer page today).
 - Any change to quote expiry, rotation, conversation or dispatch rules.
-- ADR 0009's "Amended by 0019" status line, and the `rls.md` definer list
+- ADR 0009's "Amended by 0020" status line, and the `rls.md` definer list
   entries for the new functions: both files are on PR #126's list, so a
   docs follow-up adds them after #126 merges (Follow-ups).
 
@@ -1238,11 +1180,10 @@ pnpm lint && pnpm check && pnpm exec vitest run && pnpm exec tsc --noEmit
 
 The main agent also runs, through the Supabase MCP `execute_sql`, each of
 `supabase/tests/quote_approval_guard_test.sql`,
-`quote_send_merge_test.sql`, `quote_request_link_test.sql`,
+`quote_send_test.sql`, `quote_request_link_test.sql`,
 `quote_conversation_test.sql` and `quote_line_frequency_test.sql`; each
-must print only `ok` lines ending in `1..N`. CI already runs the pgTAP
-files: this branch merged `origin/chore/ci-database-tests` (PR #139) at
-8360866, so until #139 merges this PR's diff also shows #139's commits.
+must print only `ok` lines ending in `1..N`. CI also runs the pgTAP files
+on a fresh database.
 
 ## Verification
 
@@ -1278,130 +1219,11 @@ The workflow's Definition of done, plus:
   types are excluded because they list the old signatures until the
   contract PR drops them.
 
-## Audit log
-
-### Round 1 (`plan-auditor`): needs-changes
-
-| #   | Blocking finding (recurring?)                                                                                                                                                                                                                                                  | Resolution                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1  | Portal-account path (no): a dispatcher can insert a `client_portal_users` row for a second account they control (the insert policy doesn't check `user_id`), approve through `approve_quote` as it with `approved_via = 'customer_account'` and no trace, then delete the row. | Fixed (D3, §10, §12). Verified no code calls `approve_quote`/`decline_quote` or writes `client_portal_users` (this branch and every open PR). Revoke execute on both from `authenticated` and `service_role` until a portal-account feature exists; `customer_account` kept for later; §10 and its tests shrunk; "Handover to issue #46" requires its own audit trail (granted-by, IP hash, user agent) before re-granting. `granted_by` left to #46; the trigger refusing org members stays.         |
-| B2  | Deploy window (no): the migration dropped the five live signatures that deployed `main` and other worktrees call on the shared production project, while the plan said both "apply right before merge" and "apply at commit 2".                                                | Fixed (D15, D16, "Contract PR"). Expand/contract: this PR adds new functions under new names beside the unchanged old ones; the contract PR, after merge and deploy, drops the old signatures and only then closes M4's caller-chosen-hash path (stated in the header and Assumptions). New names, not overloads, to avoid PostgREST overload ambiguity and union `Args` types. The `approved_via` requirement moves to the contract migration because the old `portal_token_approve` doesn't set it. |
-| B3  | Q-E (no): the header said every open question's recommendation was written into the plan, but Q-E's recommendation (block staff posting as "Customer") wasn't built.                                                                                                           | Fixed. Q-E stays out of scope (option 2 covers approving, not messaging) and is the one open question for the user; the header now says so.                                                                                                                                                                                                                                                                                                                                                           |
-
-- **Non-blocking, adopted**:
-  - Q-A to Q-D are agent defaults the user may veto (D1, D11, D12, D13),
-    not questions.
-  - New service-role use from a tRPC procedure recorded in
-    `docs/database/README.md` Conventions, not a new ADR: ADR 0017 is
-    already claimed by the plans of PRs #139, #140 and #142 (checked on
-    `origin/chore/ci-database-tests`, `origin/fix/db-error-allowlist`,
-    `origin/feat/access-control`); `rls.md` is left to PR #126's follow-up.
-  - How `ctx.user.id` and `ctx.headers` reach `deliver()`: `DeliverCtx` in
-    `quotes.ts`, `OrgCtx` unchanged (Procedures).
-  - Audit columns: staff-facing ones on `quotes`, the IP hash in the
-    service-only `quote_approval_networks` (D14, with reasons).
-  - Commits step 8: whichever of this PR and #140 merges second runs
-    `pnpm db:messages`; raise messages are plain text.
-  - Permission key maps one to one to `quotes.record_phone_approval`; PR
-    #142 must rewire the hard-coded `'{owner,admin,dispatcher}'` checks
-    ("Coordination with PR #142").
-  - Seed: the immutability trigger leaves `approved_at` alone, so `update
-public.quotes set approved_at = …` keeps working, with a pgTAP
-    assertion.
-- **Unresolved**: Q-E, open for the user.
-- **Pre-existing**: the `client_portal_users` insert policy accepts any
-  `user_id` and has no `granted_by`; left to issue #46 (harmless while D3
-  holds).
-
-### Round 2 (`plan-auditor`): needs-changes
-
-| #   | Blocking finding (recurring?)                                                                                                                                                         | Resolution                                                                                                                                                          |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B4  | The contract PR's precondition grep over `supabase/tests` matches this PR's own `quote_approval_guard_test.sql`, which names the old signatures on purpose, so it can never pass (no) | Fixed: the grep excludes that file with a `':!…'` pathspec, and the reason is written beside it.                                                                    |
-| B5  | The Verification `rg` for `p_token_hash: tokenHash` matches the kept message functions in `src/server/trusted/quotes.ts:48,66`, so it can never return nothing (no)                   | Fixed: the pattern is `generateQuoteToken\|p_new_token_hash\|rpc\('(send_quote\|rotate_quote_token)'`, the generated types are excluded, and the reason is written. |
-
-- **Non-blocking, adopted**: the service-role exception is ADR 0019 (now free, since #140 took 0017 and #139 took 0018), amending ADR 0009; the contract PR also scans the migrations open PRs add (precondition 4); PR #142 must not recreate the old signatures; the window until the contract PR is put to the user as an open question.
-- **Non-blocking, to settle in the build and record in a Scope-change entry if it changes the design**: record which token was used on a customer approval; the unhappy path where #142 merges before this PR; column grants on `member_directory`; the wording of the `quote_approval_networks` grants; what happens when a portal user later becomes a member (part of the #46 handover).
-- **Unresolved**: Q-E and the open window, both for the user.
-
-### Round 3 (`plan-auditor`): pass, confidence high
-
-- B4 and B5 closed: the auditor ran both commands on 43933df, and every remaining hit is in a file the plan rewrites. Not recurring.
-- **Non-blocking, adopted**: #142's two ways around its role-literal test (Coordination); the header, Commits and Procedures references; moving `quote_send_merge_test.sql`'s two grant assertions off the old signature; no old names in negative assertions; the `rls.md` follow-up and advisor criterion cover `quote_approval_networks`; the running-app setup for the same-network warning; `decidePublicQuote` passes the session user to its re-read; #137's migration noted for the types step.
-- **Noted**: PR #138 edits `quotes.ts` and `quotes.test.ts` too (small refactors near `get`), so expect a textual merge conflict.
-- **Unresolved**: Q-E and the open window, both for the user.
-
-### Round 4 (`plan-auditor`): needs-changes
-
-Audits the plan as built, including Q-E and the user's go-ahead.
-
-| #   | Blocking finding (recurring?)                                                                                                                                                                      | Resolution                                                                                                                                                                                                                                                                            |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B6  | D1 (service-role minting behind a staff procedure, an exception to the CLAUDE.md tenancy rule) had no merge precondition, while Confidence said 95% though the user's go-ahead never named D1 (no) | Fixed (9fad1b3): the header adds "Merge precondition (D1)" (the user approves D1 by name, logged in Decisions; until then the PR stays a draft and the merge gate is not met); Confidence is 90%, capped by D1 and the unconfirmed Assumptions rows; Commits repeats the precondition |
-
-- **Non-blocking, adopted**:
-  - Q-E was built without a new audit round: this round covers it, and the
-    Scope-change log's Q-E entry says so.
-  - The types steps weren't explicit: Commits step 4 lists the apply,
-    rename, pgTAP and advisors, `db:types`, deleting
-    `database-pending.ts` and its merge, and `pnpm typecheck`, in order,
-    with the expected live migration history in Verified facts.
-  - The Stories section was stale: it now names each story file and story.
-  - Stale "five" counts: Acceptance 10, D16, the Schema note, the
-    Contract PR acceptance and Unhappy paths count
-    `portal_token_post_message` too (six).
-  - The Assumptions table didn't match the header: each row is "yes",
-    "default" or "no" with the reason (dfc8b85).
-- **Unresolved**: none.
-
-### Review (`reviewer`): needs-changes
-
-| #   | Blocking finding (recurring?)                                                                                                                                                       | Resolution                                                                                                                                                                                                        |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | `RequestWorkspace.tsx`: `QuoteEditor` and `QuoteConversation` were siblings with the same `key`, so after a phone approval React could keep a stale editor beside the live one (no) | Fixed (d319893): `BuilderView` is already keyed by organization and quote, so the inner keys go; `SentRecordPhoneApproval` now checks there is one Totals heading and one Quote messages list after the re-render |
-
-- **Fixed in the same follow-up**: the approval channel type is read
-  through the client database type (74fadc0); a test and a comment state
-  that quote links are minted as the session user (f4ef96b); the session
-  check on `/q` no longer matches the PKCE code-verifier cookie or reports
-  a missing session to Sentry (e3d92e5); the team-account notice
-  names the roles that can record a phone approval (222e162);
-  `approved_by_user_id` is described as the phone approver (66002ca);
-  ADR 0019 says a staff member is refused at accept and decline only while
-  signed in (with this log).
-
-### Round 5 (`plan-auditor`): pass
-
-Audits the plan as built, after the review fixes. No blocking findings.
-
-- **Non-blocking, adopted** (this commit):
-  - The merge precondition now says that, once D1 is approved, ADR 0019
-    and its row in `docs/database/decisions/README.md` become Accepted
-    with the date, and that a rejected D1 means stopping to re-plan.
-  - D5, the trusted-code section and the "Session check fails" unhappy
-    path described the old cookie test and Sentry reporting; they now
-    describe e3d92e5 (session cookies matching
-    `/^sb-.+-auth-token(?:\.\d+)?$/`; a missing session isn't reported).
-  - Layers touched: `src/routes/q/$token.tsx` does change (`readOnlyNote`).
-  - The Verify command notes that CI already runs pgTAP, and that the diff
-    shows PR #139's commits (merged at 8360866) until #139 merges.
-  - Commits steps 5 and 6 are marked done; step 7 waits on step 4.
-  - The "Open questions and decisions" section leads with D1 as the one
-    open item.
-  - The "Concurrent customer approval and phone approval" path says the
-    dialog shows the error and the view updates through polling (wording
-    only; no code change).
-  - Verified facts count open PRs as #112, #126 and #136 to #149; the
-    Handover section mentions PR #148, which plans to edit
-    `quote_approval_guard_test.sql`.
-  - The Docs list adds `docs/database/seed.md`.
-- **Unresolved**: none in the plan. D1's approval by name and Commits
-  step 4 are open, so Status stays short of `implemented`.
-
 ## Scope-change log
 
-| Date       | Change                                                                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-11 | Portal-account approval switched off instead of guarded (D3); work split into expand (this PR) and contract (`db/quote-approval-guard-contract`)                                                                                                                                                                                                                         | Audit round 1, findings B1, B2                                                                                                                                                                                                                |
-| 2026-12-11 | Q-E built here: `portal_token_post_customer_message` refuses active members of the quote's company, and `/q` hides the composer for them; the contract PR also drops `portal_token_post_message(text, text, uuid)`                                                                                                                                                       | The user's answer to Q-E ("block it"), approved with the build. It is the plan's own recommended option for Q-E, so it was built before a new audit round; audit round 4 then covered it, and the reviewer and security gate cover the code   |
-| 2026-12-11 | Build: `src/types/database-pending.ts` types the new columns, enum and functions, merged in by `database-client.ts`, instead of commit 4's regeneration; `NullableArgs` also lists `portal_token_post_customer_message: 'p_session_user_id'` (Q-E); the sent-quote stories with and without the permission are in `RequestWorkspace.stories.tsx`, where the button lives | `pnpm db:types` reads the remote, which doesn't have the migration, and agents don't apply migrations or hand-edit `src/types/database.ts` (#126's file). After the main agent applies the migration and regenerates, delete the pending file |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | Portal-account approval switched off instead of guarded (D3); work split into expand (this PR) and contract (`db/quote-approval-guard-contract`)                                                                                                                                                                                                                         | Staff could approve through a portal account they added, and dropping the live signatures would break deployed `main`                                                                                                           |
+| 2026-12-11 | Q-E built here: `portal_token_post_customer_message` refuses active members of the quote's company, and `/q` hides the composer for them; the contract PR also drops `portal_token_post_message(text, text, uuid)`                                                                                                                                                       | The user's answer to Q-E ("block it"), approved with the build.                                                                                                                                                                 |
+| 2026-12-11 | Build: `src/types/database-pending.ts` types the new columns, enum and functions, merged in by `database-client.ts`, instead of commit 4's regeneration; `NullableArgs` also lists `portal_token_post_customer_message: 'p_session_user_id'` (Q-E); the sent-quote stories with and without the permission are in `RequestWorkspace.stories.tsx`, where the button lives | `pnpm db:types` reads the remote, which doesn't have the migration, and agents don't apply migrations or hand-edit `src/types/database.ts`. After the main agent applies the migration and regenerates, delete the pending file |
+| 2026-12-21 | `main` merged: the ADR is renumbered 0019 to 0020 and the migration renamed to `20261222000000_quote_approval_guard.sql`; no design change                                                                                                                                                                                                                               | `main` took ADR 0019 and added migrations after the old version                                                                                                                                                                 |
