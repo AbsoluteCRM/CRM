@@ -3,7 +3,7 @@
 - **Slug / branch**: `bulk-routing` / `feat/bulk-routing` (PR #149)
 - **Tier**: full (new tables, RLS, tRPC, routes, UI)
 - **Status**: draft
-- **Confidence**: 92%. The outcome rests on Eric's answers (Q1 to Q12) and on facts read in the repo and the package sources on 2026-12-21. Still assumed: the agent defaults below, and the screens, which Eric reviews as a clickable board before any code.
+- **Confidence**: 92%. Eric approved on 2026-12-21 that this plan counts as approved once its audit passes, unless an outcome he approved changes. The outcome rests on his answers (Q1 to Q12) and on facts read in the repo and the package sources on 2026-12-21. Still assumed: the agent defaults below, and the screens, which Eric reviews as a clickable board before any code.
 - **Plan-mode file**: none (written in a worktree session)
 
 This is PR 1 of epic #123: issue #117, plus the stops table that #118 geocodes into. The design for PRs 2 to 6 is in [bulk-routing-epic.md](bulk-routing-epic.md); each gets its own plan.
@@ -47,17 +47,17 @@ Agent defaults (Eric may veto any of them):
   - `read-excel-file` 9.3.26 (MIT) reads xlsx through its `read-excel-file/universal-single-thread` entry, which starts no worker of its own, so it runs inside ours. It returns every sheet with its name.
   - `fflate` 0.8.4 (MIT), the unzipper `read-excel-file` already uses, becomes a direct dependency for D4's size check.
   - `write-excel-file` 4.1.13 (MIT, dev) builds xlsx fixtures in unit tests. PR 5 uses it for exports.
-- **D3 Limits** (`src/lib/bulk-routes/limits.ts`): 100 plans per organization; files up to 5 MB; 100 columns; 1,000 characters per cell; 16,000 characters per row; 200 characters per header; 200 rows per `appendRows` call. Address fields use the property form's limits (`addressInput`, `src/integrations/trpc/properties.ts:26`): street 200, unit 100, city 100, province 60, postal code 20. Every length is counted in code points: `[...s].length` in TypeScript, `char_length` in SQL.
-- **D4 xlsx size check.** Before parsing, the Worker calls fflate's `unzipSync` with a `filter` that adds up each entry's `originalSize` and returns false, so nothing is inflated. Over 25 MB in total, the file is refused. The reader then unzips with the same function, whose output buffers have that declared size and don't grow (read in the 0.8.4 source), so a zip bomb can't get past the check.
-- **D5 Oversize rows.** One bad row must never fail its chunk. A row with a cell over 1,000 characters, or over 16,000 in all, is sent with every cell cut to 160 characters and `cut: true` (100 columns × 160 = 16,000, so it always fits). The server stores it as a problem: "A cell is too long". NUL characters, which Postgres refuses, are removed from every cell on both sides.
+- **D3 Limits** (`src/lib/bulk-routes/limits.ts`): 100 plans per organization; files up to 5 MB; 100 columns, judged on the widest row of the sheet; 200 characters per header; 16,000 characters per stored row; 200 rows per `appendRows` call. Address fields use the property form's limits (`addressInput`, `src/integrations/trpc/properties.ts:26`): street 200, unit 100, city 100, province 60, postal code 20. Notes: 1,000. Every length is counted in code points: `[...s].length` in TypeScript, `char_length` in SQL.
+- **D4 xlsx size check.** Before parsing, the Worker calls fflate's `unzipSync` with a `filter` that adds up `Math.max(size, originalSize)` for every directory entry and returns false, so nothing is unpacked. Over 25 MB in total, the file is refused. Both numbers are needed: a deflated entry unpacks into a buffer of `originalSize`, while a stored entry unpacks `size` bytes whatever it declares. Entries that point at the same bytes are each counted, as they are each unpacked.
+- **D5 Long cells.** One bad row or header must never fail an import. Parsing cuts every cell to 1,001 characters, so a longer one is still seen as too long, and removes NUL characters, which Postgres refuses. A mapped cell past its limit makes the row a problem. A long cell in an ignored column doesn't. If a row still holds over 16,000 characters, only its ignored cells are cut, to 80 each, which always fits (8 mapped × 1,001 + 92 × 80 = 15,368). Headers are cut to 200 characters.
 - **D6 Duplicates are worked out when read, not stored.** Each usable stop stores an `address_key`. A view marks every later row with the same key as a duplicate of the lowest row number. Nothing needs recalculating when a stop changes in PR 2 or PR 5. The key is `normalizeAddress` plus the unit, so two units in one building are not duplicates.
-- **D7 Retries can't store a row twice.** The browser sends each chunk's first row number, and `(plan, row_number)` is unique, so a chunk sent again after a lost reply adds nothing.
+- **D7 Row numbers.** `row_number` counts the plan's rows from 1. The browser sends each chunk's first one, and `(plan, row_number)` is unique, so a chunk sent again after a lost reply adds nothing. `source_row` is the row in the user's own file, header and blank rows included, as Excel numbers it. The screens show `source_row`.
 - **D8 Row values.** Packages: a whole number from 0 to 10,000; blank means 1. Minutes: 0 to 480, rounded; blank means "use the run's default". Anything else makes the row a problem. The country is one choice for the plan, defaulting to the organization's; Country columns are ignored.
 - **D9 City.** With a City column, or a default city typed in the preview, each stop has a city. With neither, the Address cell is taken as the full address and `city` is null.
 
 ## Open questions
 
-- None. Eric reviews the screens on the clickable board (commit 2) before code. Applying the migration to the hosted project needs its own yes (commit 8).
+- None. Eric reviews the screens on the clickable board (commit 2) before commit 3. Applying the migration to the hosted project needs its own yes (commit 8).
 
 ## Assumptions
 
@@ -96,13 +96,13 @@ Security-gated paths touched: `supabase/migrations/**`, `src/integrations/trpc/*
 
 Migration `bulk_route_plans`, following the conventions in `docs/database/README.md`. No enums, no functions, and no triggers except the standard `set_updated_at` on both tables. Nothing it creates clashes with a name on main or in an open PR.
 
-- **`bulk_route_plans`**: `id`, `organization_id` (FK `organizations`, cascade), `name text` (trimmed length 1 to 120), `plan_date date not null`, `country text not null` (`^[A-Z]{2}$`), `source_headers text[] not null` (1 to 100 items, 20,000 characters in all), `mapping jsonb not null` (an object, up to 8,000 characters as text), `row_total integer not null` (1 to 1,000), `created_by uuid default auth.uid()` (FK `auth.users`, set null), `created_at`, `updated_at`. `unique (organization_id, id)`; indexes `(organization_id, created_at desc)` and `(created_by)`.
+- **`bulk_route_plans`**: `id`, `organization_id` (FK `organizations`, cascade), `name text` (trimmed length 1 to 120), `plan_date date not null`, `country text not null` (`^[A-Z]{2}$`), `source_headers text[] not null` (1 to 100 items; `char_length(array_to_string(source_headers, ''))` up to 20,000), `mapping jsonb not null` (an object, up to 8,000 characters as text), `row_total integer not null` (1 to 1,000), `created_by uuid default auth.uid()` (FK `auth.users`, set null), `created_at`, `updated_at`. `unique (organization_id, id)`; indexes `(organization_id, created_at desc)` and `(created_by)`.
   - An import is complete when the stored rows reach `row_total`, so there is no status column.
-- **`bulk_route_stops`**: `id`, `organization_id`, `plan_id`, FK `(organization_id, plan_id)` to the plan, cascade; `row_number integer not null`; `raw_values text[] not null` (up to 100 items, 16,000 characters in all through `array_to_string`); `invalid_reason text` (1 to 200); `address_line1`, `address_line2`, `city`, `region`, `postal_code` with D3's limits; `address_key text` (up to 1,000); `quantity integer not null default 1` (0 to 10,000); `service_minutes integer` (0 to 480); `notes text` (up to 1,000); `created_at`, `updated_at`.
+- **`bulk_route_stops`**: `id`, `organization_id`, `plan_id`, FK `(organization_id, plan_id)` to the plan, cascade; `row_number integer not null`; `source_row integer not null` (at least 1); `raw_values text[] not null` (up to 100 items; `char_length(array_to_string(raw_values, ''))` up to 16,000); `invalid_reason text` (1 to 200); `address_line1`, `address_line2`, `city`, `region`, `postal_code` with D3's limits; `address_key text` (up to 1,000); `quantity integer not null default 1` (0 to 10,000); `service_minutes integer` (0 to 480); `notes text` (up to 1,000); `created_at`, `updated_at`.
   - `unique (organization_id, plan_id, row_number)` with `check (row_number between 1 and 1000)` is the 1,000-stop limit. It holds for direct API writes and under concurrency without a trigger or lock.
   - A row is usable when `invalid_reason` is null. Checks: exactly one of `invalid_reason` and `address_line1` is null, and `address_key` is null exactly when `address_line1` is.
   - The key fits its column: the limits allow 480 characters, lowercasing at most doubles them, and 7 more cover the country and separators (967).
-- **View `bulk_route_stop_rows`** (`security_invoker = true`): every stop column plus `duplicate_of_row`, which is the lowest `row_number` with the same `address_key` in the plan when that isn't the row itself, else null.
+- **View `bulk_route_stop_rows`** (`security_invoker = true`): every stop column plus `duplicate_of_row`, which is the `source_row` of the plan's first stop (lowest `row_number`) with the same `address_key`, or null for that first stop and for problem rows.
 - **View `bulk_route_plan_overview`** (`security_invoker = true`): the plan's columns plus `stored`, `problems` and `duplicates` (`count(address_key) - count(distinct address_key)`). `labor_cost_report` is the pattern for both views.
 - **Access**: `revoke all` on both tables and both views from `anon` and `authenticated`, then grant `authenticated`:
   - plans: SELECT, DELETE, INSERT (`organization_id`, `name`, `plan_date`, `country`, `source_headers`, `mapping`, `row_total`);
@@ -119,10 +119,10 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 - `src/lib/bulk-routes/`, used by the browser and the server, with no Node or DOM APIs except in the Worker:
   - `limits.ts`: D3's constants and `charLength`.
-  - `parse.ts`: `parseCsv(bytes)` and `parseXlsx(bytes)` return `[{ name, rows: string[][], rowCount }]`, one per sheet. Blank rows and trailing blank columns are dropped, and rows are cut off after 1,002 while `rowCount` keeps the real number. CSV is decoded with `TextDecoder('utf-8', { fatal: true })`, which also drops a BOM. Dates become `YYYY-MM-DD`.
+  - `parse.ts`: `parseCsv(bytes)` and `parseXlsx(bytes)` return `[{ name, rows: [{ sourceRow, cells }], rowCount, blankRows, width }]`, one per sheet. Blank rows are dropped after numbering (both libraries return them, so the index gives `sourceRow`), and so are trailing blank columns. Rows are cut off after 1,001 and at 100 columns, while `rowCount` (rows that aren't blank), `blankRows` and `width` describe the whole sheet. CSV is decoded with `TextDecoder('utf-8', { fatal: true })`, which also drops a BOM. Dates become `YYYY-MM-DD`. Cells are cut and cleaned as D5 says.
   - `parse.worker.ts`: receives the bytes, calls `parse.ts`, posts back the sheets or a refusal. It types its own `self`, because `tsconfig.json` has no `WebWorker` lib.
-  - `columns.ts`: the roles, header synonyms and `detectMapping(headers)`.
-  - `rows.ts`: `mapRow(cells, headers, mapping, country, cut)` returns a stop or a reason, and `packRow` applies D5. The preview and the server call the same `mapRow`; the server's answer is the one stored.
+  - `columns.ts`: the roles, header synonyms, `detectMapping(headers)`, and `headersOf(rows, firstRowIsHeader)`, which cuts headers to 200 characters and names blank ones "Column C".
+  - `rows.ts`: `mapRow(cells, headers, mapping, country)` returns a stop or a reason, and `packRow` applies D5's 16,000 rule before sending. The preview and the server call the same `mapRow`; the server's answer is the one stored.
 - `src/lib/geo/address-key.ts`: `clean` and `normalizeAddress` move here from `src/server/geo/address.ts`, which imports `node:crypto` and so can't load in a browser. That file re-exports `normalizeAddress`, so callers don't change. `duplicateKey` (D6) is added beside it.
 - **Mapping**: `{ roles, defaultCity, defaultRegion }`, with one role per column. Each role except `ignore` is used at most once, and `address` is required.
 
@@ -140,20 +140,20 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 When several headers match one role, the first column wins, except for `address`: with a City column a street header (street, address 1, address line 1, line 1) wins, and without one a full-address header wins.
 
-- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "This row has more columns than the header", "A cell is too long". A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
+- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields and notes), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "This row has more columns than the header" (only when an extra cell isn't blank). A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
 
 ### Procedures
 
 All in `src/integrations/trpc/bulk-routes.ts`, mounted as `bulkRoutes`. Every input includes `organizationId`. Workers, portal users and non-members get FORBIDDEN. Another organization's plan is NOT_FOUND.
 
-| Procedure               | Input                                                                                       | Output                                                                     | Roles allowed            |
-| ----------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------ |
-| `bulkRoutes.list`       | none                                                                                        | Plans with counts, newest first (at most 100)                              | owner, admin, dispatcher |
-| `bulkRoutes.get`        | `planId`                                                                                    | One plan with counts                                                       | owner, admin, dispatcher |
-| `bulkRoutes.create`     | `name`, `planDate`, `country`, `headers`, `mapping`, `rowTotal`                             | `{ id }`. BAD_REQUEST "Delete an old list first" at 100 plans              | owner, admin, dispatcher |
-| `bulkRoutes.appendRows` | `planId`, `firstRow`, `rows` (1 to 200 of `{ cells, cut? }`, within D3's limits)            | `{ throughRow }`. BAD_REQUEST when a row would pass the plan's `row_total` | owner, admin, dispatcher |
-| `bulkRoutes.stops`      | `planId`, `filter` (`all`, `problems`, `duplicates`), `cursor` (first row number to return) | Up to 100 rows in row order, and `nextCursor`                              | owner, admin, dispatcher |
-| `bulkRoutes.delete`     | `planId`                                                                                    | `{ id }`                                                                   | owner, admin, dispatcher |
+| Procedure               | Input                                                                                       | Output                                                                            | Roles allowed            |
+| ----------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------ |
+| `bulkRoutes.list`       | none                                                                                        | Plans with counts, newest first (at most 100)                                     | owner, admin, dispatcher |
+| `bulkRoutes.get`        | `planId`                                                                                    | One plan with counts                                                              | owner, admin, dispatcher |
+| `bulkRoutes.create`     | `name`, `planDate`, `country`, `headers`, `mapping`, `rowTotal`                             | `{ id }`. BAD_REQUEST "You have 100 lists. Delete an old one first." at 100 plans | owner, admin, dispatcher |
+| `bulkRoutes.appendRows` | `planId`, `firstRow`, `rows` (1 to 200 of `{ sourceRow, cells }`, within D5's limits)       | `{ throughRow }`. BAD_REQUEST when a row would pass the plan's `row_total`        | owner, admin, dispatcher |
+| `bulkRoutes.stops`      | `planId`, `filter` (`all`, `problems`, `duplicates`), `cursor` (first row number to return) | Up to 100 rows in row order, and `nextCursor`                                     | owner, admin, dispatcher |
+| `bulkRoutes.delete`     | `planId`                                                                                    | `{ id }`                                                                          | owner, admin, dispatcher |
 
 `appendRows` loads the plan for its headers, mapping and country, runs `mapRow` on each row, and writes usable and problem rows in one `upsert` with `onConflict: 'organization_id,plan_id,row_number'` and `ignoreDuplicates: true`. View rows are parsed with zod, because generated view types are all nullable. `src/integrations/trpc/test/fake-supabase.ts` gains `upsert` in its list of chain methods.
 
@@ -168,17 +168,17 @@ The nav gets "Bulk routes" (icon `Truck`) after Route Builder in `src/components
 **2. New from a file** (`/bulk-routes/new`): one page with three steps.
 
 - **File**: a drop area with "Choose file" and "CSV or Excel (.xlsx), up to 1,000 rows".
-  - States: idle; file held over the area; reading ("Reading deliveries.xlsx…"); refused, as an alert above the area, which stays usable. Messages: "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large once unpacked", "This file has more than 100 columns", "Save the file as CSV UTF-8 and try again", "This file is empty", "This file could not be read" (also after 30 seconds, when the Worker is stopped).
+  - States: idle; file held over the area; reading ("Reading deliveries.xlsx…"); refused, as an alert above the area, which stays usable. Messages: "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large once unpacked", "Save the file as CSV UTF-8 and try again", "This file is empty", "This file could not be read" (also after 30 seconds, when the Worker is stopped).
 - **Columns**: the plan's details, then the preview.
-  - Details: Name (starts as the file name), Date (starts as tomorrow), Country (from the organization), Default city and Default province, Sheet (only when the file has several), and a "First row is a header" toggle (on; off names the columns "Column A", "Column B" and so on).
+  - Details: Name (starts as the file name without its extension, cut to 120 characters), Date (starts as tomorrow), Country (from the organization), Default city and Default province (inputs stop at 120, 100 and 60 characters), Sheet (only when the file has several), and a "First row is a header" toggle (on; off names the columns "Column A", "Column B" and so on).
   - Count line: "296 ready, 4 problems, 2 duplicates, 3 blank rows skipped".
   - Preview table: a role menu on top of each column with the file's header under it; ignored columns are faded. A `Segmented` picks the rows: First 20, Problems (4), Duplicates (2). A Result column shows "Ready", the problem's reason, or "Same address as row 12". Changing a role, sheet, toggle or default updates counts and rows at once. Choosing a role that another column holds sets that other column to Ignore.
-  - Buttons: "Choose another file" and "Import 300 rows". Import is disabled with its reason beside it: "Pick the Address column", "This sheet has 1,240 rows. The limit is 1,000.", "No rows can be used", or "Enter a name".
-  - States: detected; no address column; over the limit; all rows are problems; no City column and no default city (a warning: "No city column. Each address needs its city, or set a default city.").
+  - Buttons: "Choose another file" and "Import 300 rows". Import is disabled with its reason beside it: "Pick the Address column", "This sheet has 1,240 rows. The limit is 1,000.", "This sheet has 104 columns. The limit is 100.", "No rows can be used", or "Enter a name".
+  - States: detected; starting (Import shows progress); could not start, an alert "The import could not start" with the server's message (a lost connection, or 100 lists already) and Retry, keeping everything entered; no address column; over the row or column limit; all rows are problems; no City column and no default city (a warning: "No city column. Each address needs its city, or set a default city.").
 - **Saving**: `Progress` with "Saved 400 of 1,000 rows".
-  - States: saving; failed ("Rows 401 to 600 were not saved" with Retry and "Open the list as it is"); limit of 100 plans reached (nothing saved); done, which opens the plan.
+  - States: saving; failed ("Saving stopped after 400 of 1,000 rows" with Retry and "Open the list as it is"); done, which opens the plan.
 
-**3. Plan** (`/bulk-routes/$planId`): title is the plan's name, subtitle its date, action Delete. A `Segmented` with counts filters the table: All (300), Problems (4), Duplicates (2). Columns: Row, Address (street and unit), City, Province, Postal code, Packages, Minutes, Notes, Status. Status is "Not located yet" until PR 2, a problem's reason, or "Same address as row 12". A problem row shows its original cells across the address columns. `ShowMore` loads 100 rows at a time.
+**3. Plan** (`/bulk-routes/$planId`): title is the plan's name, subtitle its date, action Delete. A `Segmented` with counts filters the table: All (300), Problems (4), Duplicates (2). Columns: Row (the row in the user's file), Address (street and unit), City, Province, Postal code, Packages, Minutes, Notes, Status. Status is "Not located yet" until PR 2, a problem's reason, or "Same address as row 12". A problem row shows its original cells across the address columns. `ShowMore` loads 100 rows at a time.
 
 - States: loading; not found; error with Retry; populated; no rows in the filter ("No problems", "No duplicates"); incomplete, an alert above the table: "Import incomplete: 400 of 1,000 rows were saved. Delete this list and upload the file again."
 
@@ -187,18 +187,19 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ### Acceptance criteria
 
 1. (#117) A comma CSV, a semicolon CSV, a CSV with a BOM and an xlsx with two sheets all import. Common headers map on their own, and unknown ones start as Ignore.
-2. (#117) A file with 1,001 data rows can't be imported and the message names the limit. A non-UTF-8 CSV, a file over 5 MB, an xlsx whose entries declare over 25 MB, and one with a corrupt directory are each refused with their message.
-3. (#117) Problem rows are listed with a reason in the preview and stored with their original cells. Duplicates by address and unit are flagged and kept. The same address with another unit is not a duplicate. A problem row is never one side of a duplicate.
-4. The server decides: a row the browser called usable but `mapRow` rejects is stored as a problem. A call with 201 rows, a cell over 1,000 characters without the cut, or rows past `row_total` is BAD_REQUEST.
-5. A 200-row chunk holding one 2,000-character cell, one 201-character street and one row with 20,000 characters stores those three as problems and the other 197 as usable. A cell containing a NUL character doesn't fail the chunk.
+2. (#117) A file with 1,001 data rows can't be imported and the message names the limit. A non-UTF-8 CSV, a file over 5 MB, an xlsx whose entries declare over 25 MB, and one with a corrupt directory are each refused with their message. So is an xlsx whose stored entries declare 0 but unpack to more, including many entries on the same bytes. A sheet whose widest row has 101 columns can't be imported even when its header has 5.
+3. (#117) Problem rows are listed with a reason in the preview and stored with their original cells, except that cells over 1,000 characters are cut (D5). Row numbers on screen match the file, blank rows and header included. Duplicates by address and unit are flagged and kept. The same address with another unit is not a duplicate. A problem row is never one side of a duplicate.
+4. The server decides: a row the browser called usable but `mapRow` rejects is stored as a problem. A call with 201 rows, a cell over 1,001 characters, a row over 16,000, or rows past `row_total` is BAD_REQUEST.
+5. A 200-row chunk holding one 2,000-character note, one 201-character street and one row with 20 ignored cells of 1,000 characters stores the first two as problems and the other 198 as usable. A NUL character in a cell, or a 500-character header, doesn't fail the import.
 6. Sending the same chunk twice stores its rows once. Row 1,001 fails in the database.
 7. Workers, portal users, non-members and other organizations' staff can't list, read, add or delete anything (procedure tests and pgTAP).
 
 ## Commits
 
 1. `Refresh the bulk routing plan` (main agent): this file and the epic reference.
-2. `Add the bulk routes design board` (main agent): the clickable board for the three screens and their states. Eric reviews it before commit 4.
-3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack (`supabase gen types --lang typescript --local --schema public`, then prettier).
+2. `Add the bulk routes design board` (main agent): the clickable board for the three screens and their states. Eric reviews it before any code or migration (commit 3).
+3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack once it holds this migration:
+   `devenv shell -- bash -c 'S=/tmp/claude-1002/s/150875174128/scratchpad; export PATH="$S/sbcli:$PATH"; supabase gen types --lang typescript --local --schema public > "$S/database.ts" && cp "$S/database.ts" src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
 4. `Parse and validate address files` (implementer): `package.json`, `pnpm-lock.yaml`, `src/lib/bulk-routes/*`, `src/lib/geo/address-key.ts`, unit tests. The PR records `pnpm audit`'s result.
 5. `Add bulk route procedures` (implementer): `bulk-routes.ts`, `router.ts`, the `upsert` line in the fake, procedure tests.
 6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests.
@@ -208,7 +209,8 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 
 ## Unhappy paths
 
-- **Unreadable, wrong or oversize file**: refused in the Worker with a plain message. Nothing is sent. A crash or a 30-second hang ends only the Worker.
+- **Unreadable, wrong or oversize file**: refused in the Worker with a plain message. Nothing is sent. A 30-second hang ends the Worker. A sheet with a stray cell thousands of columns out can still use up the tab's memory; nothing has been stored by then.
+- **`create` fails**: the import doesn't start, and Retry sends it again. If only the reply was lost, the first plan stays in the list as an empty "Incomplete" one that can be deleted.
 - **A chunk fails** (network, server): saving stops at that chunk and offers Retry. Rows already saved stay, and a repeat adds nothing (D7).
 - **Tab closed while saving**: the plan shows as incomplete, with Delete. The browser no longer has the file, so it can't resume.
 - **Plan deleted elsewhere while saving**: the next chunk gets NOT_FOUND and the page says the list was deleted.
@@ -233,16 +235,16 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ## Verify command
 
 ```
-devenv shell -- bash -c 'pnpm lint && pnpm check && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm db:test'
+devenv shell -- bash -c 'S=/tmp/claude-1002/s/150875174128/scratchpad; export PATH="$S/sbcli:$PATH"; pnpm lint && pnpm check && pnpm exec tsc --noEmit && LD_LIBRARY_PATH="$(cat "$S/pwlibs")" pnpm exec vitest run && pnpm db:test'
 ```
 
-`pnpm db:test` resets the local database, so only the agent that owns the local stack runs it.
+`sbcli` holds Supabase CLI 3.6.0, CI's version; devenv's 2.111.0 rejects `supabase/config.toml` and comes first unless PATH is set inside the shell. `pwlibs` is a file listing the library paths Chromium needs. `pnpm db:test` resets the local database, so only the agent that owns the local stack runs it.
 
 ## Verification
 
 The Definition of done from the workflow, plus:
 
-- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; and the size check, with one fixture whose directory sizes are edited to declare more than 25 MB.
+- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; `sourceRow` with leading and inner blank rows; `headersOf`; and the size check, with crafted fixtures: a deflated entry declaring more than 25 MB, one stored entry declaring 0, and many stored entries declaring 0 on the same bytes.
 - **Procedure tests**: cross-tenant, multi-org and per-role for all six procedures; `appendRows` re-validation, the `row_total` limit and the upsert options.
 - **pgTAP**: RLS per role and organization on both tables and both views; no access for `anon`; no UPDATE on either table and no DELETE on stops; row 1,001; a repeated row number with `on conflict do nothing`; each check; `duplicate_of_row` and the overview counts, including units and problem rows; deleting a plan deletes its stops.
 - **Running app**, first on the local stack, then once more after commit 8: import the sample, a two-sheet xlsx, a semicolon CSV and an oversize file; retry a chunk with the network cut; take the shots.
