@@ -3,21 +3,25 @@
 - **Slug / branch**: `request-alerts` / `feat/request-alerts` (PR #147)
 - **Tier**: full (migration, RLS, trusted server code, tRPC, routes and UI)
 - **Status**: draft
-- **Confidence**: 95%, because the behaviour rests on Eric's answers (Q1 to
-  Q5) and the two risky mechanisms were tried on 2026-12-21: a boot plugin
-  in a production build and in the dev server, and the claim function below
-  in a throwaway Postgres 17. The rest are agent defaults.
+- **Confidence**: 95%, because the behaviour rests on Eric's answers, and the
+  boot plugin (production build, dev server) and the claim rules (Postgres 17,
+  simulated outages of 1 to 30 hours) were tried. The rest are agent defaults.
 
 ## Original request
 
-> Issue #45: "make sure requests notify staff of new requests"
+> "Your job is to pick up and work on ALL open github issues for this
+> project. Plan each problem and assign the work to subagents so your thread is
+> kept clean for other works."
+
+This is issue #45, "make sure requests notify staff of new requests". Asked
+whether to build it, Eric said "Yes, but disabled and opt-in."
 
 ## Goal
 
-When a customer submits the public request form, office staff who opted in
-get an email with a link to the request. Nothing is sent unless the company
-turned the feature on **and** that person turned it on for themselves. No code
-or SQL on the customer's submission path changes, and the header bell stays.
+When a customer submits the public request form, office staff who opted in get
+an email with a link to the request. Nothing is sent unless the company turned
+the feature on **and** that person turned it on for themselves. No code or SQL
+on the customer's submission path changes, and the header bell stays.
 
 ## Decisions
 
@@ -32,20 +36,19 @@ or SQL on the customer's submission path changes, and the header bell stays.
 
 Agent defaults (Eric may veto them; none was named to him):
 
-- **D1**: turning emails off happens in the app. The email links to the
-  switch; there is no one-click unsubscribe.
-- **D2**: the personal switch sits in the Requests page header, because
-  dispatchers can't open Settings.
-- **D3**: build before #142 (roles). Its conversion list gains the two role
-  literals here: the opt-in policy and `claim_request_alert`.
-- **D4**: limits count per login, across all of that person's companies, and
-  count attempts, so a failed send uses up its 10 minutes too.
+- **D1**: the email links to the switch in the app; no one-click unsubscribe.
+- **D2**: the personal switch is in the Requests page header, as dispatchers
+  can't open Settings.
+- **D3**: build before #142 (roles), which then converts the two role literals
+  here: the opt-in policy and `claim_request_alert`.
+- **D4**: limits count per login, across all of that person's companies. Every
+  attempt starts a new 10-minute gap. A send known to have failed doesn't use up
+  one of the 24; a send with an unknown outcome does, as it may have arrived.
 - **D5**: an email goes out about 30 to 60 seconds after the submission.
-- **D6**: only requests still in `submitted` count, the same meaning of
-  "new" as the header bell. A request someone already handled or rejected as
-  spam is not announced.
-- **D7**: catch-ups look back 24 hours at most, including just after the
-  company switch is turned on.
+- **D6**: only requests still in `submitted` count, as in the header bell.
+- **D7**: a catch-up covers everything still new since the person's last email
+  or opt-in, however old, so no wait can drop a request. That includes requests
+  that arrived while the company switch was off.
 
 ## Open questions
 
@@ -62,64 +65,62 @@ None.
 
 ## Design refs
 
-- Mock: a clickable Design board, reviewed by Eric before any code
-  (commit 2). Its states are listed under Routes and UI.
-- Screens: `docs/requests/ui.md` ("New-request emails", and "Linking to a
-  request" gains `org`), `docs/settings/ui.md` ("Staff email alerts").
+- Mock: a clickable Design board, reviewed by Eric before any code (commit 2).
+- Screens: `docs/requests/ui.md` and `docs/settings/ui.md`.
 
 ## Layers touched
 
 - [x] Migration, RLS policies, pgTAP tests, types (`pnpm db:types`)
-- [x] `docs/database` (`tables/requests.md`, `tables/tenancy.md`, `erd.md`,
-      `README.md`, `rls.md`, an ADR)
+- [x] `docs/database`: requests, tenancy, ERD, README, `rls.md`, an ADR
 - [x] tRPC procedures, Sentry (sender failures); no middleware
 - [x] Routes, UI components, stories, tests, design record
 
-Security-gated paths touched: `supabase/migrations/**`,
-`src/integrations/trpc/**`, `src/server/**`, `src/routes/**`,
-`docs/database/rls.md`, `.env.example`.
+Security-gated: `supabase/migrations/**`, `src/integrations/trpc/**`,
+`src/server/**`, `src/routes/**`, `docs/database/rls.md`, `.env.example`.
 
 ## Changes
 
 ### Schema
 
-Migration `request_alerts`. It only adds objects, so applying it before the
-merge changes nothing.
+Migration `request_alerts` only adds objects, so it is safe before the merge.
 
 **`public.request_alert_opt_ins`**: a row means "on".
 
-- `organization_id`, `member_id` (primary key, composite FK to
-  `organization_members (organization_id, id)` on delete cascade),
-  `alerted_through timestamptz not null default now()`, `created_at`.
-- `alerted_through` is how far this person has been told, from opt-in on.
-- Grants: `revoke all` from `anon` and `authenticated`, then `select`,
-  `delete` and `insert (organization_id, member_id)` to `authenticated`.
+- `organization_id`, `member_id` (composite FK to
+  `organization_members (organization_id, id)` on delete cascade), `user_id` (FK
+  to `auth.users` on delete cascade, indexed), all three the primary key;
+  `alerted_through timestamptz not null default now()` (how far this person has
+  been told); `created_at`.
+- `user_id` keeps the opt-in with the person: deleting a login empties
+  `organization_members.user_id`, and `accept_invitation` can link a new one.
+- Grants: `revoke all` from `anon` and `authenticated`, then `select`, `delete`
+  and `insert (organization_id, member_id, user_id)` to `authenticated`.
 - One policy for all actions, `using` and `with check`:
-  `organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}'))) and member_id = private.my_member_id(organization_id)`.
+  `user_id = (select auth.uid()) and organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}'))) and member_id = private.my_member_id(organization_id)`.
 
 **`public.request_alert_attempts`**: the limits.
 
-- `user_id` (FK to `auth.users` on delete cascade) and `attempted_at`, together
-  the primary key. RLS on, no policies, `revoke all` from `anon` and
-  `authenticated`. Separate, so switching off and on doesn't reset the limit.
+- `id`, `user_id` (FK to `auth.users` on delete cascade), `attempted_at`,
+  `failed boolean not null default false`; index `(user_id, attempted_at)`. RLS
+  on, no policies, `revoke all` from `anon` and `authenticated`. Separate, so
+  switching off and on doesn't reset the limit.
 
-**`public.claim_request_alert()`** picks at most one person who is due,
-records the attempt and returns what the email needs. It is
-`security definer` because `service_role` can't read `auth.users`; only
-`service_role` may execute it (revoked from `public`, `anon` and
-`authenticated`), like `get_r2_upload_config`.
-
-It returns zero rows or one: organization and member id, email, company name,
-time zone, `request_count`, the newest request's id, `submitted_at` and
-service names in cart order, and the new `alerted_through`. In order:
+**`public.claim_request_alert()`** picks at most one person who is due, records
+the attempt and returns what the email needs. It is `security definer` because
+`service_role` can't read `auth.users`; only `service_role` may execute it
+(revoked from `public`, `anon` and `authenticated`), like
+`get_r2_upload_config`. It returns zero rows or one: attempt, organization,
+member and user id, email, company name, time zone, `request_count`, the newest
+request's id, `submitted_at` and service names in cart order, and the new
+`alerted_through`. In order:
 
 1. `pg_try_advisory_xact_lock`; return nothing if another claim holds it.
-2. `v_now := clock_timestamp()` and `v_through := v_now - interval '30 seconds'`.
-   `submitted_at` is the submission's transaction start, so after 30 seconds
-   it has committed or timed out and moving `alerted_through` can't skip it.
-3. Pick one person with the query below.
-   The extra 30 seconds on the gap cover a slow send, so two emails are never
-   less than 10 minutes apart.
+2. `v_now := clock_timestamp()` and
+   `v_through := v_now - interval '30 seconds'`. `submitted_at` is the
+   submission's transaction start, so after 30 seconds it has committed or timed
+   out and moving `alerted_through` can't skip it.
+3. Pick one person with the query below. The extra 30 seconds on the gap cover a
+   slow send, so two emails are never less than 10 minutes apart.
 4. Delete attempts older than 24 hours, insert this one, return the row.
 
 ```sql
@@ -127,58 +128,57 @@ from public.request_alert_opt_ins i
 join public.organizations o on o.id = i.organization_id
   and o.settings @> '{"request_alerts": {"enabled": true}}'
 join public.organization_members m on m.organization_id = i.organization_id
-  and m.id = i.member_id and m.status = 'active' and m.role in ('owner', 'admin', 'dispatcher')
-join auth.users u on u.id = m.user_id and u.email is not null and u.email_confirmed_at is not null
+  and m.id = i.member_id and m.user_id = i.user_id
+  and m.status = 'active' and m.role in ('owner', 'admin', 'dispatcher')
+join auth.users u on u.id = i.user_id and u.email is not null and u.email_confirmed_at is not null
 cross join lateral (
   select count(*)::integer as waiting, min(r.submitted_at) as oldest,
          (array_agg(r.id order by r.submitted_at desc, r.id desc))[1] as latest_id
   from public.requests r
   where r.organization_id = i.organization_id and r.status = 'submitted' and r.source = 'web_form'
-    and r.submitted_at > greatest(i.alerted_through, v_now - interval '24 hours')
-    and r.submitted_at <= v_through
+    and r.submitted_at > i.alerted_through and r.submitted_at <= v_through
 ) w
 where w.waiting > 0
   and not exists (select 1 from public.request_alert_attempts a
     where a.user_id = u.id and a.attempted_at > v_now - interval '10 minutes 30 seconds')
   and (select count(*) from public.request_alert_attempts a
-    where a.user_id = u.id and a.attempted_at > v_now - interval '24 hours') < 24
+    where a.user_id = u.id and not a.failed and a.attempted_at > v_now - interval '24 hours') < 24
 order by w.oldest, m.id limit 1
 ```
 
 ### Sender
 
 - **`src/server/trusted/request-alerts.ts`** (new):
-  - `requestAlertConfig()` returns `quoteEmailConfig()`'s value, or null
-    unless `NODE_ENV` is `production`, `REQUEST_ALERTS_SENDER` is `1` and
-    that config is valid (in production it already insists on `https:`).
+  - `requestAlertConfig()` returns `quoteEmailConfig()`'s value, or null unless
+    `NODE_ENV` is `production`, `REQUEST_ALERTS_SENDER` is `1` and that config
+    is valid (in production it already insists on `https:`).
   - `sendDueAlerts(config)`: claim, send, and repeat until a claim returns
-    nothing. After a successful send, set that opt-in's `alerted_through` to
-    the claimed value, only where the stored one is earlier. After a failed
-    send, change nothing: the attempt row holds that person back for 10
-    minutes, then the next claim covers the same requests plus any newer.
-  - `startRequestAlerts()`: if there is no config, return (and log one line
-    when `REQUEST_ALERTS_SENDER` is `1` but the email settings are invalid).
-    Otherwise run `sendDueAlerts` every 30 seconds on an unref'd
-    `setInterval`, skipping a tick while one is running. Every Supabase call
-    has `abortSignal(AbortSignal.timeout(10_000))`, so a hung call can't
-    block later ticks.
-  - Errors are caught per tick and go to Sentry when a run of failures
-    starts, not on every tick. They carry status codes only, never addresses.
+    nothing. By outcome (after the last two, a later claim covers the same
+    requests plus any newer):
+    - **sent** (2xx with an id): set the opt-in's `alerted_through` to the
+      claimed value, only where the stored one is earlier;
+    - **failed** (any 4xx, 500 or 503, or no connection: `ENOTFOUND`,
+      `EAI_AGAIN`, `ECONNREFUSED`): set `failed` on the attempt;
+    - **unknown** (a timeout or anything else, or a crash): change nothing.
+  - `startRequestAlerts()`: if there is no config, return (and log one line when
+    `REQUEST_ALERTS_SENDER` is `1` but the email settings are invalid).
+    Otherwise run `sendDueAlerts` every 30 seconds on an unref'd `setInterval`,
+    skipping a tick while one is running. Every Supabase call has
+    `abortSignal(AbortSignal.timeout(10_000))`, so a hung call can't block later
+    ticks.
+  - Errors are caught per tick. The first of a run goes to Sentry, codes only.
 - **`src/server/request-alerts.plugin.ts`** (new): a Nitro plugin that calls
-  `startRequestAlerts()` at boot, registered with `plugins` in the `nitro()`
-  call in `vite.config.ts`. It runs before the first request, so a restart in
-  a quiet period still sends.
-- **`src/server/request-alert-email.ts`** (new): the message and one `fetch`
-  to Resend with a 10-second timeout and no retry. `escapeHtml` is exported
-  from `src/server/quote-email.ts` and reused. Names lose line breaks and are
-  cut (company 80, service 60).
+  `startRequestAlerts()` at boot, before the first request, registered with
+  `plugins` in the `nitro()` call in `vite.config.ts`.
+- **`src/server/request-alert-email.ts`** (new): the message and one `fetch` to
+  Resend with a 10-second timeout and no retry. `escapeHtml` is exported from
+  `src/server/quote-email.ts` and reused. Names lose line breaks and are cut
+  (company 80, service 60).
 
   ```
   Subject: 3 new online requests for Evergreen Lawn
-
   Evergreen Lawn has 3 new online requests.
   Latest: Lawn mowing, Aeration, Edging +1 more. Submitted Dec 21, 2026, 2:15 p.m.
-
   Open the latest request: <origin>/requests?org=<org>&id=<request>
   Turn these emails off: <origin>/requests?org=<org>
   ```
@@ -196,10 +196,11 @@ order by w.oldest, m.id limit 1
 
 - Both new ones use `requireOrgPermission('manageRequests')` and `ctx.supabase`,
   filtered by `ctx.organizationId` and `ctx.memberId`. On is an `upsert` with
-  `ignoreDuplicates`; off is a delete.
-- `sending` is `requestAlertConfig() !== null`. `src/integrations/settings/schema.ts`: `request_alerts: { enabled }`,
-  default false, parsed and merged like the other keys. A malformed value
-  reads as off, in the app and in SQL.
+  `ignoreDuplicates` that also passes `ctx.user.id`; off is a delete.
+- `sending` is `requestAlertConfig() !== null`.
+  `src/integrations/settings/schema.ts`: `request_alerts: { enabled }`, default
+  false, parsed and merged like the other keys. A malformed value reads as off,
+  in the app and in SQL.
 
 ### Routes and UI
 
@@ -214,13 +215,12 @@ the title; under it on a phone): a bordered pill with a mail icon, the text
 | Saving                  | Toggle in its new position, disabled                      |
 | Save failed             | Toggle returns, toast "Couldn't change your email alerts" |
 | Couldn't load           | "Couldn't load email alerts" with a Try again button      |
-| Worker                  | The page's existing no-access card                        |
 
 **Company switch**, `/settings`, Online requests tab: a card directly under
 "Public request page", titled "Staff email alerts" with a `Toggle`. One line:
 "Owners, managers and dispatchers turn on their own emails on the Requests
-page." It saves at once, like the switch above it, and a save also
-invalidates `requests.alertSettings`.
+page." It saves at once, like the switch above it, and a save also invalidates
+`requests.alertSettings`.
 
 | State                    | What shows                                                             |
 | ------------------------ | ---------------------------------------------------------------------- |
@@ -237,77 +237,75 @@ invalidates `requests.alertSettings`.
 | `_authed`   | A signed-out visitor goes to `/sign-in` with `redirect` set to the page they asked for                                                                                                                                                                             |
 | `/sign-in`  | After sign-in, go to `redirect` if it is safe, otherwise `/dashboard` as today                                                                                                                                                                                     |
 
-`safeRedirectPath` (new, `src/lib/safe-redirect.ts`) accepts only a string of
-at most 2,048 characters matching
-`^/[a-z][a-z-]*(\?[\w.~%=&+-]*)?$`: one path segment and an optional query,
-which covers every `_authed` route. No second slash, dot, backslash, colon or
-encoded path can match. #46 needs `/account/…` and extends this file.
-
-The board also shows the email: one request, and a catch-up of three.
+`safeRedirectPath` (new, `src/lib/safe-redirect.ts`) accepts only a string of at
+most 2,048 characters matching `^/[a-z][a-z-]*(\?[\w.~%=&+-]*)?$`: one path
+segment and an optional query, which covers every `_authed` route. #46 needs
+`/account/…` and extends it.
 
 ### Acceptance criteria
 
 1. With either switch off, nobody is emailed. Both are off by default.
-2. Only active owners, admins and dispatchers with a confirmed login email
-   are emailed, at that login email, never `organization_members.email`.
-3. One person gets at most one email per 10 minutes and 24 per 24 hours,
-   across all their companies.
-4. A request that arrives inside the 10 minutes is covered by the next email,
-   even if no other request follows and the server restarted in between.
-5. A failed send is covered by a later email; a failed tick stops nothing.
+2. Only active owners, admins and dispatchers with a confirmed login email are
+   emailed, at that login email, never `organization_members.email`.
+3. One person gets at most one email per 10 minutes and 24 per 24 hours, across
+   all their companies.
+4. A request that has to wait, for the gap, the daily limit, an outage or a
+   restart, is covered by a later email, however long that takes.
+5. Failed sends never use up the 24. A failed tick stops nothing.
 6. The email holds no customer name, email, phone, address or notes.
-7. `portal.submit`, `submit_request` and `submit_request_cart` are unchanged.
-8. Only a server with both sender settings ever claims or sends.
-9. The emailed link opens the request in the right company, also for someone
-   who has to sign in first. An unsafe `redirect` goes to `/dashboard`.
-10. A member can read and change only their own opt-in. Nobody but the
-    service role can read attempts or call `claim_request_alert`.
+7. `portal.submit`, `submit_request` and `submit_request_cart` are unchanged,
+   and only a server with both sender settings ever claims or sends.
+8. The emailed link opens the request in the right company, also for someone who
+   has to sign in first. An unsafe `redirect` goes to `/dashboard`.
+9. A member can read and change only their own opt-in. Only the service role can
+   read attempts or call `claim_request_alert`.
 
 ## Commits
 
 1. `Refresh the request alerts plan` (main agent): this file.
-2. `Add the request alerts design board` (main agent): every state above.
-   **Stop here until Eric has reviewed it**; board and plan change together.
+2. `Add the request alerts design board` (main agent): every state above and
+   the email. **Stop here until Eric has reviewed it**; change both together.
 3. `Add request alert opt-ins and the claim function` (main agent): migration
    and `supabase/tests/request_alerts_test.sql`. Passes `pnpm db:test` first;
    applied to the hosted project only with Eric's yes for that step, then
    renamed to the assigned version.
-4. `Document request alerts and regenerate types` (main agent):
-   `docs/database`, `pnpm db:types`, and ADR 0022 "Request alerts: a polling
-   sender" (open branches claim the numbers around it; check again).
+4. `Document request alerts and regenerate types` (main agent): `docs/database`,
+   `pnpm db:types`, and ADR 0022 "Request alerts: a polling sender" (open
+   branches claim the numbers around it; check again).
 5. `Send request alerts from the production server` (implementer): the three
    server files, `vite.config.ts`, env docs, tests.
 6. `Add request alert procedures and setting` (implementer), with tests.
 7. `Return to the requested page after sign-in` (implementer), with tests.
 8. `Add the request alert switches` (implementer), `org` links and stories.
 9. `Record the request alerts design` (main agent): `ui.md` files, shots,
-   `docs/design/decisions.md`; status `implemented`.
+   `docs/design/decisions.md`; status `implemented` and this file moved to
+   `docs/plans/archive/`, before review.
 
 After the merge, Eric turns on "Confirm email", then sets
 `REQUEST_ALERTS_SENDER=1` in production.
 
 ## Unhappy paths
 
-- **Spam flood**: the honeypot, captcha and limits (5 per IP and 50 per
-  company an hour) come first. What gets through is a number in one email,
-  under the per-person limits. Customer text never reaches an email.
-- **Resend down or slow**: 10-second timeout, then a retry every 10 minutes.
-- **Sent, but we timed out or couldn't save that**: one repeat, 10 minutes on.
-- **Database down, or a restart mid-send**: a later tick tries again.
-- **Two senders by mistake, or overlapping deploys**: the claim lock lets one
-  through; the other finds nothing due.
+- **Spam flood**: honeypot, captcha and rate limits (5 per IP, 50 per company an
+  hour) come first. The rest is a number in one email; no customer text is sent.
+- **Resend refuses or can't be reached**: a retry every 10.5 minutes for as long
+  as it lasts, so the catch-up goes out within about 11 minutes of recovery.
+- **Resend times out**: attempts count, so after about 4 hours they pause until
+  the first is a day old. The catch-up can be up to 20 hours late, never lost.
+- **Resend accepts the email but answers late, every time**: the same email can
+  repeat every 10.5 minutes, up to 24 a day, until an answer arrives in time.
+- **Nonstop requests**: 24 emails can go out in about 4 hours, then none for up
+  to 20 hours, then one covering the rest. The header bell still shows them.
+- **Database down, or a restart mid-send**: a later tick tries again. With two
+  senders or overlapping deploys, the claim lock lets one through.
 - **Opt-out, demotion, removal or company switch-off while requests wait**: the
   next claim skips that person.
-- **Request deleted or handled first**: not counted; its link opens the list.
-- **Someone else signs in next**: the same page path, but only their own data.
-- **Unauthorised**: worker, portal user and non-member get `FORBIDDEN`.
-  Direct table writes are refused by RLS.
+- **Unauthorised**: `FORBIDDEN` from the procedure, and RLS on direct writes.
 
 ## Out of scope
 
-- Email for other events, digests, SMS, push, one-click unsubscribe, an alert
-  history, an opted-in count.
-- Merging the quote and invitation email settings; #142's permission keys.
+- Other events, digests, SMS, push, one-click unsubscribe, an alert history,
+  merging the quote and invitation email settings, #142's permission keys.
 
 ## Dependencies not to add
 
@@ -321,29 +319,31 @@ pnpm exec tsc --noEmit && pnpm lint && pnpm check && pnpm exec vitest run && pnp
 
 ## Verification
 
-`pnpm db:test` wipes the local database, so only the agent that owns the
-local stack runs it. The Definition of done, plus:
+`pnpm db:test` wipes the local database, so only the agent that owns the local
+stack runs it. The Definition of done, plus:
 
-- **pgTAP** (local stack and CI, never the hosted project): criteria 1 to 4
-  and 10; the 30-second and 24-hour edges; one person in two companies; the
-  24th and 25th attempt; opt-in per role, another member's row, another
-  company, and no write to `alerted_through`. The claim lock needs two
-  sessions, which pgTAP doesn't have; check it by hand with two `psql`s.
-- **Unit**: the config needs all three conditions; a failed send leaves
-  `alerted_through` alone; a failed or hung tick doesn't stop the next; the
-  message has none of a sample request's customer details, escapes HTML and
-  cuts names; `safeRedirectPath` accepts `/requests?org=…&id=…` and rejects
-  `//x`, `/\x`, `/.//x`, `/%2fx`, `https://x` and `javascript:x`.
-- **Procedures**: cross-tenant, two companies, every role, on twice, off
-  twice. The settings key parses, defaults and merges without touching others.
-- **Stories** with `play` tests for each state in the two tables.
-- **Running app**, against the local Supabase stack only: `pnpm dev` for the
-  screens and portal submissions, and the production build as the sender
-  (`NODE_ENV=production`, `REQUEST_ALERTS_SENDER=1`, an `https:` `SERVER_URL`,
-  a dummy Resend key, built with the local Supabase URL), started with a scratch `--import` file that records
-  calls to `api.resend.com` instead of sending. Check one email, a catch-up
-  after 10 minutes, a restart in between, and the link signed out and from
-  another company. The shots come from this run.
+- **pgTAP** (local stack and CI, never the hosted project): criteria 1 to 5 and
+  9; the 30-second edge; one person in two companies; the 24th and 25th unknown
+  attempt; 24 failed attempts over 5 hours, then a claim that still returns the
+  first request; opt-in per role, another member's row, another company, no
+  write to `alerted_through`; a deleted login's opt-in not passing to a new one;
+  and `service_role` updating `alerted_through` and `failed`. The claim lock
+  needs two sessions, so check it by hand with two `psql`s.
+- **Unit**: the config needs all three conditions; each outcome (2xx, 422, 429,
+  500, 503, 504, refused, timeout) writes what Sender says; a failed or hung
+  tick doesn't stop the next; the message has none of a sample request's
+  customer details, escapes HTML and cuts names; `safeRedirectPath` accepts
+  `/requests?org=…&id=…` and rejects `//x`, `/\x`, `/.//x`, `/%2fx`, `https://x`
+  and `javascript:x`.
+- **Procedures**: cross-tenant, two companies, every role, on and off twice; the
+  settings key. **Stories** with `play` tests for each state above.
+- **Running app**, local Supabase stack only: `pnpm dev` for the screens and
+  portal submissions, and the production build as the sender
+  (`NODE_ENV=production`, `REQUEST_ALERTS_SENDER=1`, an `https:` `SERVER_URL`, a
+  dummy Resend key, built with the local Supabase URL), started with a scratch
+  `--import` file that records calls to `api.resend.com` instead of sending.
+  Check one email, a catch-up after 10 minutes, a restart in between, and the
+  link signed out and from another company. The shots come from this run.
 
 ## Scope-change log
 
