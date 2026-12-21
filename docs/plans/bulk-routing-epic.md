@@ -141,7 +141,7 @@ On the plan page: drivers needed, stops not served, latest finish, total driving
 - **Reads over 1,000 rows**: PostgREST returns at most 1,000 (`max_rows` in `supabase/config.toml`), so runs read stops in pages of 500.
 - **Shared MapTiler account**: every organization uses the same keys, so 5,000 lookups a day bounds one organization and not the account. PR 2's ops note says to watch usage.
 - **Access**: every procedure uses `requireOrgPermission('manageJobs')`. When PR #142 lands, they move to its `routes.manage` key, and PR 3's runner uses the same key.
-- **Database messages**: when PR #140 has merged, run `pnpm db:messages` after any migration that raises an error.
+- **Database messages**: run `pnpm db:messages` after any migration that raises an error; CI fails until its output is committed.
 - **Decision records**: PR 3 writes its own ADR for sizing and browser-held results.
 - **Existing defect, not fixed here**: `buildVroomRequest` (`src/server/optimizer/vroom.ts:55`) leaves out both `start` and `end` for a crew route that has neither, which VROOM rejects.
 

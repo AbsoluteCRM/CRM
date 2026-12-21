@@ -49,7 +49,7 @@ Agent defaults (Eric may veto any of them):
   - `write-excel-file` 4.1.13 (MIT, dev) builds xlsx fixtures in unit tests. PR 5 uses it for exports.
 - **D3 Limits** (`src/lib/bulk-routes/limits.ts`): 100 plans per organization; files up to 5 MB; 100 columns, judged on the widest row of the sheet; 200 characters per header; 16,000 characters per stored row; 200 rows per `appendRows` call. Address fields use the property form's limits (`addressInput`, `src/integrations/trpc/properties.ts:26`): street 200, unit 100, city 100, province 60, postal code 20. Notes: 1,000. Every length is counted in code points: `[...s].length` in TypeScript, `char_length` in SQL.
 - **D4 xlsx size check.** Before parsing, the Worker calls fflate's `unzipSync` with a `filter` that adds up `Math.max(size, originalSize)` for every directory entry and returns false, so nothing is unpacked. Over 25 MB in total, the file is refused. Both numbers are needed: a deflated entry unpacks into a buffer of `originalSize`, while a stored entry unpacks `size` bytes whatever it declares. Entries that point at the same bytes are each counted, as they are each unpacked.
-- **D5 Long cells.** One bad row or header must never fail an import. Parsing cuts every cell to 1,001 characters, so a longer one is still seen as too long, and removes NUL characters, which Postgres refuses. A mapped cell past its limit makes the row a problem. A long cell in an ignored column doesn't. If a row still holds over 16,000 characters, only its ignored cells are cut, to 80 each, which always fits (8 mapped × 1,001 + 92 × 80 = 15,368). Headers are cut to 200 characters.
+- **D5 Long cells.** One bad row or header must never fail an import. Parsing removes NUL characters, which Postgres refuses, trims each cell, then cuts it to 1,001 characters, so a longer one is still seen as too long. `mapRow` measures a cell as received, before any trimming, because the cut can leave a space at the end. The procedures' zod input strips NUL from every text field too. A mapped cell past its limit makes the row a problem. A long cell in an ignored column doesn't. If a row still holds over 16,000 characters, only its ignored cells are cut, to 80 each, which always fits (8 mapped × 1,001 + 92 × 80 = 15,368). Headers are cut to 200 characters.
 - **D6 Duplicates are worked out when read, not stored.** Each usable stop stores an `address_key`. A view marks every later row with the same key as a duplicate of the lowest row number. Nothing needs recalculating when a stop changes in PR 2 or PR 5. The key is `normalizeAddress` plus the unit, so two units in one building are not duplicates.
 - **D7 Row numbers.** `row_number` counts the plan's rows from 1. The browser sends each chunk's first one, and `(plan, row_number)` is unique, so a chunk sent again after a lost reply adds nothing. `source_row` is the row in the user's own file, header and blank rows included, as Excel numbers it. The screens show `source_row`.
 - **D8 Row values.** Packages: a whole number from 0 to 10,000; blank means 1. Minutes: 0 to 480, rounded; blank means "use the run's default". Anything else makes the row a problem. The country is one choice for the plan, defaulting to the organization's; Country columns are ignored.
@@ -70,7 +70,7 @@ Agent defaults (Eric may veto any of them):
 
 ## Design refs
 
-- Mock: a clickable board (commit 2), built from [Routes and UI](#routes-and-ui), shown to Eric as a Design artifact and kept in `docs/bulk-routes/boards/`.
+- Mock: clickable boards (commit 2), built from [Routes and UI](#routes-and-ui), shown to Eric as a Design artifact and kept in `docs/bulk-routes/boards/`.
 - Screens: new `docs/bulk-routes/ui.md` with "Bulk routes", "New from a file" and "Plan"; a row in `docs/design/README.md`; an entry in `docs/design/decisions.md`.
 
 ## Layers touched
@@ -119,7 +119,15 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 - `src/lib/bulk-routes/`, used by the browser and the server, with no Node or DOM APIs except in the Worker:
   - `limits.ts`: D3's constants and `charLength`.
-  - `parse.ts`: `parseCsv(bytes)` and `parseXlsx(bytes)` return `[{ name, rows: [{ sourceRow, cells }], rowCount, blankRows, width }]`, one per sheet. Blank rows are dropped after numbering (both libraries return them, so the index gives `sourceRow`), and so are trailing blank columns. Rows are cut off after 1,001 and at 100 columns, while `rowCount` (rows that aren't blank), `blankRows` and `width` describe the whole sheet. CSV is decoded with `TextDecoder('utf-8', { fatal: true })`, which also drops a BOM. Dates become `YYYY-MM-DD`. Cells are cut and cleaned as D5 says.
+  - `parse.ts`: `parseCsv(bytes)` and `parseXlsx(bytes)` return `[{ name, rows: [{ sourceRow, cells }], rowCount, blankRows, width }]`, one per sheet, built by one shared function so both formats behave the same:
+    - Blank rows are kept until rows are numbered, which gives `sourceRow`, then dropped. `blankRows` counts those before the last row with content; trailing ones are not counted.
+    - `width` is the sheet's last column with content in any row, heading included. Every row is cut to it, so trailing blank columns go per sheet, never per row. An unnamed column with content stays. Short CSV rows stay short, and `mapRow` reads missing cells as blank.
+    - Rows are cut off after 1,001 and at 100 columns, while `rowCount` (rows that aren't blank) and `width` describe the whole sheet. Dates become `YYYY-MM-DD`. Cells are cleaned as D5 says.
+    - CSV is decoded with `TextDecoder('utf-8', { fatal: true })`, which also drops a BOM.
+  - `delimiter.ts`: `delimiterOf(text)`, a first pass. papaparse counts a blank line as a one-field row when it guesses, so a short two-column semicolon file parses as one column when blank rows are kept.
+    - Guess with leading blank lines removed, `skipEmptyLines: 'greedy'` and `preview: 10`; the full parse then names that delimiter and keeps blank rows.
+    - A first row that is one cell holding an `address` heading means a one-column list, even when its addresses hold unquoted commas. It is parsed with `Papa.RECORD_SEP`, which doesn't occur in the text.
+    - When papaparse can't guess (`UndetectableDelimiter`), use whichever of comma, semicolon, tab and `|` splits the first row into the most fields, or one column when none does.
   - `parse.worker.ts`: receives the bytes, calls `parse.ts`, posts back the sheets or a refusal. It types its own `self`, because `tsconfig.json` has no `WebWorker` lib.
   - `columns.ts`: the roles, header synonyms, `detectMapping(headers)`, and `headersOf(rows, firstRowIsHeader)`, which cuts headers to 200 characters and names blank ones "Column C".
   - `rows.ts`: `mapRow(cells, headers, mapping, country)` returns a stop or a reason, and `packRow` applies D5's 16,000 rule before sending. The preview and the server call the same `mapRow`; the server's answer is the one stored.
@@ -140,7 +148,7 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 When several headers match one role, the first column wins, except for `address`: with a City column a street header (street, address 1, address line 1, line 1) wins, and without one a full-address header wins.
 
-- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields and notes), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "This row has more columns than the header" (only when an extra cell isn't blank). A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
+- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields and notes), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "This row has more columns than the header" (a CSV row with content past the heading's last field; xlsx rows are always full width). A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
 
 ### Procedures
 
@@ -186,9 +194,9 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 
 ### Acceptance criteria
 
-1. (#117) A comma CSV, a semicolon CSV, a CSV with a BOM and an xlsx with two sheets all import. Common headers map on their own, and unknown ones start as Ignore.
+1. (#117) A comma CSV, a semicolon CSV (including two columns with 5 rows and a final newline, or with a blank line near the top), a one-column list whose addresses hold commas, a CSV with a BOM and an xlsx with two sheets all import. Common headers map on their own, and unknown ones start as Ignore.
 2. (#117) A file with 1,001 data rows can't be imported and the message names the limit. A non-UTF-8 CSV, a file over 5 MB, an xlsx whose entries declare over 25 MB, and one with a corrupt directory are each refused with their message. So is an xlsx whose stored entries declare 0 but unpack to more, including many entries on the same bytes. A sheet whose widest row has 101 columns can't be imported even when its header has 5.
-3. (#117) Problem rows are listed with a reason in the preview and stored with their original cells, except that cells over 1,000 characters are cut (D5). Row numbers on screen match the file, blank rows and header included. Duplicates by address and unit are flagged and kept. The same address with another unit is not a duplicate. A problem row is never one side of a duplicate.
+3. (#117) Problem rows are listed with a reason in the preview and stored with their original cells, with two exceptions (D5): a cell over 1,000 characters is cut, and in a row over 16,000 characters the ignored cells are cut to 80. Row numbers on screen match the file, blank rows and header included. Duplicates by address and unit are flagged and kept. The same address with another unit is not a duplicate. A problem row is never one side of a duplicate.
 4. The server decides: a row the browser called usable but `mapRow` rejects is stored as a problem. A call with 201 rows, a cell over 1,001 characters, a row over 16,000, or rows past `row_total` is BAD_REQUEST.
 5. A 200-row chunk holding one 2,000-character note, one 201-character street and one row with 20 ignored cells of 1,000 characters stores the first two as problems and the other 198 as usable. A NUL character in a cell, or a 500-character header, doesn't fail the import.
 6. Sending the same chunk twice stores its rows once. Row 1,001 fails in the database.
@@ -197,7 +205,7 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ## Commits
 
 1. `Refresh the bulk routing plan` (main agent): this file and the epic reference.
-2. `Add the bulk routes design board` (main agent): the clickable board for the three screens and their states. Eric reviews it before any code or migration (commit 3).
+2. `Add the bulk routes design boards` (main agent): `docs/bulk-routes/boards/*.dc.html`, one per screen and per state listed above, linked to each other so the whole flow can be clicked, with a shot of each in `docs/bulk-routes/shots/`. `docs/bulk-routes/ui.md` gets a spec section per board: purpose, route, who may use it, layout, states, interactions, and what each control sends or reads. `docs/design/decisions.md` gets dated entries with Eric's reasons. No explanatory sub-text in the UI. The same boards go to Eric as a Design artifact, and he reviews them before any code or migration (commit 3).
 3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack once it holds this migration:
    `devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; supabase gen types --lang typescript --local --schema public > src/types/database.ts.tmp && mv src/types/database.ts.tmp src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
 4. `Parse and validate address files` (implementer): `package.json`, `pnpm-lock.yaml`, `src/lib/bulk-routes/*`, `src/lib/geo/address-key.ts`, unit tests. The PR records `pnpm audit`'s result.
@@ -205,7 +213,7 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests.
 7. `Add the 300-row sample list` (main agent): `docs/bulk-routes/sample-300.csv`, generated. Real Calgary numbered streets and avenues with a quadrant, plausible house numbers, no names or phones, and a few deliberate problems (a blank street, a bad quantity, two duplicates).
 8. `Apply the bulk route plans migration` (main agent), **only after Eric's yes**: compare `list_migrations` with main plus this branch and open PRs, `apply_migration`, rename the file to the assigned version, run the advisors, `pnpm db:types`.
-9. `Record the bulk routes design` (main agent): shots from the running app, `docs/bulk-routes/ui.md`, design README and decisions, status `implemented`.
+9. `Record the bulk routes design` (main agent): shots from the running app beside the boards', `docs/bulk-routes/ui.md` brought in line with what was built, the design README row, status `implemented`, and this file moved to `docs/plans/archive/` with the links to and from it fixed.
 
 ## Unhappy paths
 
@@ -235,10 +243,10 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ## Verify command
 
 ```
-devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; pnpm lint && pnpm check && pnpm exec tsc --noEmit && LD_LIBRARY_PATH="${CHROMIUM_LIBS:-$LD_LIBRARY_PATH}" pnpm exec vitest run && pnpm db:test'
+devenv shell -- bash -c 'unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_SERVICE_ROLE_KEY; export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; pnpm lint && pnpm check && pnpm exec tsc --noEmit && LD_LIBRARY_PATH="${CHROMIUM_LIBS:-$LD_LIBRARY_PATH}" pnpm exec vitest run && pnpm db:test'
 ```
 
-Both variables are optional. Export `SUPABASE_CLI_DIR` (a directory holding CLI 3.6.0, CI's version) while devenv's CLI, 2.111.0 today, rejects `supabase/config.toml`, and `CHROMIUM_LIBS` (a library path list) where Playwright's Chromium can't find its system libraries.
+The Supabase variables are unset because the dev shell can export the hosted project's values, and tests must not reach it. The other two variables are optional. Export `SUPABASE_CLI_DIR` (a directory holding CLI 3.6.0, CI's version) while devenv's CLI, 2.111.0 today, rejects `supabase/config.toml`, and `CHROMIUM_LIBS` (a library path list) where Playwright's Chromium can't find its system libraries.
 
 `pnpm db:test` resets the local database, so only the agent that owns the local stack runs it.
 
@@ -246,7 +254,7 @@ Both variables are optional. Export `SUPABASE_CLI_DIR` (a directory holding CLI 
 
 The Definition of done from the workflow, plus:
 
-- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; `sourceRow` with leading and inner blank rows; `headersOf`; and the size check, with crafted fixtures: a deflated entry declaring more than 25 MB, one stored entry declaring 0, and many stored entries declaring 0 on the same bytes.
+- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; `delimiterOf` on short two-column semicolon files (5 and 8 rows with a final newline, and a blank line at line 5), semicolon files with commas in the cells, one-column files with no commas, quoted commas and unquoted commas, and files where the guess fails; `sourceRow`, `blankRows` and `width` with leading, inner and trailing blank rows and columns, the same table giving the same result as CSV and xlsx; a cell with a space at position 1,001; `headersOf`; and the size check, with crafted fixtures: a deflated entry declaring more than 25 MB, one stored entry declaring 0, and many stored entries declaring 0 on the same bytes.
 - **Procedure tests**: cross-tenant, multi-org and per-role for all six procedures; `appendRows` re-validation, the `row_total` limit and the upsert options.
 - **pgTAP**: RLS per role and organization on both tables and both views; no access for `anon`; no UPDATE on either table and no DELETE on stops; row 1,001; a repeated row number with `on conflict do nothing`; each check; `duplicate_of_row` and the overview counts, including units and problem rows; deleting a plan deletes its stops.
 - **Running app**, first on the local stack, then once more after commit 8: import the sample, a two-sheet xlsx, a semicolon CSV and an oversize file; retry a chunk with the network cut; take the shots.
