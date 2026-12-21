@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `auth-guard-tests` / `chore/auth-guard-tests`
 - **Tier**: full (touches `src/integrations/organization/**`, a security-gated path)
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 95%. The scope is user-approved. The refactor, the fake client and the stories most likely to go wrong ran in a throwaway copy of `b4a63f5` on 2026-12-21; the sources they touch are unchanged on `origin/main` since.
 
 ## Original request
