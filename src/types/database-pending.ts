@@ -29,7 +29,11 @@ type QuoteMessageRow = {
   sender_kind: string
 }
 
-type IssuedLink = { token: string; token_id: string }
+type IssuedLink = {
+  recipient_email: string
+  token: string
+  token_id: string
+}
 
 export type PendingFunctions = {
   portal_token_accept_quote: {

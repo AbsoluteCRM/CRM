@@ -109,7 +109,9 @@ async function deliver(ctx: DeliverCtx, quoteId: string, retry: boolean) {
       code: 'PRECONDITION_FAILED',
       message: 'Client or organization is unavailable.',
     })
-  const email = quoteRecipient(recipient.email)
+  // Refuses a send with no usable address before anything changes. The
+  // address emailed is the one the database records, returned with the link.
+  quoteRecipient(recipient.email)
   // The database makes the link as this staff member (ADR 0020); the raw
   // token goes only into the email, never back to the caller.
   const result = await issueQuoteLink({
@@ -120,14 +122,14 @@ async function deliver(ctx: DeliverCtx, quoteId: string, retry: boolean) {
     issuedIpHash: auditIpHash(ctx.headers),
   })
   if (result.error) throw dbError(result.error)
-  const { token, tokenId } = result.data
+  const { token, tokenId, recipientEmail } = result.data
   const outcome = await sendQuoteEmail(config, {
     organization: organization.data.name,
     organizationEmail: organization.data.email,
     number: quote.number,
     title: quote.title,
     validUntil: quote.valid_until ?? '',
-    email,
+    email: recipientEmail,
     token,
     tokenId,
   })

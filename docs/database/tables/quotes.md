@@ -189,9 +189,12 @@ Starting a quote never creates a client. A request's quote can stay without one 
 `draft`, `sent`, `declined` or `expired` (check `quotes_client_required`); a
 property needs a client (`quotes_property_needs_client`).
 
-- `send_quote_as` emails `private.quote_recipient_email`: the client's email,
-  or the request's `contact_email` when the quote has no client. The address
-  is kept on the link (`quote_share_tokens.recipient_email`).
+- `private.quote_recipient_email` chooses the recipient: the client's email,
+  or else the request's `contact_email`; whitespace of any kind counts as no
+  address. `send_quote_as` and `rotate_quote_token_as` read it once, keep it
+  on the link (`quote_share_tokens.recipient_email`) and return it, and the
+  server emails that value and no other. If it isn't a valid address the
+  delivery is recorded as failed.
 - `portal_token_accept_quote` and `record_phone_approval` attach the client in
   the same update that moves the
   quote to `approved` (the only change `quote_before_update` allows on a sent
@@ -229,10 +232,10 @@ member's id and checks that it is an active owner, admin or dispatcher of
 the org (`P0002` otherwise). The database makes the token (32 random bytes,
 hex), stores only its SHA-256 hex, and returns the raw token once.
 
-| Function                                                                          | Purpose                                                                                                                                                                                                            |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `send_quote_as(organization_id, quote_id, actor_user_id, issued_ip_hash)`         | Draft → sent, with `send_quote`'s checks (`55000`) and optional-selection clearing. Inserts the link with `issued_by`, `recipient_email` and `issued_ip_hash` (`23514` if not 64 hex). Returns `(token_id, token)` |
-| `rotate_quote_token_as(organization_id, quote_id, actor_user_id, issued_ip_hash)` | Resend, as `rotate_quote_token`. Returns `(token_id, token)`                                                                                                                                                       |
+| Function                                                                          | Purpose                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `send_quote_as(organization_id, quote_id, actor_user_id, issued_ip_hash)`         | Draft → sent, with `send_quote`'s checks (`55000`) and optional-selection clearing. Inserts the link with `issued_by`, `recipient_email` and `issued_ip_hash` (`23514` if not 64 hex). Returns `(token_id, token, recipient_email)` |
+| `rotate_quote_token_as(organization_id, quote_id, actor_user_id, issued_ip_hash)` | Resend, as `rotate_quote_token`. Returns `(token_id, token, recipient_email)`                                                                                                                                                       |
 
 `send_quote` sends to the client's email, or the request's when the quote has
 no client yet. It clears selected optional lines while the quote is still a
@@ -300,7 +303,7 @@ code once and exists only in the email.
 | `delivery_attempts`                        | `integer`               | Starts at 1; a resend adds 1                                |
 | `resend_message_id`, `last_delivery_error` | `text`                  | From the email provider                                     |
 | `issued_by`                                | `uuid`                  | FK → `auth.users`, on delete set null. Indexed. The sender  |
-| `recipient_email`                          | `text`                  | The address the link was emailed to                         |
+| `recipient_email`                          | `text`                  | The address recorded for this link, and the one emailed     |
 | `issued_ip_hash`                           | `text`                  | Keyed hash of the sender's network (64 hex). Not readable   |
 
 A partial unique index allows one live (unrevoked) token per quote. RLS: office

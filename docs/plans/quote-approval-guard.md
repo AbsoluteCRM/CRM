@@ -4,7 +4,7 @@
 - **Tier**: full. It changes schema, functions and grants, trusted server
   code, tRPC procedures, the public `/q/$token` route and staff UI.
 - **Status**: approved. Built; D1 approved 2026-12-21. Not `implemented`
-  until the migration is applied to the hosted project (Commits step 4).
+  until the migration is applied to the hosted project (Commits step 1).
 - **Confidence**: 90%. The approach (option 2) is the user's choice, D1 is
   approved, and the facts below were read from the repo and from the live
   database (`pg_get_functiondef`, `pg_proc.proacl`, `information_schema`
@@ -384,7 +384,8 @@ grant listed. Every `raise` message is plain client-safe text (PR #140's
 convention).
 
 **This migration drops nothing and changes no existing function body or
-grant except the two revokes in (10) and the trigger in (3).** The five old
+grant except the two revokes in (10), the trigger in (3) and
+`private.quote_recipient_email` (in (5)).** The five old
 signatures and `portal_token_post_message` stay as they are until the
 contract PR.
 
@@ -458,7 +459,7 @@ rows stay null.
 ```
 public.send_quote_as(p_organization_id uuid, p_quote_id uuid,
                      p_actor_user_id uuid, p_issued_ip_hash text default null)
-returns table (token_id uuid, token text)
+returns table (token_id uuid, token text, recipient_email text)
 security definer; grant execute to service_role only
 ```
 
@@ -479,10 +480,16 @@ security definer; grant execute to service_role only
 - Token: `v_token := encode(extensions.gen_random_bytes(32), 'hex')`;
   insert `token_hash = encode(extensions.digest(v_token, 'sha256'), 'hex')`,
   `issued_by = p_actor_user_id`, `recipient_email = recipient`,
-  `issued_ip_hash = p_issued_ip_hash`. Return `(id, v_token)`. The raw token
-  is never stored. Its hash matches Node's
+  `issued_ip_hash = p_issued_ip_hash`. Return `(id, v_token, recipient)`.
+  The raw token is never stored. Its hash matches Node's
   `createHash('sha256').update(token)` over the same hex string, so the
   existing `tokenHash()` in trusted code keeps working.
+
+- **One read chooses the recipient.** The returned `recipient_email` is the
+  value stored on the link, and the server emails that and nothing it read
+  itself. `private.quote_recipient_email` is replaced so that whitespace of
+  any kind (not only spaces) counts as no address and falls back to the
+  request's contact email there.
 
 **6. `rotate_quote_token_as`** (new; `rotate_quote_token(uuid, text)`
 untouched): same parameters, return shape and actor check as
@@ -560,12 +567,14 @@ private.client_for_request(org, q.request_id))`, update status to
   `authenticated` with an explicit role check, so it needs an entry in the
   accepted advisor findings in `docs/database/rls.md` (follow-up, below).
 
-**12. `client_portal_users` guard**: trigger `before insert or update` →
+**12. `client_portal_users` guard**: trigger `after insert or update` →
 `private.client_portal_user_not_member()` (`security definer`, empty
 `search_path`, no grants): raise `42501` (`a team member can't be a portal
 customer of their own company`) if `new.user_id` has any
 `organization_members` row (any status) in `new.organization_id`. It
-applies to every role, `service_role` and the owner included. Live data
+applies to every role, `service_role` and the owner included. It runs after
+the row so that row-level security refuses an outsider first; a `before`
+trigger would tell any signed-in user who belongs to a company. Live data
 and the three pgTAP fixtures have no conflicting rows. The staff INSERT
 policy and its missing `granted_by` stay as they are: with (10), a portal
 row grants no approval power, so a dispatcher adding a second account gains
@@ -758,10 +767,11 @@ z.enum(['customer_link','customer_account','staff_phone']).nullable()`,
   (the fetch `Request`'s headers), so the call sites type-check unchanged.
 - `deliver()` calls `issueQuoteLink` with `actorUserId: ctx.user.id`,
   `organizationId: ctx.organizationId`, `issuedIpHash:
-auditIpHash(ctx.headers)`, instead of `ctx.supabase.rpc`. The rest
-  (config and recipient checks before minting, email, delivery recording)
-  is unchanged. This is the new service-role use from a tRPC procedure,
-  recorded in `docs/database/README.md` and ADR 0020 (Commits, step 3).
+auditIpHash(ctx.headers)`, instead of `ctx.supabase.rpc`. The config and
+  recipient checks before minting stay, but only as a gate: the email goes to
+  the `recipient_email` the mint returned, and an invalid one is recorded as
+  a failed delivery. This is the new service-role use from a tRPC procedure,
+  recorded in `docs/database/README.md` and ADR 0020 (Docs).
 - `quotes.get` adds to `QUOTE_COLUMNS`: `approved_by_user_id, approved_via,
 approval_note, approval_user_agent, approval_staff_session,
 approval_same_network`, and to `DELIVERY_COLUMNS`: `recipient_email`. It
@@ -950,12 +960,12 @@ Stories with `play` tests (all under `src/components/`):
 
 ## Commits
 
-Built (steps 1 to 3, 5 and 6 of the original split): the plan; the
-migration, pgTAP files, seed and `docs/database`; trusted code, public
-server functions and procedures; phone approval and approval source UI with
-stories; then the merge of `main`. Left:
+Built: the plan; the migration, pgTAP files, seed and `docs/database`;
+trusted code, public server functions and procedures; phone approval and
+approval source UI with stories; the merges of `main`; the database messages;
+and the screens in `docs/quotes/ui.md`. Left:
 
-4. Apply the migration and replace the pending types (**main agent only**,
+1. Apply the migration and replace the pending types (**main agent only**,
    needs the user's yes). Until then `src/types/database-pending.ts` stands
    in for the generated types (Scope-change log). In this order:
    1. Compare `list_migrations` with `supabase/migrations/`. Expect
@@ -980,12 +990,7 @@ stories; then the merge of `main`. Left:
    7. `pnpm typecheck`: any difference between the pending and the
       generated types shows here. Fix the callers, never the generated
       file.
-5. `Record quote approval screens`: `docs/quotes/ui.md` section and shots,
-   after step 4, because the running app needs the migration applied.
-6. `Regenerate database messages` (only if PR #140 merges first): merge
-   `main`, run `pnpm db:messages` and commit `messages.gen.ts`, so the new
-   `raise` messages (D4, (11), (12)) are listed. Otherwise #140 does it.
-7. Follow-ups that touch PR #126's files, done in this PR only if #126 has
+2. Follow-ups that touch PR #126's files, done in this PR only if #126 has
    merged first (merge `main` in), otherwise as a small docs PR right after:
    `docs/database/rls.md` (accepted advisor finding for
    `record_phone_approval`; `send_quote_as`/`rotate_quote_token_as`
@@ -1150,7 +1155,7 @@ contract PR flips it.
 ## Follow-ups (not built here)
 
 - **`docs/database/rls.md`, after PR #126 merges** (it is #126's file;
-  Commits step 9 has the detail): accepted-advisor entries for the seven
+  Commits step 2 has the detail): accepted-advisor entries for the seven
   new public `security definer` functions (`send_quote_as`,
   `rotate_quote_token_as`, `portal_token_view_quote`,
   `portal_token_accept_quote`, `portal_token_decline_quote`,
@@ -1227,3 +1232,4 @@ The workflow's Definition of done, plus:
 | 2026-12-11 | Q-E built here: `portal_token_post_customer_message` refuses active members of the quote's company, and `/q` hides the composer for them; the contract PR also drops `portal_token_post_message(text, text, uuid)`                                                                                                                                                       | The user's answer to Q-E ("block it"), approved with the build.                                                                                                                                                                 |
 | 2026-12-11 | Build: `src/types/database-pending.ts` types the new columns, enum and functions, merged in by `database-client.ts`, instead of commit 4's regeneration; `NullableArgs` also lists `portal_token_post_customer_message: 'p_session_user_id'` (Q-E); the sent-quote stories with and without the permission are in `RequestWorkspace.stories.tsx`, where the button lives | `pnpm db:types` reads the remote, which doesn't have the migration, and agents don't apply migrations or hand-edit `src/types/database.ts`. After the main agent applies the migration and regenerates, delete the pending file |
 | 2026-12-21 | `main` merged: the ADR is renumbered 0019 to 0020 and the migration renamed to `20261222000000_quote_approval_guard.sql`; no design change                                                                                                                                                                                                                               | `main` took ADR 0019 and added migrations after the old version                                                                                                                                                                 |
+| 2026-12-21 | Security review: the mint functions return the address they recorded and the server emails only that; `private.quote_recipient_email` ignores all whitespace; `client_portal_user_not_member` runs after the row; link acceptance reads the session user's membership once                                                                                               | A changed or blank client email could make the record name the customer while the link went elsewhere; the trigger's message told outsiders who is a member                                                                     |

@@ -186,6 +186,63 @@ insert into _tap (line) select ok(
   (select is_selected from public.quote_line_items where quote_id = pg_temp.id('rollback') and is_optional),
   'a failed send restores the optional selection');
 
+-- One read picks the address: the functions return what they recorded --------------------------
+-- Whitespace of any kind (here a tab and a no-break space) is no address, so
+-- the request's contact email is used.
+select set_config('role', 'postgres', true);
+insert into public.requests (organization_id, service_id, contact_name, contact_email, address)
+values (pg_temp.id('org-a'), pg_temp.id('service'), 'Blank Prospect', 'approval-blank@test.local', '3 Blank St');
+insert into public.clients (organization_id, display_name, email)
+values (pg_temp.id('org-a'), 'Blank Client', E'\t\u00a0\u2003\n');
+insert into _ids select 'client-blank', id from public.clients
+where organization_id = pg_temp.id('org-a') and display_name = 'Blank Client';
+insert into public.quotes (organization_id, client_id, request_id, title, valid_until, revision)
+select pg_temp.id('org-a'), pg_temp.id('client-blank'), id, 'blank-email', current_date + 7, 1
+from public.requests where organization_id = pg_temp.id('org-a') and contact_name = 'Blank Prospect';
+insert into public.quotes (organization_id, client_id, title, valid_until)
+values (pg_temp.id('org-a'), pg_temp.id('client-blank'), 'no-email', current_date + 7);
+insert into _ids select title, id from public.quotes
+where organization_id = pg_temp.id('org-a') and title in ('blank-email', 'no-email');
+insert into public.quote_line_items (organization_id, quote_id, position, description, quantity, unit_price_cents)
+values (pg_temp.id('org-a'), pg_temp.id('blank-email'), 1, 'Required', 1, 10000),
+  (pg_temp.id('org-a'), pg_temp.id('no-email'), 1, 'Required', 1, 10000);
+create temp table _sent (key text primary key, token_id uuid, recipient text);
+grant all on _sent to service_role;
+
+select set_config('role', 'service_role', true);
+insert into _sent
+select 'send', s.token_id, s.recipient_email
+from public.send_quote_as(pg_temp.id('org-a'), pg_temp.id('blank-email'), '00000000-0000-0000-0000-000000000aa3', null) s;
+insert into _sent
+select 'rotate', s.token_id, s.recipient_email
+from public.rotate_quote_token_as(pg_temp.id('org-a'), pg_temp.id('blank-email'), '00000000-0000-0000-0000-000000000aa3', null) s;
+insert into _tap (line) select throws_ok(
+  format($$select * from public.send_quote_as(%L, %L, %L, null)$$,
+    pg_temp.id('org-a'), pg_temp.id('no-email'), '00000000-0000-0000-0000-000000000aa3'),
+  '55000', 'the client has no email address', 'a whitespace-only email with no fallback can''t be sent to');
+
+select set_config('role', 'postgres', true);
+insert into _tap (line)
+select ok(
+  s.recipient = 'approval-blank@test.local' and t.recipient_email = s.recipient,
+  s.key || ' returns the address it recorded, the request''s for a whitespace-only client email')
+from _sent s join public.quote_share_tokens t on t.id = s.token_id;
+insert into _tap (line) select is((select count(*) from _sent), 2::bigint, 'both links returned a recipient');
+
+-- A resend with no address left refuses before revoking the live link.
+update public.requests set contact_email = E'\u00a0\u00a0\u00a0'
+where organization_id = pg_temp.id('org-a') and contact_name = 'Blank Prospect';
+select set_config('role', 'service_role', true);
+insert into _tap (line) select throws_ok(
+  format($$select * from public.rotate_quote_token_as(%L, %L, %L, null)$$,
+    pg_temp.id('org-a'), pg_temp.id('blank-email'), '00000000-0000-0000-0000-000000000aa3'),
+  '55000', 'the client has no email address', 'a resend with no address is refused');
+select set_config('role', 'postgres', true);
+insert into _tap (line) select is(
+  (select count(*) from public.quote_share_tokens where quote_id = pg_temp.id('blank-email') and revoked_at is null),
+  1::bigint, 'a refused resend keeps the live link');
+select set_config('role', 'service_role', true);
+
 -- Rotation -------------------------------------------------------------------------------------
 select set_config('role', 'service_role', true);
 insert into _tok (key, token_id, token)

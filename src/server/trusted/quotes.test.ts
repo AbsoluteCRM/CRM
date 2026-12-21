@@ -197,7 +197,11 @@ describe('trusted quote token boundary', () => {
 describe('issueQuoteLink', () => {
   const orgId = '0198f0a0-0000-7000-8000-0000000000b1'
   const quoteId = '0198f0a0-0000-7000-8000-0000000000c1'
-  const link = { token_id: id, token: 'c'.repeat(64) }
+  const link = {
+    token_id: id,
+    token: 'c'.repeat(64),
+    recipient_email: 'pat@example.com',
+  }
   const input = {
     organizationId: orgId,
     quoteId,
@@ -209,7 +213,11 @@ describe('issueQuoteLink', () => {
   it('mints through send_quote_as as the acting staff member', async () => {
     state.rpc.mockResolvedValue({ data: [link], error: null })
     await expect(issueQuoteLink(input)).resolves.toEqual({
-      data: { tokenId: id, token: link.token },
+      data: {
+        tokenId: id,
+        token: link.token,
+        recipientEmail: 'pat@example.com',
+      },
       error: null,
     })
     expect(state.rpc).toHaveBeenCalledWith('send_quote_as', {

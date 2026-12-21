@@ -173,20 +173,46 @@ comment on column public.quote_share_tokens.issued_ip_hash is
 grant select (issued_by, recipient_email) on public.quote_share_tokens to authenticated;
 
 ------------------------------------------------------------------------------
+-- The one place a quote's recipient is chosen
+------------------------------------------------------------------------------
+
+-- As before, but whitespace of any kind (not only spaces) is no address, so a
+-- blank client email falls back to the request's contact email here rather
+-- than being recorded as the recipient.
+create or replace function private.quote_recipient_email(p_org uuid, p_quote_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    nullif(btrim(c.email, w.chars), ''),
+    nullif(lower(btrim(r.contact_email, w.chars)), ''))
+  from public.quotes q
+  cross join (select E' \t\n\u000B\f\r\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF' as chars) w
+  left join public.clients c on c.organization_id = q.organization_id and c.id = q.client_id
+  left join public.requests r on r.organization_id = q.organization_id and r.id = q.request_id
+  where q.organization_id = p_org and q.id = p_quote_id
+$$;
+
+------------------------------------------------------------------------------
 -- Link minting (service role; the acting staff member is passed explicitly)
 ------------------------------------------------------------------------------
 
 -- Sends a draft, as send_quote does, but makes the link token itself: 32
 -- random bytes, hex. Only its SHA-256 is stored; the raw token is returned
--- once, to trusted server code, which emails it. auth.uid() is null under
--- the service role, so the actor's active office membership is checked here.
+-- once, to trusted server code, which emails it to the recipient_email
+-- returned with it: the address recorded on the link, read once. auth.uid()
+-- is null under the service role, so the actor's active office membership is
+-- checked here.
 create function public.send_quote_as(
   p_organization_id uuid,
   p_quote_id uuid,
   p_actor_user_id uuid,
   p_issued_ip_hash text default null
 )
-returns table (token_id uuid, token text)
+returns table (token_id uuid, token text, recipient_email text)
 language plpgsql
 security definer
 set search_path = ''
@@ -272,7 +298,7 @@ begin
   returning id into v_token_id;
 
   perform private.sync_request_status(q.organization_id, q.request_id);
-  return query select v_token_id, v_token;
+  return query select v_token_id, v_token, recipient;
 end;
 $$;
 
@@ -284,7 +310,7 @@ create function public.rotate_quote_token_as(
   p_actor_user_id uuid,
   p_issued_ip_hash text default null
 )
-returns table (token_id uuid, token text)
+returns table (token_id uuid, token text, recipient_email text)
 language plpgsql
 security definer
 set search_path = ''
@@ -292,6 +318,7 @@ as $$
 declare
   q public.quotes;
   old_t public.quote_share_tokens;
+  recipient text;
   v_token text;
   v_token_id uuid;
 begin
@@ -312,6 +339,12 @@ begin
   if q.status <> 'sent' then
     raise exception 'only a sent quote can be resent' using errcode = '55000';
   end if;
+  -- Read once: recorded on the new link and returned to be emailed. Checked
+  -- before the live link is revoked.
+  recipient := private.quote_recipient_email(q.organization_id, q.id);
+  if recipient is null then
+    raise exception 'the client has no email address' using errcode = '55000';
+  end if;
 
   select * into old_t from public.quote_share_tokens t
   where t.organization_id = q.organization_id and t.quote_id = q.id and t.revoked_at is null
@@ -328,10 +361,10 @@ begin
      issued_by, recipient_email, issued_ip_hash)
   values (q.organization_id, q.id, encode(extensions.digest(v_token, 'sha256'), 'hex'),
           old_t.expires_at, old_t.delivery_attempts + 1,
-          p_actor_user_id, private.quote_recipient_email(q.organization_id, q.id), p_issued_ip_hash)
+          p_actor_user_id, recipient, p_issued_ip_hash)
   returning id into v_token_id;
 
-  return query select v_token_id, v_token;
+  return query select v_token_id, v_token, recipient;
 end;
 $$;
 
@@ -435,7 +468,8 @@ declare
   t record;
   q public.quotes;
   client uuid;
-  staff_session boolean := false;
+  member_status public.member_status;
+  staff_session boolean;
   same_network boolean;
 begin
   select * into t from private.resolve_quote_token(p_token_hash, '{sent}');
@@ -443,25 +477,18 @@ begin
     raise exception 'quote not found' using errcode = 'P0002';
   end if;
 
-  if p_session_user_id is not null and exists (
-    select 1 from public.organization_members m
-    where m.organization_id = t.organization_id and m.user_id = p_session_user_id
-      and m.status = 'active'
-  ) then
+  -- One read decides both the refusal and the recorded flag.
+  select m.status into member_status from public.organization_members m
+  where m.organization_id = t.organization_id and m.user_id = p_session_user_id;
+  if member_status = 'active' then
     raise exception 'team accounts can''t accept or decline their own company''s quotes'
       using errcode = '42501';
   end if;
+  staff_session := member_status is not null;
   if p_ip_hash is not null and p_ip_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid network hash' using errcode = '22023';
   end if;
 
-  if p_session_user_id is not null then
-    staff_session := exists (
-      select 1 from public.organization_members m
-      where m.organization_id = t.organization_id and m.user_id = p_session_user_id
-        and m.status <> 'active'
-    );
-  end if;
   if p_ip_hash is not null and exists (
     select 1 from public.quote_share_tokens s
     where s.organization_id = t.organization_id and s.quote_id = t.quote_id

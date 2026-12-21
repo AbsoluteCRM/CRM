@@ -39,8 +39,8 @@ and the email, never the staff member who asks for the send.
   `authenticated` can't execute it.
 - First use: `send_quote_as` and `rotate_quote_token_as`, which generate the
   token in the database (32 random bytes), store only its SHA-256 hex, record
-  who issued it, and return the raw token once to trusted code, which emails
-  it.
+  who issued it, and return the raw token once to trusted code, with the
+  recipient address recorded on the link, which is the only one emailed.
 
 ## Consequences
 

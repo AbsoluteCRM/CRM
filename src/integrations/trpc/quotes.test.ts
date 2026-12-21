@@ -178,7 +178,13 @@ beforeEach(() => {
   state.calls = []
   state.adminRpcCalls = []
   state.adminRpc = {
-    data: [{ token_id: TOKEN_ID, token: 'c'.repeat(64) }],
+    data: [
+      {
+        token_id: TOKEN_ID,
+        token: 'c'.repeat(64),
+        recipient_email: 'pat@example.com',
+      },
+    ],
     error: null,
   }
   state.memberName = null
@@ -1018,7 +1024,10 @@ describe('quotes.send and retryDelivery', () => {
     await configure()
     queueRecipient()
     const token = 'd'.repeat(64)
-    state.adminRpc = { data: [{ token_id: TOKEN_ID, token }], error: null }
+    state.adminRpc = {
+      data: [{ token_id: TOKEN_ID, token, recipient_email: 'pat@example.com' }],
+      error: null,
+    }
     const fetchMock = resend(
       new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 }),
     )
@@ -1058,6 +1067,60 @@ describe('quotes.send and retryDelivery', () => {
     expect(delivery.record).toHaveBeenCalledWith(TOKEN_ID, {
       status: 'sent',
       messageId: 'msg_1',
+    })
+  })
+
+  const recorded = (recipient_email: string) => ({
+    data: [{ token_id: TOKEN_ID, token: 'd'.repeat(64), recipient_email }],
+    error: null,
+  })
+  const emailedTo = (fetchMock: ReturnType<typeof resend>) =>
+    (JSON.parse(String(fetchMock.mock.calls[0]?.[1].body)) as { to: unknown })
+      .to
+  const accepted = () =>
+    new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 })
+
+  it.each(['send', 'retryDelivery'] as const)(
+    '%s emails the address the database recorded when it changed after the first read',
+    async (operation) => {
+      await configure()
+      queueRecipient()
+      state.adminRpc = recorded('changed@example.com')
+      const fetchMock = resend(accepted())
+      await caller().quotes[operation]({
+        organizationId: ORG,
+        quoteId: QUOTE,
+      })
+      expect(emailedTo(fetchMock)).toEqual(['changed@example.com'])
+    },
+  )
+
+  it('emails the recorded fallback address for a whitespace-only client email', async () => {
+    await configure()
+    queueRecipient()
+    const quote = state.results.quotes[0].data as Record<string, unknown>
+    quote.client_id = REQ
+    state.results.clients = [
+      { data: { email: '\t\u00a0', archived_at: null }, error: null },
+    ]
+    state.adminRpc = recorded('pat@example.com')
+    const fetchMock = resend(accepted())
+    await caller().quotes.send({ organizationId: ORG, quoteId: QUOTE })
+    expect(emailedTo(fetchMock)).toEqual(['pat@example.com'])
+  })
+
+  it('records a failed delivery, emailing nobody, when the recorded address is invalid', async () => {
+    await configure()
+    queueRecipient()
+    state.adminRpc = recorded('not-an-address')
+    const fetchMock = resend(accepted())
+    await expect(
+      caller().quotes.send({ organizationId: ORG, quoteId: QUOTE }),
+    ).resolves.toMatchObject({ deliveryStatus: 'failed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(delivery.record).toHaveBeenCalledWith(TOKEN_ID, {
+      status: 'failed',
+      messageId: null,
     })
   })
 

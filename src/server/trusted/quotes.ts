@@ -134,12 +134,14 @@ export async function decidePublicQuote(
 const issuedLinkSchema = z.object({
   token_id: z.uuid(),
   token: z.string().regex(/^[0-9a-f]{64}$/),
+  recipient_email: z.string(),
 })
 
 /**
  * Mints a quote link as the acting staff member (ADR 0020). The database
  * makes the token and re-checks the actor's role; the raw token goes only to
- * the email, never back to the staff caller. Errors are returned, not thrown,
+ * the email, never back to the staff caller. `recipientEmail` is the address
+ * recorded on the link; email that one and no other. Errors are returned, not thrown,
  * so the procedure maps them with dbError.
  *
  * `actorUserId` must be the verified session user (`ctx.user.id`), never a
@@ -164,7 +166,14 @@ export async function issueQuoteLink(input: {
   )
   if (error) return { data: null, error }
   const row = issuedLinkSchema.parse(data[0])
-  return { data: { tokenId: row.token_id, token: row.token }, error: null }
+  return {
+    data: {
+      tokenId: row.token_id,
+      token: row.token,
+      recipientEmail: row.recipient_email,
+    },
+    error: null,
+  }
 }
 
 export async function recordQuoteDelivery(
