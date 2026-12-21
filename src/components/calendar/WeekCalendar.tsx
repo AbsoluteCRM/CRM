@@ -13,14 +13,14 @@ import { endTime, fmtDuration, fmtTime } from '#/components/crm/format'
 import { Btn, Card, IconBtn, Segmented } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
 import { cn } from '#/lib/utils'
+import RouteMap from '#/components/crm/RouteMap'
 import { toVisitStops } from '#/components/crm/route'
 import type { JobCrew, JobRow } from '#/integrations/jobs/model'
 import type { LonLat } from '#/lib/map/geo'
-import { RouteMap } from './RouteMap'
 import { RouteStopsGrid } from './RouteStopsGrid'
 import { STATUS_LABEL, StopUpdateModal } from './StopUpdateModal'
 import type { CalendarDay, StopUpdate } from './types'
-import { stopStatus } from './visit'
+import { describeVisit, stopStatus } from './visit'
 
 type Crew = Pick<JobCrew, 'id' | 'name' | 'color'>
 
@@ -280,6 +280,9 @@ export function WeekCalendar({
             <div className="xl:sticky xl:top-4 xl:h-[560px] xl:self-start">
               {activeCrew && (
                 <RouteMap
+                  fill
+                  showLegs={false}
+                  describe={describeVisit}
                   stops={toVisitStops(routeStops, depot ?? null)}
                   color={activeCrew.color}
                   depot={depot}

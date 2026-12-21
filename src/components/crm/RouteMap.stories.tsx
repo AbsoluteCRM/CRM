@@ -1,8 +1,10 @@
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
+import { getMockWeekRoutes, MOCK_CREWS } from '../calendar/mock-routes'
+import { describeVisit } from '../calendar/visit'
 import RouteMap from './RouteMap'
-import { demoLonLat } from './route'
+import { demoLonLat, toVisitStops } from './route'
 import type { VisitStop } from './route'
 import type { JobRow } from '#/integrations/jobs/model'
 import { jobRow } from '#/test/job-row'
@@ -163,5 +165,66 @@ export const OtherCrewsWhenThisOneIsEmpty: Story = {
     await waitFor(() =>
       expect(args.onSelectRoute).toHaveBeenCalledWith('crew_2'),
     )
+  },
+}
+
+const DEPOT = { lon: -114.0362, lat: 51.0108 }
+const DAY_STOPS = toVisitStops(
+  getMockWeekRoutes(new Date(2026, 9, 7))[0].visits.slice(0, 5),
+  DEPOT,
+)
+
+/** How the calendar draws a day: filling its column, with no leg minutes. */
+export const CalendarDay: Story = {
+  args: {
+    stops: DAY_STOPS,
+    depot: DEPOT,
+    color: MOCK_CREWS[0].color,
+    describe: describeVisit,
+    fill: true,
+    showLegs: false,
+  },
+  decorators: [
+    (Story) => (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: 560,
+          height: 480,
+        }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const region = await mapReady(canvasElement)
+    // The map fills the 560 by 480 frame.
+    await expect(region.offsetWidth).toBe(560)
+    await expect(region.offsetHeight).toBe(480)
+    await expect(within(region).getByTestId('map-stops').textContent).toContain(
+      `1. ${DAY_STOPS[0].job.clientName}`,
+    )
+  },
+}
+
+export const CalendarUnplacedStop: Story = {
+  ...CalendarDay,
+  args: {
+    ...CalendarDay.args,
+    stops: DAY_STOPS.map((s, i) =>
+      i === 2 ? { ...s, job: { ...s.job, location: null } } : s,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const unplaced = within(
+      await canvas.findByRole('region', { name: 'Stops not on the map' }),
+    )
+    await expect(
+      unplaced.getByText(DAY_STOPS[2].job.clientName),
+    ).toBeInTheDocument()
+    await expect(unplaced.getByText('3')).toBeInTheDocument()
   },
 }

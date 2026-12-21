@@ -2,10 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { RouteMap as CalendarRouteMap } from '#/components/calendar/RouteMap'
+import { describeVisit } from '#/components/calendar/visit'
 import type { MapViewProps } from '#/components/map/MapView'
 import { jobRow } from '#/test/job-row'
-import JobsRouteMap from './RouteMap'
+import RouteMap from './RouteMap'
 import type { VisitStop } from './route'
 
 const map = vi.hoisted(() => ({ props: [] as Array<unknown> }))
@@ -89,7 +89,10 @@ beforeEach(() => {
 describe('calendar route map', () => {
   test('draws the stops, the path and the unplaced list', () => {
     const drawn = draw(
-      createElement(CalendarRouteMap, {
+      createElement(RouteMap, {
+        fill: true,
+        showLegs: false,
+        describe: describeVisit,
         stops: visitStops(),
         color: CREW_COLOR,
         depot: YARD,
@@ -133,7 +136,7 @@ describe('calendar route map', () => {
 describe('jobs route map', () => {
   test('draws the stops, the path, the leg minutes and the unplaced list', () => {
     const drawn = draw(
-      createElement(JobsRouteMap, {
+      createElement(RouteMap, {
         stops: visitStops(),
         color: '#3f7fa8',
         depot: YARD,
@@ -175,7 +178,7 @@ describe('jobs route map', () => {
 
   test('draws no yard and no leg minutes when it has neither', () => {
     const drawn = draw(
-      createElement(JobsRouteMap, { stops: visitStops(), showLegs: false }),
+      createElement(RouteMap, { stops: visitStops(), showLegs: false }),
     )
     expect(drawn.map.route).toEqual({ path: [FIRST, THIRD], color: '#2f7350' })
     expect(drawn.map.route?.legLabels).toBeUndefined()
