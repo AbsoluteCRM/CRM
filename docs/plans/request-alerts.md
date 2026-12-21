@@ -275,8 +275,7 @@ segment and an optional query, which covers every `_authed` route. #46 needs
    `raise`, `pnpm db:messages` runs in the same commit.
 4. `Document request alerts and regenerate types` (main agent): `docs/database`,
    `pnpm db:types`, and ADR 0022 "Request alerts: a polling sender" (recheck).
-5. `Send request alerts from the production server` (implementer): the three
-   server files, `vite.config.ts`, env docs, tests.
+5. `Send request alerts from the production server` (implementer), with tests.
 6. `Add request alert procedures and setting` (implementer), with tests.
 7. `Return to the requested page after sign-in` (implementer), with tests.
 8. `Add the request alert switches` (implementer), `org` links and stories.
