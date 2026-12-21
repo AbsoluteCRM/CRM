@@ -1,7 +1,7 @@
 # Requests
 
 Inbound service requests from the public portal (`/portal/$orgSlug`). See
-[the plan](../../plans/client-request-portal.md).
+[the plan](../../plans/archive/client-request-portal.md).
 
 ## `requests`
 

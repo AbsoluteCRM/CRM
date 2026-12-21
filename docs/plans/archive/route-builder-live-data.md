@@ -52,7 +52,7 @@ Agent defaults (minor; Eric may veto them):
 
 ## Design refs
 
-- Mock: none; the PR #63 UI, [Route Builder UI](../route-builder/ui.md), is the reference.
+- Mock: none; the PR #63 UI, [Route Builder UI](../../route-builder/ui.md), is the reference.
 - Screens: `docs/route-builder/ui.md` (data, states, map), `docs/design/decisions.md`.
 - Database: `docs/database/tables/crews-routing.md`, `jobs-visits.md`, `rls.md`; ADRs 0002, 0005, 0006, 0009, 0014.
 

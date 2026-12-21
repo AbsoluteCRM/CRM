@@ -129,6 +129,12 @@ These rules apply to every table unless its reference doc says otherwise.
   `auth.uid()` is null under the service role; the procedure still checks
   the permission first. It is an exception to ADR 0009's per-request-client
   rule ([ADR 0020](decisions/0020-service-role-rpcs-behind-staff-procedures.md)).
+- **Errors for clients**: raise a message meant for the client as
+  `raise exception '<plain text>' [, values] using errcode = '<SQLSTATE>'`,
+  with a SQLSTATE that `CODES` in `src/integrations/trpc/errors.ts` maps to a
+  non-500 code. Never put `sqlerrm` or other Postgres text in a client-facing
+  message. Then run `pnpm db:messages` and commit the result; CI fails until
+  you do ([ADR 0017](decisions/0017-client-visible-database-messages.md)).
 
 ## Toolchain and workflow
 

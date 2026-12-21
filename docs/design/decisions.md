@@ -73,7 +73,7 @@ are editable. Drag moves update the board first and roll back with a toast
 when the server refuses. The selected route is drawn on the OpenLayers map
 instead of the schematic. Screenshots are pending. See
 [Route Builder UI](../route-builder/ui.md) and the
-[plan](../plans/route-builder-live-data.md).
+[plan](../plans/archive/route-builder-live-data.md).
 
 ## 2026-11-02 — Service area editor in Settings
 
@@ -87,7 +87,7 @@ the map. Cities are added by typing or picking a centre, or by framing the
 current view; no provider is called. Drawing is for desktop and tablet; phones
 and non-managers see the map and list read-only. See
 [Service area editor](../service-areas/ui.md) and
-[the plan](../plans/service-areas-editor.md).
+[the plan](../plans/archive/service-areas-editor.md).
 
 ## 2026-11-04 — Initial route follows authentication
 
@@ -105,7 +105,7 @@ upload, preview and Remove controls with immediate saves and busy/error states.
 Show the saved logo in company avatars and on the public request page; preserve
 legacy logos until replaced or removed. Read existing R2 Edge Function secrets
 instead of duplicating credentials in Vault. See [Settings](../settings/ui.md)
-and [the plan](../plans/company-logo-upload.md).
+and [the plan](../plans/archive/company-logo-upload.md).
 
 ## 2026-11-03 — Build routes from service areas
 
@@ -123,7 +123,7 @@ service area" / "No map location") so a dispatcher can see the problem before
 pressing. The button is safe to press again. Ordering is straight-line only;
 no times are estimated. Screenshots are pending. See
 [Route Builder UI](../route-builder/ui.md) and the
-[plan](../plans/auto-assign-routes.md).
+[plan](../plans/archive/auto-assign-routes.md).
 
 ## 2026-11-03 — Optimize routes on real roads
 
@@ -140,7 +140,7 @@ with an "Out of date" badge once a route is edited, and route cards show
 arrival and drive time per stop. The map draws the road line instead of
 straight lines. Visits the solver cannot fit stay at the end of their route
 with no arrival time. See [Route Builder UI](../route-builder/ui.md), the
-[ops guide](../ops/optimizer.md) and the [plan](../plans/route-optimizer.md).
+[ops guide](../ops/optimizer.md) and the [plan](../plans/archive/route-optimizer.md).
 Screenshots are pending.
 
 ## 2026-11-30 — Schedule and publish approved request work
@@ -168,7 +168,7 @@ route wins over the area under it, and route clicks are off while drawing or
 editing an area. When the selected dispatch crew has no stops, the map stays
 with a note instead of the empty state. The chips and crew switcher remain the
 keyboard path. See [Route Builder UI](../route-builder/ui.md),
-[Jobs UI](../jobs/ui.md) and the [plan](../plans/route-map-all-routes.md).
+[Jobs UI](../jobs/ui.md) and the [plan](../plans/archive/route-map-all-routes.md).
 
 ## 2026-12-10 — One frequency per service
 
@@ -178,12 +178,12 @@ on catalog-backed quote lines and can choose a cadence on custom lines.
 Existing catalog-backed lines show their saved cadence. This supersedes the
 earlier catalog design that allowed several frequency badges on one service.
 
-See the [single service frequency plan](../plans/single-service-frequency.md).
+See the [single service frequency plan](../plans/archive/single-service-frequency.md).
 
 ## 2026-12-10 — Lost-edit fixes: agent defaults D1 to D6
 
 These small choices were made by the implementing agent in the lost-edit fixes
-([plan](../plans/ui-lost-edits.md)); the user may veto them.
+([plan](../plans/archive/ui-lost-edits.md)); the user may veto them.
 
 - **D1**: until crew notes can be written per visit, the calendar's "Notes for
   the crew" is read-only for workers with the hint "Ask the office to change
@@ -208,7 +208,7 @@ recurrence. The month view shows projections. A dispatcher chooses when to
 deploy every run. Service areas suggest a crew. A crew's existing route on
 the selected date receives the stops, with explicit confirmation for
 published additions. Deploy creates visits for standing work and missing
-due recurring work. See the [approved plan](../plans/reusable-route-deployments.md).
+due recurring work. See the [approved plan](../plans/archive/reusable-route-deployments.md).
 
 ## 2026-12-15 · Scheduled publication and dispatch backlog
 
@@ -221,11 +221,11 @@ added to a published day are visible to the crew immediately.
 
 As-needed work such as snow clearing waits for an explicit request. The Jobs
 backlog holds undated one-time work and outstanding unassigned visits so
-dispatchers can schedule them separately. See the [approved plan](../plans/saved-route-automation.md).
+dispatchers can schedule them separately. See the [approved plan](../plans/archive/saved-route-automation.md).
 
 ### 2026-12-16 · Review recurring service dates before deployment
 
-Show the [deployment outlook](../plans/recurring-route-dates.md) before saving
+Show the [deployment outlook](../plans/archive/recurring-route-dates.md) before saving
 an automatic schedule and when reviewing a linked run. Group all dates by
 customer and job so dispatchers can compare service frequencies on the same
 route. Month pages follow the original run even when it moves across a month
@@ -239,4 +239,4 @@ standalone scheduling in Jobs. Assigning a recurring job to a saved route
 uses the original route calendar to determine frequency. Moving a run
 changes the service day and preserves its place in the rotation. Agreement
 exceptions require explicit approval for the listed dates. Published days
-remain available for individual edits. See the [route-first plan](../plans/route-first-scheduling.md).
+remain available for individual edits. See the [route-first plan](../plans/archive/route-first-scheduling.md).

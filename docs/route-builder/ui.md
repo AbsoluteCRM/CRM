@@ -21,7 +21,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 
 <img src="shots/route-builder-desktop-all-routes.png" alt="Route Builder: Truck 1's numbered route over the service areas, with the day's four other routes drawn faded in their crew colours" width="620">
 
-**Data**: Live, through the `routes` tRPC router ([plan](../plans/route-builder-live-data.md)).
+**Data**: Live, through the `routes` tRPC router ([plan](../plans/archive/route-builder-live-data.md)).
 
 - A route is a `routes` row for one crew and date; a stop is a `route_stops` row, which is the visit's crew assignment. Display fields come from the visit, its job, client and property.
 - Available jobs are the date's `scheduled` visits with no stop.
@@ -68,10 +68,10 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Crew at creation.** The earlier prototype made crew-less templates, which have no database row. A route now needs a crew when it is created, and changing the crew replaces the route inside one transaction. Making `crew_id` nullable would have changed the routes contract and is left for Eric to decide.
 - **Editable statuses.** Draft and optimized routes allow stop changes. Published routes accept additions at the end and retain the order and sequence numbers of existing stops. In-progress and completed routes are locked.
 - **Build is a button, not automatic** (roadmap Q6). Stops are ordered by straight-line distance only (nearest neighbour, then 2-opt) and carry a distance but no travel time or arrival; road-based ordering and ETAs arrive with the optimizer.
-- **Every route on the map** (2026-12-10). The user asked to see all of the day's routes in their colours and to pick one by clicking it. Others fade and the selection pops, and the map frames all routes so a selection doesn't jump. See [decisions](../design/decisions.md) and the [plan](../plans/route-map-all-routes.md).
+- **Every route on the map** (2026-12-10). The user asked to see all of the day's routes in their colours and to pick one by clicking it. Others fade and the selection pops, and the map frames all routes so a selection doesn't jump. See [decisions](../design/decisions.md) and the [plan](../plans/archive/route-map-all-routes.md).
 - **Reorder.** Up/down send the route's whole new order (`reorderStops`); drag between routes sends one move (`moveStop`).
 
-**Origin**: Built from the approved [Route Builder template plan](../plans/route-builder-template.md) (PR #63) and the [live data plan](../plans/route-builder-live-data.md), following the maps roadmap (PR #89).
+**Origin**: Built from the approved [Route Builder template plan](../plans/archive/route-builder-template.md) (PR #63) and the [live data plan](../plans/archive/route-builder-live-data.md), following the maps roadmap (PR #89).
 
 **Optimize routes** (phase 5): a card under Build routes, shown when the viewer can manage jobs.
 
@@ -86,7 +86,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - Verification: `routes.optimize.test.ts` (role gating, cross-tenant, multi-org, provider failure, malformed solver response, locked stops, double press, stale flag), `src/server/optimizer/*.test.ts`, `optimization-runner.test.ts`, `supabase/tests/optimizer_apply_results_test.sql` (run on a local Postgres shim, not on Supabase), and stories for every panel state plus a live optimize. Not exercised against a real VROOM/OSRM.
 - **Shots**: none yet for the optimize panel.
 
-**Plan**: [Auto-assign routes](../plans/auto-assign-routes.md) (stacked on the live data plan).
+**Plan**: [Auto-assign routes](../plans/archive/auto-assign-routes.md) (stacked on the live data plan).
 
 **Code**: `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilder.tsx` (props-driven view; `areas` receives the selected route, the others and `onSelectRoute`), `src/components/service-areas/AreaMap.tsx` and `AreaMapLayers.tsx` (route clicks versus area clicks), `src/components/map/` (`otherRoutes`, `onSelectRoute`), `DraftRoutesPanel.tsx` (build button and result), `RouteBuilderLive.tsx` (wiring), `RouteBuilder.stories.tsx`, `src/integrations/routes/routes.ts` (queries, optimistic mutations), `src/integrations/trpc/routes.ts`.
 
@@ -101,7 +101,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Layout and states** A newly scheduled visit is highlighted and focused in Available jobs when it appears on the selected date. Changing the date clears the highlight. Missing and already-routed visits leave the board available.
 - **Interactions** Nonempty draft and optimized route cards offer Publish route. Confirmation shares the route with its crew and locks crew assignment and existing stops. Select a published route and use Add in Available jobs, or drag a visit from Available jobs onto its card or crew tab. The route stays published, and its crew sees the added visit when their schedule reloads. A failure keeps the confirmation open for retry or cancellation. Publication refreshes the board and keeps the optimizer’s road distance, duration, and map line. Road results remain marked out of date if stops changed since optimization.
 - **Data** `routes.list`, `routes.availableVisits`, `routes.publish`, and `routes.addStop`.
-- **Origin** Built without a mock from the [approved request dispatch plan](../plans/approved-request-dispatch.md) and the [published route additions plan](../plans/published-route-additions.md).
+- **Origin** Built without a mock from the [approved request dispatch plan](../plans/archive/approved-request-dispatch.md) and the [published route additions plan](../plans/archive/published-route-additions.md).
 - **Code** `src/routes/_authed/route-builder.tsx`, `src/components/route-builder/RouteBuilderLive.tsx`, and `RouteBuilder.tsx`.
 <img src="shots/scheduled-visit-desktop-available.png" alt="Route Builder on the scheduled date with the new visit highlighted in Available jobs" width="620">
 
@@ -121,7 +121,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Interactions** Reorder or remove selected jobs in the editor, then save. An as-needed route can be deployed from the list. Recurring definitions also appear as projections in Month. Archiving removes the definition from the active list and keeps past deployments.
 - **States** Loading, no definitions, no matching job, validation error, stale edit, and pending save.
 - **Data** Office-scoped saved-route queries and mutations on `routes`, plus `jobs.createServiceJob`.
-- **Origin** [Reusable route deployment plan](../plans/reusable-route-deployments.md).
+- **Origin** [Reusable route deployment plan](../plans/archive/reusable-route-deployments.md).
 
 ## Month and deployment review
 
@@ -137,7 +137,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Interactions** Choose a suggested crew or select another one. Review which visits will be created, moved, reused, or already attached. Deploy adds the reviewed stops to the crew's daily route. If the route is already published, confirm that the crew will see the additions immediately. New daily routes open as drafts for review and publication.
 - **States** Projections, skipped, already covered, draft, published, in progress, completed, changed assignments, unresolved stops, and stale previews.
 - **Data** `routes.deploymentMonth`, `routes.setOccurrenceOverride`, `routes.previewDeployment`, and `routes.deployDefinition`.
-- **Origin** [Reusable route deployment plan](../plans/reusable-route-deployments.md).
+- **Origin** [Reusable route deployment plan](../plans/archive/reusable-route-deployments.md).
 
 ## Automatic publication and run review
 
@@ -150,7 +150,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **States** Manual by default. Full publication requires an end date. Rolling publication accepts 0–365 days ahead. Both automatic options require an active default crew. Month refreshes while open and shows queued, held, failed, empty and published runs. A failed progress request has its own retry action.
 - **Interactions** Saving queues eligible runs. Crews see published stops immediately. The agenda flags days that need review. Resolve a conflict on the daily board and retry publication, or deploy manually. Select a scheduled run for recurring service. Use Move projected run to change the service day. Add one-time work through the Jobs backlog. For a future published run, confirm a move, skip or removal of selected stops. Removed visits are skipped. Shared or edited stops require review.
 - **Data** `routes.savedDetail`, `routes.saveDefinition`, `routes.runOutcomes`, `routes.retryRun`, `routes.publishedStops`, `routes.editPublishedRun`, `routes.previewDeployment`, `routes.deployDefinition` and `jobs.createServiceJob`.
-- **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
+- **Origin** Built without a mock from the [approved plan](../plans/archive/saved-route-automation.md).
 - **Code** `src/components/route-builder/` contains SavedRouteEditor, SavedRoutesList, RouteServiceJobForm, RouteDeploymentMonth and RouteDeploymentDialog.
 
 ### Recurring deployment outlook

@@ -24,7 +24,7 @@ Your job is **not** to confirm the change looks reasonable. It is to find the re
 ## Read first
 
 - `CLAUDE.md`, `AGENTS.md`, and `docs/process/feature-workflow.md` — the repo's conventions and its tenancy, layer, and Definition-of-done rules.
-- The plan (`docs/plans/<slug>.md`), and the user's original request.
+- The plan (`docs/plans/<slug>.md`, or `docs/plans/archive/<slug>.md` once implemented), and the user's original request.
 - `docs/database/` for anything touching data; `docs/design/` and the feature's `ui.md` for anything a user sees.
 
 ## What to check, in order of what actually bites
