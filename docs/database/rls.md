@@ -278,3 +278,5 @@ uses a fixed search path and organization-scoped lookups. Authenticated
 office members may read run outcomes. Clients cannot mutate queue rows
 or invoke the internal deployment cores, cursor refresh or cron worker.
 The scheduler derives the organization from its locked queue entry.
+
+Route scheduling migration 20261221164612 retains office-only policies. The authenticated invoker RPCs `create_awaiting_job` and `route_conversion` enter private functions that verify the organization and office role. Only the existing office save RPC writes assignment and approval columns. Generation excludes route-managed jobs.

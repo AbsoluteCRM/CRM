@@ -40,6 +40,7 @@ insert into saved_route_test_ids
 select 'property', id from public.properties where organization_id = pg_temp.test_id('pgtap-saved-route');
 insert into public.services (organization_id, name, frequency)
 values (pg_temp.test_id('pgtap-saved-route'), 'Snow service', 'as_needed'),
+       (pg_temp.test_id('pgtap-saved-route'), 'Fortnightly lawn', 'biweekly'),
        (pg_temp.test_id('pgtap-saved-route'), 'Weekly lawn', 'weekly');
 insert into saved_route_test_ids select name, id from public.services
 where organization_id = pg_temp.test_id('pgtap-saved-route');
@@ -57,14 +58,14 @@ begin
   insert into saved_route_test_ids values('undated',repair);
   if public.job_backlog(org,0,10)->0->>'job_id' is distinct from repair::text then raise exception 'Missing undated job'; end if;
   perform public.schedule_backlog_job(org,repair,null,null,monday,crew);
-  job:=public.create_route_service_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('Weekly lawn'),
+  job:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('Weekly lawn'),
     'recurring',monday-1,monday+14,1000,20,null,null,null);
   insert into saved_route_test_ids values('weekly',job);
   route:=public.save_route_definition(org,null,null,'Automated lawn',crew,array[job],
     jsonb_build_object('cadence','weekly','weekdays',array[1],'startDate',monday-1,'endDate',monday+14,'publishMode','full'));
   insert into saved_route_test_ids values('automatic',route);
   preview:=public.preview_saved_route(org,route,monday+7,monday+7,crew,'{}');
-  if preview->'items'->0->>'sourceDate' is distinct from (monday+6)::text then raise exception 'Sunday mismatch %',preview; end if;
+  if preview->'items'->0->>'sourceDate' is distinct from (monday+7)::text then raise exception 'Monday mismatch %',preview; end if;
 end;
 $$;
 select is((select count(*) from public.visits where job_id=pg_temp.test_id('undated')),1::bigint,'one-off scheduled once');
@@ -74,7 +75,7 @@ select private.publish_saved_routes();
 select private.publish_saved_routes();
 select is((select count(*) from public.saved_route_runs where saved_route_id=pg_temp.test_id('automatic') and reason='route_draft'),1::bigint,'draft held');
 select is((select count(*) from public.routes where crew_id=pg_temp.test_id('crew') and status='published'),2::bigint,'following weeks published');
-select is((select count(*) from public.visits where job_id=pg_temp.test_id('weekly') and scheduled_date=occurrence_date+1),2::bigint,'nearest Sunday moved only once');
+select is((select count(*) from public.visits where job_id=pg_temp.test_id('weekly') and scheduled_date=occurrence_date),2::bigint,'Monday route determines visit identity');
 set local role authenticated;
 -- Re-review the same occurrence twice. Only its first receipt added A.
 -- The second receipt appends B and the last simply confirms coverage.
@@ -108,8 +109,7 @@ select is((select entry->>'status' from jsonb_array_elements(public.saved_route_
   where entry->>'savedRouteId'=pg_temp.test_id('automatic')::text and entry->>'occurrenceDate'=(date_trunc('week',now())::date+28)::text),
   'skipped','a deliberate skip does not look like missing coverage');
 
--- A Tuesday rollout must use the service's Thursday identity, including when
--- the visit was generated before dispatch. Use a separate crew and dates.
+-- Confirm retirement of the unused Thursday before publishing on Tuesdays.
 reset role;
 insert into public.crews(organization_id,name) values (pg_temp.test_id('pgtap-saved-route'),'Crew B');
 insert into saved_route_test_ids select 'crew-b',id from public.crews
@@ -129,14 +129,17 @@ insert into saved_route_test_ids select 'rolling',public.save_route_definition(
   pg_temp.test_id('pgtap-saved-route'),null,null,'Rolling Tuesdays',pg_temp.test_id('crew-b'),
   array[pg_temp.test_id('fortnight')],jsonb_build_object('cadence','weekly','weekdays',array[2],
   'startDate',date_trunc('week',now())::date+29,'endDate',date_trunc('week',now())::date+46,
-  'publishMode','rolling','leadDays',37));
+  'publishMode','rolling','leadDays',37,'conversions',jsonb_build_object(pg_temp.test_id('fortnight'),
+    public.route_conversion(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('fortnight'),
+      jsonb_build_object('cadence','weekly','weekdays',array[2],'startDate',date_trunc('week',now())::date+29),false))));
 select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('rolling'),
   date_trunc('week',now())::date+36,date_trunc('week',now())::date+36,pg_temp.test_id('crew-b'),'{}')
   ->'items'->0->>'reason','off_cycle','biweekly visit is excluded on the intervening week');
 reset role;
 select private.publish_saved_routes();
-select is((select scheduled_date from public.visits where id=pg_temp.test_id('generated')),
-  date_trunc('week',now())::date+29,'Tuesday deployment moves the generated Thursday appointment');
+select is((select status::text from public.visits where id=pg_temp.test_id('generated')),'cancelled','surplus visit retired');
+select is((select scheduled_date from public.visits where job_id=pg_temp.test_id('fortnight') and status='scheduled'),
+  date_trunc('week',now())::date+29,'Tuesday deployment creates the route occurrence');
 select is((select count(*) from public.routes where crew_id=pg_temp.test_id('crew-b')),1::bigint,
   'rolling horizon neither publishes beyond lead time nor creates empty routes');
 select is(public.generate_visits(pg_temp.test_id('fortnight'),array[date_trunc('week',now())::date+31],
@@ -166,39 +169,27 @@ select set_config('request.jwt.claims', '{"sub":"7a6c629a-14dc-46ca-8069-87c7770
 select throws_ok($$select public.job_backlog(pg_temp.test_id('pgtap-saved-route'),0,10)$$,
   '42501','access to route planning denied','workers cannot see office backlog');
 
-reset role;
-insert into public.jobs(organization_id,client_id,property_id,kind,title,start_date,rrule)
-select pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('client'),pg_temp.test_id('property'),'recurring',
-  title,date '2030-01-01',rule from (values ('Two Thursdays','FREQ=WEEKLY;BYDAY=TH'),
-    ('Month ends','FREQ=MONTHLY;BYMONTHDAY=31')) fixture(title,rule);
-insert into saved_route_test_ids select title,id from public.jobs where organization_id=pg_temp.test_id('pgtap-saved-route')
-  and title in ('Two Thursdays','Month ends');
-select set_config('request.jwt.claims', '{}', true);
-select public.generate_visits(pg_temp.test_id('Two Thursdays'),array[date '2030-01-03',date '2030-01-10'],'2030-01-10');
-select public.generate_visits(pg_temp.test_id('Month ends'),array[date '2030-01-31',date '2030-03-31',date '2030-05-31'],'2030-05-31');
-update public.visits set status='skipped' where organization_id=pg_temp.test_id('pgtap-saved-route') and job_id=pg_temp.test_id('Month ends');
 select set_config('request.jwt.claims', '{"sub":"7a6c629a-14dc-46ca-8069-87c7770c8841","role":"authenticated"}', true);
 set local role authenticated;
-insert into saved_route_test_ids select 'manual',public.save_route_definition(pg_temp.test_id('pgtap-saved-route'),null,null,
-  'As needed',null,array[pg_temp.test_id('Two Thursdays'),pg_temp.test_id('Month ends')],null);
-select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('manual'),'2030-04-01',null,
-  pg_temp.test_id('crew'),'{}')->'items'->1->>'sourceDate','2030-07-31','continue past closed monthly suggestions beyond 62 days');
 do $$
-declare org uuid:=pg_temp.test_id('pgtap-saved-route'); route uuid:=pg_temp.test_id('manual'); crew uuid:=pg_temp.test_id('crew');
-  choices jsonb:=jsonb_build_object('sources',jsonb_build_object(pg_temp.test_id('Two Thursdays')::text,'2030-01-10'));
-  preview jsonb;
+declare org uuid:=pg_temp.test_id('pgtap-saved-route'); j uuid; r uuid; c uuid:=pg_temp.test_id('crew'); p jsonb;
 begin
-  preview:=public.preview_saved_route(org,route,'2030-01-01',null,crew,choices);
-  perform public.deploy_saved_route(org,route,'2030-01-01',null,crew,choices,preview,gen_random_uuid(),false);
-  preview:=public.preview_saved_route(org,route,'2030-01-01',null,crew,'{}');
-  insert into saved_route_test_json values('repeat',preview);
-  perform public.deploy_saved_route(org,route,'2030-01-01',null,crew,'{}',preview,gen_random_uuid(),false);
+  j:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),
+    pg_temp.test_id('Snow service'),'as_needed',null,null,1000,15,null,null,null);
+  r:=public.save_route_definition(org,null,null,'Storm',c,array[j],null);
+  begin
+    perform public.save_route_definition(org,null,null,'Duplicate',c,array[j],null);
+    raise exception 'Duplicate assignment';
+  exception when serialization_failure then null; end;
+  for i in 0..1 loop
+    p:=public.preview_saved_route(org,r,date '2030-01-01'+i,null,c,'{}');
+    perform public.deploy_saved_route(org,r,date '2030-01-01'+i,null,c,'{}',p,gen_random_uuid(),false);
+  end loop;
+  if (select count(*) from public.visits where job_id=j)<>2 then raise exception 'Two events expected'; end if;
+  perform public.archive_route_definition(org,r,1);
+  perform public.save_route_definition(org,null,null,'Reassigned',c,array[j],null);
 end;
 $$;
-select is(pg_temp.test_json('repeat')->'items'->0->>'action','attached','repeat reuses the existing stop');
-select is(pg_temp.test_json('repeat')->'items'->0->>'sourceDate','2030-01-10','manual source survives the next preview');
-select is((select scheduled_date from public.visits where job_id=pg_temp.test_id('Two Thursdays')
-  and occurrence_date='2030-01-03'),date '2030-01-03','nearer Thursday remains intact');
 insert into saved_route_test_ids select 'direct',public.create_route_service_job(pg_temp.test_id('pgtap-saved-route'),
   pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('repair'),'one_off',null,null,500,30,null,null,null);
 update public.jobs set start_date='2030-01-01' where id=pg_temp.test_id('direct');
@@ -206,7 +197,7 @@ select throws_ok($$update public.jobs set start_date=null where id=pg_temp.test_
   '23514',null,'office updates cannot reset the one-off creation trigger');
 select is((select count(*) from public.visits where job_id=pg_temp.test_id('direct')),1::bigint,'one-off assignment is once only');
 
--- The last run still owns Thursday even though the schedule ends Tuesday.
+-- Out of agreement consent applies to one run only.
 do $$
 declare
   org uuid:=pg_temp.test_id('pgtap-saved-route');
@@ -215,43 +206,33 @@ declare
   cfg jsonb:='{"cadence":"weekly","weekdays":[2],"startDate":"2032-01-06","endDate":"2032-02-03"}';
   req uuid:=gen_random_uuid();
 begin
-  job:=public.create_route_service_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),
+  job:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),
     pg_temp.test_id('Weekly lawn'),'recurring','2032-01-08','2032-02-05',1000,20,null,'09:00',60);
   route:=public.save_route_definition(org,null,null,'Tuesday outlook',crew,array[job],cfg);
   outlook:=public.route_deployment_outlook(org,jsonb_build_object('month','2032-02-01','schedule',cfg,'jobIds',array[job]));
-  if outlook#>>'{runs,0,items,0,sourceDate}' is distinct from '2032-02-05' then
-    raise exception 'Missing final Thursday %',outlook; end if;
+  if outlook#>>'{runs,0,items,0,sourceDate}' is distinct from '2032-02-03' then raise exception 'Expected Tuesday'; end if;
   if exists(select from public.visits where job_id=job) then raise exception 'Outlook created a visit'; end if;
   review:=public.preview_saved_route(org,route,'2032-01-06','2032-01-06',crew,'{}');
   if review#>>'{items,0,reason}' is distinct from 'outside_agreement' then raise exception 'Consent required'; end if;
-  outlook:=jsonb_build_object('savedRouteId',route,'revision',1,'month','2032-01-01','schedule',cfg,
-    'jobIds',array[job],'occurrenceDate','2032-01-06','choices',jsonb_build_object(
-      'sources',jsonb_build_object(job,'2032-01-15')));
-  if public.route_deployment_outlook(org,outlook)#>>'{runs,1,items,0,action}' is distinct from 'create'
-    then raise exception 'Unconfirmed override consumed the next visit'; end if;
-  outlook:=jsonb_set(outlook,'{choices,agreementOverrides}',jsonb_build_object(job,'2032-01-06'));
-  if public.route_deployment_outlook(org,outlook)#>>'{runs,1,items,0,reason}' is distinct from 'selected_elsewhere'
-    then raise exception 'Confirmed override shown twice'; end if;
-  opts:=jsonb_build_object('sources',jsonb_build_object(job,'2032-01-08'),
-    'agreementOverrides',jsonb_build_object(job,'2032-01-06'));
+  opts:=jsonb_build_object('agreementOverrides',jsonb_build_object(job,'2032-01-06'));
   review:=public.preview_saved_route(org,route,'2032-01-06','2032-01-06',crew,opts);
   for i in 1..2 loop
     perform public.deploy_saved_route(org,route,'2032-01-06','2032-01-06',crew,opts,review,req,false);
   end loop;
   if (select count(*) from public.visits where job_id=job and scheduled_date='2032-01-06'
-      and occurrence_date='2032-01-08' and window_start is not null)<>1 then raise exception 'Timed override failed'; end if;
+      and occurrence_date='2032-01-06' and window_start is not null)<>1 then raise exception 'Timed override failed'; end if;
   begin
     perform public.preview_saved_route(org,route,'2032-01-13','2032-01-13',crew,opts);
     raise exception 'Replayed consent';
-  exception when sqlstate '22023' then null; end;
+  exception when sqlstate '40001' then null; end;
   perform public.set_saved_route_override(org,route,'2032-01-27',1,'move','2032-02-01');
-  opts:=jsonb_build_object('sources',jsonb_build_object(job,'2032-02-05'));
+  opts:='{}';
   outlook:=jsonb_build_object('savedRouteId',route,'revision',2,'schedule',cfg,'jobIds',array[job],
     'occurrenceDate','2032-01-27','choices',opts);
   if public.route_deployment_outlook(org,outlook||'{"month":"2032-01-01"}')#>>'{runs,3,date}'
        is distinct from '2032-02-01' or
-     public.route_deployment_outlook(org,outlook||'{"month":"2032-02-01"}')#>>'{runs,0,items,0,reason}'
-       is distinct from 'selected_elsewhere' then raise exception 'Duplicate cross-month projection'; end if;
+     public.route_deployment_outlook(org,outlook||'{"month":"2032-02-01"}')#>>'{runs,0,items,0,action}'
+       is distinct from 'create' then raise exception 'Cross-month projection'; end if;
   begin
     perform public.route_deployment_outlook(pg_temp.test_id('pgtap-saved-route-other'),outlook);
     raise exception 'Cross-tenant projection';
@@ -259,6 +240,31 @@ begin
 end;
 $$;
 select pass('Outlook and timed agreement override preserve the original occurrence on retry');
+
+-- Weekly and alternating service are anchored to the schedule, independent of agreement dates.
+do $$
+declare org uuid:=pg_temp.test_id('pgtap-saved-route'); c uuid:=pg_temp.test_id('crew');
+  a uuid; b uuid; r uuid; cfg jsonb; preview jsonb; svc uuid;
+begin
+  svc:=pg_temp.test_id('Fortnightly lawn');
+  a:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),svc,'recurring',
+    null,null,1000,15,null,null,null);
+  b:=public.create_awaiting_job(org,pg_temp.test_id('client'),pg_temp.test_id('property'),svc,'recurring',
+    '2032-04-01',null,1000,15,null,null,null);
+  cfg:=jsonb_build_object('cadence','weekly','weekdays',array[3,5],'startDate','2032-03-03','endDate','2032-03-31',
+    'alternates',jsonb_build_object(b,true),'approvals',jsonb_build_object(b,jsonb_build_object('2032-03-10','2032-03-10')));
+  r:=public.save_route_definition(org,null,null,'Spring lawn',c,array[a,b],cfg);
+  if public.generate_visits(a,array[date '2032-03-06'],'2032-03-06')<>0 then raise exception 'Independent generation'; end if;
+  for i in 0..3 loop
+    preview:=public.preview_saved_route(org,r,date '2032-03-03'+7*i,date '2032-03-03'+7*i,c,'{}');
+    if preview->'items'->(i%2)->>'action' is distinct from (case when i=3 then 'blocked' else 'create' end)
+      or preview->'items'->(1-i%2)->>'reason' is distinct from 'off_cycle' then raise exception 'Phase mismatch %',preview; end if;
+  end loop;
+  preview:=public.preview_saved_route(org,r,'2032-03-05','2032-03-05',c,'{}');
+  if preview#>>'{items,0,reason}' is distinct from 'off_cycle' then raise exception 'Duplicate weekday'; end if;
+end;
+$$;
+select pass('Alternating phases, bounded consent, multiple route days and generation isolation');
 
 select * from finish();
 rollback;
