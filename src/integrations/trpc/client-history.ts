@@ -150,11 +150,10 @@ export const clientHistoryRouter = {
       if (invoices.error) throw dbError(invoices.error)
       if (payments.error) throw dbError(payments.error)
       if (requests.error) throw dbError(requests.error)
-      const jobRows = jobs.data
-      const jobIds = jobRows.map((j) => j.id)
+      const jobIds = jobs.data.map((j) => j.id)
       const crewIds = [
         ...new Set(
-          jobRows
+          jobs.data
             .map((j) => j.preferred_crew_id)
             .filter((id): id is string => !!id),
         ),
@@ -181,7 +180,7 @@ export const clientHistoryRouter = {
       if (crews.error) throw dbError(crews.error)
 
       const today = localToday(timezone)
-      const jobById = new Map(jobRows.map((j) => [j.id, j]))
+      const jobById = new Map(jobs.data.map((j) => [j.id, j]))
       const crewName = new Map(crews.data.map((c) => [c.id, c.name] as const))
       const invoiceNumber = new Map(
         invoices.data.map((i) => [i.id, i.number] as const),
@@ -284,9 +283,7 @@ export const clientHistoryRouter = {
         .eq('id', input.invoiceId)
         .maybeSingle()
       if (error) throw dbError(error)
-      if (!invoice) {
-        throw notFound('Invoice')
-      }
+      if (!invoice) throw notFound('Invoice')
       if (
         !(ISSUED_STATUSES as ReadonlyArray<string>).includes(invoice.status)
       ) {

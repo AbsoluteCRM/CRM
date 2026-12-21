@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SERVICE_FREQUENCIES } from '#/integrations/services/types'
 
 const cents = z.number().int().nonnegative()
 const month = z.number().int().min(1).max(12).nullable()
@@ -42,7 +43,7 @@ export const publicQuoteSchema = z.object({
       tax_cents: cents,
       is_optional: z.boolean(),
       is_selected: z.boolean(),
-      frequency: z.enum(['one_time', 'weekly', 'biweekly', 'monthly']),
+      frequency: z.enum(SERVICE_FREQUENCIES),
       season_start_month: month,
       season_end_month: month,
     }),

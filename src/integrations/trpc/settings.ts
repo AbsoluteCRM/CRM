@@ -62,9 +62,7 @@ export const settingsRouter = {
       .eq('id', ctx.organizationId)
       .maybeSingle()
     if (error) throw dbError(error)
-    if (!data) {
-      throw notFound('Organization')
-    }
+    if (!data) throw notFound('Organization')
     const logoUrl = await resolveLogoUrl(data.logo_path, async (path) => {
       const signed = await ctx.supabase.storage
         .from('org-files')
@@ -95,9 +93,7 @@ export const settingsRouter = {
         .eq('id', ctx.organizationId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Organization')
-      }
+      if (data.length === 0) throw notFound('Organization')
       return { ok: true as const }
     }),
 
@@ -112,9 +108,7 @@ export const settingsRouter = {
         .eq('id', ctx.organizationId)
         .maybeSingle()
       if (current.error) throw dbError(current.error)
-      if (!current.data) {
-        throw notFound('Organization')
-      }
+      if (!current.data) throw notFound('Organization')
       const next = mergeCompanySettings(current.data.settings, patch)
       const { data, error } = await ctx.supabase
         .from('organizations')
@@ -154,9 +148,7 @@ export const settingsRouter = {
         .eq('id', ctx.organizationId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Organization')
-      }
+      if (data.length === 0) throw notFound('Organization')
       const old = before.data?.logo_path
       if (
         old &&

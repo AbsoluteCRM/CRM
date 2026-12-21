@@ -48,15 +48,13 @@ describe('app themes', () => {
   })
 
   test('other themes set menu, button and accent tokens', () => {
-    const vars = themeVars(themeFor('#245a7a'))
-    expect(vars).toMatchObject({
+    const lake = themeFor('#245a7a')
+    expect(themeVars(lake)).toMatchObject({
       '--leaf-900': '#0f2a3d',
       '--leaf-600': '#245a7a',
       '--lime': '#8fd8f5',
     })
-    expect(themeCss(themeFor('#245a7a'))).toMatch(
-      /^:root\{--leaf-950:#[0-9a-f]{6};/,
-    )
+    expect(themeCss(lake)).toMatch(/^:root\{--leaf-950:#[0-9a-f]{6};/)
   })
 
   test('every preset name and brand colour is unique', () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // The jsonb that `optimizer_inputs` returns (supabase/migrations/
-// 20261103180000_optimizer_apply_results.sql), parsed so a change in the
+// 20261210160011_route_planning.sql), parsed so a change in the
 // function shows up as an error here instead of a bad solver request.
 
 const lonLat = z

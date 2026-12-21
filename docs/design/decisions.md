@@ -200,3 +200,43 @@ These small choices were made by the implementing agent in the lost-edit fixes
 - **D5**: onboarding's team-size question is removed because nothing stores it.
 - **D6**: the job drawer's crew picker hides disabled crews except the visit's
   current crew.
+
+## 2026-12-13 · Reusable routes and manual deployments
+
+A saved route has ordered, dispatcher-maintained service jobs and optional
+recurrence. The month view shows projections. A dispatcher chooses when to
+deploy every run. Service areas suggest a crew. A crew's existing route on
+the selected date receives the stops, with explicit confirmation for
+published additions. Deploy creates visits for standing work and missing
+due recurring work. See the [approved plan](../plans/reusable-route-deployments.md).
+
+## 2026-12-15 · Scheduled publication and dispatch backlog
+
+Service dates are suggestions. Dispatchers may move the corresponding visit
+without shifting later visits. Recurring routes match each occurrence to its
+nearest eligible run across calendar boundaries, with the earlier run winning
+ties. The dispatcher chooses manual deployment, the full date range, or a
+rolling lead time. An unrelated draft holds only that day for review. Stops
+added to a published day are visible to the crew immediately.
+
+As-needed work such as snow clearing waits for an explicit request. The Jobs
+backlog holds undated one-time work and outstanding unassigned visits so
+dispatchers can schedule them separately. See the [approved plan](../plans/saved-route-automation.md).
+
+### 2026-12-16 · Review recurring service dates before deployment
+
+Show the [deployment outlook](../plans/recurring-route-dates.md) before saving
+an automatic schedule and when reviewing a linked run. Group all dates by
+customer and job so dispatchers can compare service frequencies on the same
+route. Month pages follow the original run even when it moves across a month
+boundary. A warning requires explicit consent per service and date to move
+an appointment beyond the agreement.
+
+### 2026-12-21 · Let the route set visit dates
+
+New service jobs wait for assignment by default. Dispatchers can choose
+standalone scheduling in Jobs. Assigning a recurring job to a saved route
+uses the original route calendar to determine frequency. Moving a run
+changes the service day and preserves its place in the rotation. Agreement
+exceptions require explicit approval for the listed dates. Published days
+remain available for individual edits. See the [route-first plan](../plans/route-first-scheduling.md).

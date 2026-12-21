@@ -73,9 +73,7 @@ export const crewsRouter = {
         .eq('id', input.crewId)
         .select('id')
       if (error) throw dbError(error)
-      if (data.length === 0) {
-        throw notFound('Crew')
-      }
+      if (data.length === 0) throw notFound('Crew')
       return { id: input.crewId }
     }),
 

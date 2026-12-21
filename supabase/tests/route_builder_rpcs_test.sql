@@ -1,4 +1,4 @@
--- pgTAP tests for the route_builder_rpcs migration. Hermetic: its own orgs
+-- pgTAP tests for the Route Builder functions. Hermetic: its own orgs
 -- ('pgtap-rb-e', 'pgtap-rb-f') and users. See supabase/tests/README.md.
 --
 -- route_stops.sequence is deferrable initially deferred and the test rolls

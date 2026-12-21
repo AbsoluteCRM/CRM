@@ -133,12 +133,11 @@ Constraints and indexes:
 - `my_memberships()` returns the caller's memberships in every status; table
   policies show only active ones.
 
-The hosted member schema also contains `certifications text[]` (default empty),
-`jobs_completed integer` and `hours_worked numeric(8,1)` (both nonnegative,
-default zero), and nullable `rating numeric(2,1)` (1–5). The preserving
-`reconcile_hosted_member_metrics` migration records these pre-existing fields
-for clean replay; only `certifications` has an authenticated column UPDATE
-grant, still constrained by the existing member RLS policies.
+Members also have `certifications text[]` (default empty), `jobs_completed
+integer` and `hours_worked numeric(8,1)` (both nonnegative, default zero), and
+nullable `rating numeric(2,1)` (1–5). Only `certifications` has an
+authenticated column UPDATE grant, still constrained by the member RLS
+policies.
 
 ## `organization_invitations`
 
@@ -170,6 +169,15 @@ passes only the token to `accept_invitation` with caller credentials and returns
 the accepted organization ID. The RPC validates expiry, single use and invited
 email, and creates/links membership and consumes the invitation atomically.
 GETs, auth forms and confirmation callbacks never accept an invitation.
+
+The invited email must also be confirmed: `accept_invitation` reads the caller's
+email only when `auth.users.email_confirmed_at` is set, so an unconfirmed
+account gets the same `22023` refusal as a mismatched email and nothing is
+written. This covers any session for an unconfirmed account (an admin-created
+user, or a sign-in provider that reports an unverified email). It holds only
+while Supabase email confirmation is on: turning confirmation off confirms every
+new account and email change at once, so anyone could sign up as an invited
+address and accept.
 
 ## `member_pay_rates`
 
@@ -206,7 +214,7 @@ direct access through the API.
 
 ## `time_off`
 
-Sick days, vacation and personal time (`20261029190000_team_availability`).
+Sick days, vacation and personal time (migration `tenancy_identity`).
 Only `approved` rows make someone unavailable; the Team → Availability board
 combines them with each member's `work_days` and the company's
 `settings.business_hours` (a closed day is closed for everyone).

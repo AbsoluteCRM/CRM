@@ -6,8 +6,9 @@ import type { SupabaseServerClient } from '#/lib/supabase/server'
 export type OrgCtx = { supabase: SupabaseServerClient; organizationId: string }
 
 /**
- * Throws NOT_FOUND unless the row is in the verified org. Run it before a
- * security-definer RPC, which would otherwise act on any org's id.
+ * Throws NOT_FOUND unless the row is in the active org. Security-definer RPCs
+ * check the caller's role in the row's own org, which can be another org the
+ * caller belongs to, so this keeps them inside the active one.
  */
 export async function assertInOrg(
   ctx: OrgCtx,
