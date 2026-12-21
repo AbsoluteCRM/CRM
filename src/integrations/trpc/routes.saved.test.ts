@@ -338,7 +338,7 @@ describe('saved route writes', () => {
     expect(fake.callsTo('rpc')).toEqual([
       [
         'rpc',
-        'create_route_service_job',
+        'create_awaiting_job',
         {
           p_org: ORG,
           p_client: CLIENT,
@@ -436,7 +436,7 @@ describe('automation and dispatch backlog', () => {
         ],
         [
           'rpc',
-          'create_route_service_job',
+          'create_awaiting_job',
           expect.objectContaining({
             p_org: OTHER,
             p_start: null,
@@ -569,6 +569,25 @@ describe('automation and dispatch backlog', () => {
     ).rejects.toThrow()
     expect(fake.callsTo('rpc')).toHaveLength(1)
   })
+  it('reviews standalone work in the authorized organization', async () => {
+    fake.rpc = { data: [], error: null }
+    await caller().routes.conversionPreview({
+      organizationId: ORG,
+      jobId: JOB,
+      schedule: {
+        cadence: 'weekly',
+        weekdays: [3],
+        startDate: DATE,
+        endDate: null,
+      },
+      alternate: false,
+    })
+    expect(fake.callsTo('rpc')[0]).toEqual([
+      'rpc',
+      'route_conversion',
+      expect.objectContaining({ p_org: ORG, p_job: JOB, p_alternate: false }),
+    ])
+  })
   it('binds selected service dates to the reviewed deployment', async () => {
     const agreementOverrides = { [JOB]: DATE }
     const sources = { [JOB]: '2026-11-05' }
@@ -579,7 +598,6 @@ describe('automation and dispatch backlog', () => {
     fake.rpc = { data: review, error: null }
     const result = await caller().routes.previewDeployment({
       ...previewInput,
-      sources,
       agreementOverrides,
       occurrenceDate: DATE,
     })
@@ -595,7 +613,6 @@ describe('automation and dispatch backlog', () => {
     }
     await caller().routes.deployDefinition({
       ...previewInput,
-      sources,
       agreementOverrides,
       occurrenceDate: DATE,
       review: result,
@@ -605,7 +622,7 @@ describe('automation and dispatch backlog', () => {
       'rpc',
       'deploy_saved_route',
       expect.objectContaining({
-        p_choices: { sources, agreementOverrides },
+        p_choices: { agreementOverrides },
         p_review: review,
       }),
     ])
@@ -641,7 +658,11 @@ describe('automation and dispatch backlog', () => {
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(
-      api.jobs.createServiceJob({ ...createJobInput, startDate: null }),
+      api.jobs.createServiceJob({
+        ...createJobInput,
+        mode: 'standalone',
+        startDate: null,
+      }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(
       api.routes.editPublishedRun({
