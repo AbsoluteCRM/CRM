@@ -147,7 +147,8 @@ PK `(organization_id, client_id, user_id)` (no `id` column). Index `(user_id)`, 
 these rows, normally by sending a portal invite.
 
 A company's members can't be its portal customers: the
-`client_portal_user_not_member` trigger (`before insert or update`, calling
+`client_portal_user_not_member` trigger (`after insert or update`, so that
+row-level security refuses an outsider first, calling
 the `security definer` `private.client_portal_user_not_member()`) raises
 `42501` when `user_id` has any `organization_members` row (any role or
 status) in the same organization. It applies to every role, the service

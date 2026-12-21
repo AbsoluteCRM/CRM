@@ -737,7 +737,9 @@ comment on function public.decline_quote(uuid, text) is
 ------------------------------------------------------------------------------
 
 -- Any membership row counts (active, invited or disabled), for every role,
--- the service role and the owner included.
+-- the service role and the owner included. After the row, so row-level
+-- security has already refused a caller who can't write this company's
+-- portal users: the message can't tell an outsider who its members are.
 create function private.client_portal_user_not_member()
 returns trigger
 language plpgsql
@@ -759,5 +761,5 @@ $$;
 revoke execute on function private.client_portal_user_not_member() from public, anon, authenticated, service_role;
 
 create trigger client_portal_user_not_member
-  before insert or update on public.client_portal_users
+  after insert or update on public.client_portal_users
   for each row execute function private.client_portal_user_not_member();

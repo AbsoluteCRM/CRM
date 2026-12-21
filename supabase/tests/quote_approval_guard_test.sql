@@ -486,6 +486,18 @@ from (values
 ) v(actor, target, d)
 -- Each row runs as its actor: set the claims before the statement runs.
 where set_config('request.jwt.claims', json_build_object('sub', actor, 'role', 'authenticated')::text, true) is not null;
+-- An outsider learns nothing about who is a member: row-level security refuses
+-- before the membership check runs, with the same error either way.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000ab1","role":"authenticated"}', true);
+insert into _tap (line)
+select throws_ok(
+  format($$insert into public.client_portal_users (organization_id, client_id, user_id) values (%L, %L, %L)$$,
+    pg_temp.id('org-a'), pg_temp.id('client-a'), target),
+  '42501', 'new row violates row-level security policy for table "client_portal_users"', d)
+from (values
+  ('00000000-0000-0000-0000-000000000aa4'::uuid, 'another company''s owner naming a member gets the policy error'),
+  ('00000000-0000-0000-0000-000000000ad1'::uuid, 'and the same error naming a non-member')
+) v(target, d);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000aa3","role":"authenticated"}', true);
 insert into _tap (line) select lives_ok(
   format($$insert into public.client_portal_users (organization_id, client_id, user_id) values (%L, %L, %L)$$,
