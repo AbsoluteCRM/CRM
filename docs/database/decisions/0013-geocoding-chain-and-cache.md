@@ -3,7 +3,7 @@
 - **Status**: Accepted (2026-11-02)
 - **Date**: 2026-11-02
 - **Context doc**: [maps-service-areas roadmap](https://github.com/AbsoluteCRM/CRM/pull/89),
-  [property-geocoding plan](../../plans/property-geocoding.md)
+  [property-geocoding plan](../../plans/archive/property-geocoding.md)
 
 ## Context
 

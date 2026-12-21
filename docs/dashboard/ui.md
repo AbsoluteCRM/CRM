@@ -35,10 +35,9 @@ Desktop and phone app screenshots are recorded under `shots/` during signed-in a
 
 ## Revenue comparison and New request
 
-The "last month" comparison covers the first day through the matching day of
-the previous month, clamped to that month (on the 29th to 31st it never runs
-into the current month). The "New request" button opens Requests; there is no
-create-request screen yet.
+"Last month" covers the first day through the matching day of the previous
+month, clamped to that month's length. "New request" opens Requests
+([decision D3](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
 
 **Code**: `src/routes/_authed/dashboard.tsx`, `previousMonthToDate` in
 `src/components/crm/format.ts`.
