@@ -1,6 +1,6 @@
 # Plan for route-first scheduling
 
-Full tier, feat/route-first-scheduling, approved at docs/plans/route-first-scheduling.md. Confidence 95% based on dispatcher decisions and verified visit and saved route relationships. Proposed defaults below are approved by user.
+Full tier, feat/route-first-scheduling, implemented at docs/plans/route-first-scheduling.md. Confidence 95% based on dispatcher decisions and verified visit and saved route relationships. Proposed defaults below are approved by user.
 
 ## Original request
 
@@ -89,7 +89,7 @@ pnpm lint && pnpm check && pnpm exec vitest run && pnpm exec tsc --noEmit
 
 ## Verification
 
-Run workflow definition of done including migration and rollback-only SQL regression tests in supabase/tests, advisors, API tests in routes.saved.test.ts and jobs.test.ts, desktop and mobile browser checks, CI, reviewer and security gates. Approved, verification pending.
+Run workflow definition of done including migration and rollback-only SQL regression tests in supabase/tests, advisors, API tests in routes.saved.test.ts and jobs.test.ts, desktop and mobile browser checks, CI, reviewer and security gates. Verified on the PR checkout. All 1,307 tests across 97 files, lint, formatting and TypeScript passed.
 
 ## Audit log
 
@@ -97,7 +97,7 @@ Round 1 (plan-auditor) passed with high confidence. No blockers, unresolved ques
 
 ### Review
 
-Round 1 reviewer requested changes. Fixed the published move collision check to ignore retired visits. Added a database guard against new one-time template memberships while permitting removal of legacy ones. Both cases have rollback regression tests. Round 2 confirmed both fixes and requested an approval history for published moves. Added the affected jobs, approver, dates and revision to moveApprovals with a regression test. Fresh review pending.
+Round 1 reviewer requested changes. Fixed the published move collision check to ignore retired visits. Added a database guard against new one-time template memberships while permitting removal of legacy ones. Both cases have rollback regression tests. Round 2 confirmed both fixes and requested an approval history for published moves. Added the affected jobs, approver, dates and revision to moveApprovals with a regression test. Round 3 reviewer passed at f83a139 with medium confidence and no remaining findings. Security passed the same commit with high confidence and no findings. The final documentation commit records these verdicts.
 
 ## Scope-change log
 
