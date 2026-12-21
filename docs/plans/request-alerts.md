@@ -37,8 +37,7 @@ on the customer's submission path changes, and the header bell stays.
 Agent defaults (Eric may veto them; none was named to him):
 
 - **D1**: the email links to the switch in the app; no one-click unsubscribe.
-- **D2**: the personal switch is in the Requests page header, as dispatchers
-  can't open Settings.
+- **D2**: the personal switch is in the Requests page header.
 - **D3**: build before #142 (roles), which then converts the two role literals
   here: the opt-in policy and `claim_request_alert`.
 - **D4**: limits count per login, across all of that person's companies. Every
@@ -56,17 +55,16 @@ None.
 
 ## Assumptions
 
-| Assumption                                                                                                                         | User-confirmed?               |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Production is one long-running Node container                                                                                      | repo fact (`docs/deploy.md`)  |
-| Requests are created only by `submit_request`                                                                                      | repo fact (no other insert)   |
-| Hosted API calls have an 8 s `statement_timeout`, as the local stack does, so a submission older than 30 s has committed or failed | no; check `pg_roles` at build |
-| PR #126 is on `main`. It was still open when this was written                                                                      | **precondition for commit 3** |
+| Assumption                                                                                                                                              | User-confirmed?                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Production is one long-running Node container                                                                                                           | repo fact (`docs/deploy.md`)   |
+| Requests are created only by `submit_request`                                                                                                           | repo fact (no other insert)    |
+| Hosted API calls have an 8 s `statement_timeout` (`authenticator` 8 s, `service_role` not set), so a submission older than 30 s has committed or failed | verified on the hosted project |
+| PR #126 is on `main`. It was still open when this was written                                                                                           | **precondition for commit 3**  |
 
 ## Design refs
 
-- Mock: a clickable Design board, reviewed by Eric before any code (commit 2).
-- Screens: `docs/requests/ui.md` and `docs/settings/ui.md`.
+A Design board (commit 2), then `docs/requests/ui.md` and `docs/settings/ui.md`.
 
 ## Layers touched
 
@@ -75,8 +73,7 @@ None.
 - [x] tRPC procedures, Sentry (sender failures); no middleware
 - [x] Routes, UI components, stories, tests, design record
 
-Security-gated: `supabase/migrations/**`, `src/integrations/trpc/**`,
-`src/server/**`, `src/routes/**`, `docs/database/rls.md`, `.env.example`.
+Security-gated: migrations, tRPC, `src/server`, `src/routes`, `rls.md`, env.
 
 ## Changes
 
@@ -91,10 +88,11 @@ Migration `request_alerts` only adds objects, so it is safe before the merge.
   to `auth.users` on delete cascade, indexed), all three the primary key;
   `alerted_through timestamptz not null default now()` (how far this person has
   been told); `created_at`.
-- `user_id` keeps the opt-in with the person: deleting a login empties
+- `user_id` keeps the opt-in with the person: a deleted login empties
   `organization_members.user_id`, and `accept_invitation` can link a new one.
-- Grants: `revoke all` from `anon` and `authenticated`, then `select`, `delete`
-  and `insert (organization_id, member_id, user_id)` to `authenticated`.
+- `revoke all` from `anon`, `authenticated` and `service_role`. Then `select`,
+  `delete` and `insert (organization_id, member_id, user_id)` to
+  `authenticated`; `select` and `update (alerted_through)` to `service_role`.
 - RLS on, with one policy for all actions, `using` and `with check`:
   `user_id = (select auth.uid()) and organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}'))) and member_id = private.my_member_id(organization_id)`.
 
@@ -102,8 +100,8 @@ Migration `request_alerts` only adds objects, so it is safe before the merge.
 
 - `id`, `user_id` (FK to `auth.users` on delete cascade), `attempted_at`,
   `failed boolean not null default false`; index `(user_id, attempted_at)`. RLS
-  on, no policies, `revoke all` from `anon` and `authenticated`. Separate, so
-  switching off and on doesn't reset the limit.
+  on, no policies, the same `revoke all`, then `select` and `update (failed)` to
+  `service_role`. Separate, so switching off and on doesn't reset the limit.
 
 **`public.claim_request_alert()`** picks at most one person who is due, records
 the attempt and returns what the email needs. It is `security definer` because
@@ -120,8 +118,10 @@ request's id, `submitted_at` and service names in cart order, and the new
    submission's transaction start, so after 30 seconds it has committed or timed
    out and moving `alerted_through` can't skip it.
 3. Pick one person with the query below. The extra 30 seconds on the gap cover a
-   slow send, so two emails are never less than 10 minutes apart.
-4. Delete attempts older than 24 hours, insert this one, return the row.
+   slow send, so two emails are never less than 10 minutes apart. So do the 30
+   seconds on the daily window.
+4. Delete attempts older than that same window (sooner, and another person's
+   claim could free a place early), insert this one, return the row.
 
 ```sql
 from public.request_alert_opt_ins i
@@ -142,7 +142,7 @@ where w.waiting > 0
   and not exists (select 1 from public.request_alert_attempts a
     where a.user_id = u.id and a.attempted_at > v_now - interval '10 minutes 30 seconds')
   and (select count(*) from public.request_alert_attempts a
-    where a.user_id = u.id and not a.failed and a.attempted_at > v_now - interval '24 hours') < 24
+    where a.user_id = u.id and not a.failed and a.attempted_at > v_now - interval '24 hours 30 seconds') < 24
 order by w.oldest, m.id limit 1
 ```
 
@@ -156,10 +156,12 @@ order by w.oldest, m.id limit 1
     nothing. By outcome (after the last two, a later claim covers the same
     requests plus any newer):
     - **sent** (2xx with an id): set the opt-in's `alerted_through` to the
-      claimed value, only where the stored one is earlier;
-    - **failed** (any 4xx, 500 or 503, or no connection: `ENOTFOUND`,
-      `EAI_AGAIN`, `ECONNREFUSED`): set `failed` on the attempt;
-    - **unknown** (a timeout or anything else, or a crash): change nothing.
+      claimed value, only where the stored one is earlier. Pass back the string
+      PostgREST returned, never through a JS `Date`, which drops microseconds;
+    - **failed** (any 4xx or 503, or no connection: `ENOTFOUND`, `EAI_AGAIN`,
+      `ECONNREFUSED`, `ENETUNREACH`, `EHOSTUNREACH`,
+      `UND_ERR_CONNECT_TIMEOUT`): set `failed` on the attempt;
+    - **unknown** (a 500, a timeout, anything else, or a crash): change nothing.
   - `startRequestAlerts()`: if there is no config, return (and log one line when
     `REQUEST_ALERTS_SENDER` is `1` but the email settings are invalid).
     Otherwise run `sendDueAlerts` every 30 seconds on an unref'd `setInterval`,
@@ -245,8 +247,8 @@ segment and an optional query, which covers every `_authed` route. #46 needs
 ### Acceptance criteria
 
 1. With either switch off, nobody is emailed. Both are off by default.
-2. Only active owners, admins and dispatchers with a confirmed login email are
-   emailed, at that login email, never `organization_members.email`.
+2. Only active owners, admins and dispatchers are emailed, at their confirmed
+   login email, never `organization_members.email`.
 3. One person gets at most one email per 10 minutes and 24 per 24 hours, across
    all their companies.
 4. A request that has to wait, for the gap, the daily limit, an outage or a
@@ -268,10 +270,11 @@ segment and an optional query, which covers every `_authed` route. #46 needs
 3. `Add request alert opt-ins and the claim function` (main agent): migration
    and `supabase/tests/request_alerts_test.sql`. Passes `pnpm db:test` first;
    applied to the hosted project only with Eric's yes for that step, then
-   renamed to the assigned version.
+   renamed to the assigned version. Then check the grants above there with
+   `has_table_privilege` and `has_column_privilege`. If the migration gains a
+   `raise`, `pnpm db:messages` runs in the same commit.
 4. `Document request alerts and regenerate types` (main agent): `docs/database`,
-   `pnpm db:types`, and ADR 0022 "Request alerts: a polling sender" (open
-   branches claim the numbers around it; check again).
+   `pnpm db:types`, and ADR 0022 "Request alerts: a polling sender" (recheck).
 5. `Send request alerts from the production server` (implementer): the three
    server files, `vite.config.ts`, env docs, tests.
 6. `Add request alert procedures and setting` (implementer), with tests.
@@ -281,25 +284,23 @@ segment and an optional query, which covers every `_authed` route. #46 needs
    `docs/design/decisions.md`; status `implemented` and this file moved to
    `docs/plans/archive/`, before review.
 
-After the merge, Eric turns on "Confirm email", then sets
-`REQUEST_ALERTS_SENDER=1` in production.
+After the merge, Eric turns on "Confirm email", then sets the sender variable.
 
 ## Unhappy paths
 
-- **Spam flood**: honeypot, captcha and rate limits (5 per IP, 50 per company an
-  hour) come first. The rest is a number in one email; no customer text is sent.
-- **Resend refuses or can't be reached**: a retry every 10.5 minutes for as long
-  as it lasts, so the catch-up goes out within about 11 minutes of recovery.
-- **Resend times out**: attempts count, so after about 4 hours they pause until
+- **Spam flood**: honeypot, captcha and rate limits come first. The rest is a
+  number in one email; no customer text is sent.
+- **Known failures** (Sender's list): a retry every 10.5 minutes, so the
+  catch-up goes out within about 11 minutes of recovery.
+- **Unknown outcomes**: attempts count, so after about 4 hours they pause until
   the first is a day old. The catch-up can be up to 20 hours late, never lost.
-- **Resend accepts the email but answers late, every time**: the same email can
-  repeat every 10.5 minutes, up to 24 a day, until an answer arrives in time.
+- **Resend delivers but keeps answering late**: the same email can repeat every
+  10.5 minutes, up to 24 a day.
 - **Nonstop requests**: 24 emails can go out in about 4 hours, then none for up
   to 20 hours, then one covering the rest. The header bell still shows them.
-- **Database down, or a restart mid-send**: a later tick tries again. With two
-  senders or overlapping deploys, the claim lock lets one through.
-- **Opt-out, demotion, removal or company switch-off while requests wait**: the
-  next claim skips that person.
+- **Database down, or a restart mid-send**: a later tick tries again.
+- **Two senders, or overlapping deploys**: the claim lock lets one through.
+- **Opt-out, demotion, removal or company switch-off**: the next claim skips it.
 - **Unauthorised**: `FORBIDDEN` from the procedure, and RLS on direct writes.
 
 ## Out of scope
@@ -309,7 +310,7 @@ After the merge, Eric turns on "Confirm email", then sets
 
 ## Dependencies not to add
 
-- An email SDK, a queue or job library, a cron package, `msw` or `nock`.
+- An email SDK, a queue, job or cron library, `msw` or `nock`.
 
 ## Verify command
 
@@ -319,22 +320,22 @@ pnpm exec tsc --noEmit && pnpm lint && pnpm check && pnpm exec vitest run && pnp
 
 ## Verification
 
-`pnpm db:test` wipes the local database, so only the agent that owns the local
-stack runs it. The Definition of done, plus:
+Only the local stack's owner runs `pnpm db:test`, which wipes the database. The
+Definition of done, plus:
 
 - **pgTAP** (local stack and CI, never the hosted project): criteria 1 to 5 and
-  9; the 30-second edge; one person in two companies; the 24th and 25th unknown
-  attempt; 24 failed attempts over 5 hours, then a claim that still returns the
-  first request; opt-in per role, another member's row, another company, no
-  write to `alerted_through`; a deleted login's opt-in not passing to a new one;
-  and `service_role` updating `alerted_through` and `failed`. The claim lock
-  needs two sessions, so check it by hand with two `psql`s.
+  9; the 30-second edge; one person in two companies; no 25th unknown attempt
+  until 24 hours 30 seconds, even after another person's claim; 24 failed
+  attempts, then a claim that still returns the first request; opt-in per role,
+  another member's row, another company, no write to `alerted_through`; a deleted
+  login's opt-in not passing to a new one; `service_role` with only its explicit
+  grants. The claim lock needs two sessions: check it by hand with two `psql`s.
 - **Unit**: the config needs all three conditions; each outcome (2xx, 422, 429,
-  500, 503, 504, refused, timeout) writes what Sender says; a failed or hung
-  tick doesn't stop the next; the message has none of a sample request's
-  customer details, escapes HTML and cuts names; `safeRedirectPath` accepts
-  `/requests?org=…&id=…` and rejects `//x`, `/\x`, `/.//x`, `/%2fx`, `https://x`
-  and `javascript:x`.
+  500, 503, 504, each connection code, timeout) writes what Sender says;
+  `alerted_through` goes back byte for byte; a failed or hung tick doesn't stop
+  the next; the message has no customer details, escapes HTML and cuts names;
+  `safeRedirectPath` accepts `/requests?org=…&id=…` and rejects `//x`, `/\x`,
+  `/.//x`, `/%2fx`, `https://x` and `javascript:x`.
 - **Procedures**: cross-tenant, two companies, every role, on and off twice; the
   settings key. **Stories** with `play` tests for each state above.
 - **Running app**, local Supabase stack only: `pnpm dev` for the screens and
