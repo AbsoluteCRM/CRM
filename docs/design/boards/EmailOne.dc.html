@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Email, one new request</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <div class="flex min-h-screen flex-col bg-white font-sans text-[#1f2421]">
+        <div class="border-b border-[#e4e6e3] px-5 py-4 sm:px-8 sm:py-5">
+          <h1 class="m-0 text-lg leading-snug font-semibold sm:text-xl">
+            {{ subject }}
+          </h1>
+          <div class="mt-3 flex items-center gap-3">
+            <span
+              class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e4e6e3] text-sm font-bold"
+              >R</span
+            >
+            <div class="min-w-0 flex-1 text-[13px]">
+              <p class="m-0 truncate font-semibold">requests@example.com</p>
+              <p class="m-0 truncate text-[#5d665f]">
+                to dana.whitfield@example.com
+              </p>
+            </div>
+            <span class="shrink-0 text-[13px] text-[#5d665f]"
+              >{{ sentAt }}</span
+            >
+          </div>
+        </div>
+        <div class="px-5 py-6 sm:px-8 sm:py-8">
+          <div
+            style="
+              max-width: 520px;
+              font-family: Arial, Helvetica, sans-serif;
+              font-size: 16px;
+              line-height: 24px;
+              color: #13241a;
+            "
+          >
+            <p
+              style="
+                margin: 0 0 16px;
+                font-size: 18px;
+                line-height: 26px;
+                font-weight: bold;
+              "
+            >
+              {{ lead }}
+            </p>
+            <p style="margin: 0 0 4px">{{ services }}</p>
+            <p style="margin: 0 0 24px; color: #4c5e53">
+              Submitted {{ submitted }}
+            </p>
+            <p style="margin: 0 0 32px">
+              <a
+                href="{{ href }}"
+                style="
+                  display: inline-block;
+                  padding: 12px 22px;
+                  border-radius: 999px;
+                  background: #11301f;
+                  color: #f4f2ea;
+                  font-weight: bold;
+                  text-decoration: none;
+                "
+                >{{ button }}</a
+              >
+            </p>
+            <p
+              style="
+                margin: 0;
+                border-top: 1px solid #e3e1d4;
+                padding-top: 16px;
+                font-size: 14px;
+                line-height: 20px;
+              "
+            >
+              <a
+                href="{{ offHref }}"
+                style="color: #4c5e53; text-decoration: underline"
+                >Turn these emails off</a
+              >
+            </p>
+          </div>
+        </div>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"reader":{"editor":"enum","options":["signed-in","signed-out","other-company","not-a-member"],"default":"signed-in"},"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":900,"height":520}}'
+    >
+      // `many` is the catch-up. `reader` picks who opens the link, `phone` keeps the
+      // links on the phone boards.
+      class Component extends DCLogic {
+        renderVals() {
+          const { many, phone, reader } = this.props
+          const page = (name) => `${name}${phone ? 'Phone' : ''}.dc.html`
+          const target =
+            {
+              'signed-out': 'LinkSignedOut',
+              'other-company': 'LinkOtherCompany',
+              'not-a-member': 'LinkNotMember',
+            }[reader] ?? (many ? 'LinkCatchUp' : 'LinkSignedIn')
+          const values = many
+            ? {
+                subject: '3 new online requests for Evergreen Lawn',
+                sentAt: '2:16 p.m.',
+                lead: 'Evergreen Lawn has 3 new online requests.',
+                services: 'Latest: Snow clearing, Sidewalk sanding, Holiday lighting +1 more',
+                submitted: 'Dec 21, 2026, 2:15 p.m.',
+                button: 'Open the latest request',
+              }
+            : {
+                subject: '1 new online request for Evergreen Lawn',
+                sentAt: '9:41 a.m.',
+                lead: 'Evergreen Lawn has 1 new online request.',
+                services: 'Snow clearing, Sidewalk sanding',
+                submitted: 'Dec 21, 2026, 9:40 a.m.',
+                button: 'Open the request',
+              }
+          return { ...values, href: page(target), offHref: page('RequestsOn') }
+        }
+      }
+    </script>
+  </body>
+</html>

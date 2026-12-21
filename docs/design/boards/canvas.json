@@ -1,0 +1,378 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-21T17:00:00Z"
+  },
+  "title": "Request alerts",
+  "launch": {
+    "view": "canvas",
+    "page": "request-alerts"
+  },
+  "pages": [
+    {
+      "id": "request-alerts",
+      "name": "Request alerts"
+    },
+    {
+      "id": "app-frame",
+      "name": "App frame"
+    }
+  ],
+  "boards": {
+    "SettingsOff.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Off",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SettingsOn.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "On",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SettingsSaving.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SettingsSaveFailed.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Save failed",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SettingsNotSending.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "On, server isn’t sending",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SettingsNotSendingPhone.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "RequestsOff.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Off",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsOn.dc.html": {
+      "x": 1520,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "On",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsSaving.dc.html": {
+      "x": 3040,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsSaveFailed.dc.html": {
+      "x": 4560,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Save failed",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsLoadFailed.dc.html": {
+      "x": 6080,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t load",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsCompanyOff.dc.html": {
+      "x": 7600,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Company switch off",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsWorker.dc.html": {
+      "x": 9120,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Contractor",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RequestsOnPhone.dc.html": {
+      "x": 10640,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "RequestsLoadFailedPhone.dc.html": {
+      "x": 11110,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, couldn’t load",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "EmailOne.dc.html": {
+      "x": 0,
+      "y": 2800,
+      "w": 900,
+      "h": 520,
+      "title": "One request",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "EmailCatchUp.dc.html": {
+      "x": 980,
+      "y": 2800,
+      "w": 900,
+      "h": 520,
+      "title": "Catch-up",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "EmailOnePhone.dc.html": {
+      "x": 1960,
+      "y": 2800,
+      "w": 390,
+      "h": 520,
+      "title": "Phone, one request",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "EmailCatchUpPhone.dc.html": {
+      "x": 2430,
+      "y": 2800,
+      "w": 390,
+      "h": 520,
+      "title": "Phone, catch-up",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "LinkSignedIn.dc.html": {
+      "x": 0,
+      "y": 3820,
+      "w": 1440,
+      "h": 900,
+      "title": "Signed in",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "LinkCatchUp.dc.html": {
+      "x": 1520,
+      "y": 3820,
+      "w": 1440,
+      "h": 900,
+      "title": "Signed in, catch-up",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "LinkSignedOut.dc.html": {
+      "x": 3040,
+      "y": 3820,
+      "w": 1440,
+      "h": 900,
+      "title": "Signed out",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "LinkOtherCompany.dc.html": {
+      "x": 4560,
+      "y": 3820,
+      "w": 1440,
+      "h": 900,
+      "title": "Another of your companies",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "LinkNotMember.dc.html": {
+      "x": 6080,
+      "y": 3820,
+      "w": 1440,
+      "h": 900,
+      "title": "Not a member",
+      "page": "request-alerts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "LinkSignedInPhone.dc.html": {
+      "x": 7600,
+      "y": 3820,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, signed in",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "LinkCatchUpPhone.dc.html": {
+      "x": 8070,
+      "y": 3820,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, catch-up",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "LinkSignedOutPhone.dc.html": {
+      "x": 8540,
+      "y": 3820,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, signed out",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "LinkNotMemberPhone.dc.html": {
+      "x": 9010,
+      "y": 3820,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, not a member",
+      "page": "request-alerts",
+      "is_interactive": true
+    },
+    "AppRail.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 240,
+      "h": 900,
+      "title": "App menu",
+      "page": "app-frame",
+      "is_interactive": true
+    },
+    "AppHeader.dc.html": {
+      "x": 320,
+      "y": 0,
+      "w": 1440,
+      "h": 240,
+      "title": "App header",
+      "page": "app-frame",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "SettingsOff.dc.html",
+    "SettingsOn.dc.html",
+    "SettingsSaving.dc.html",
+    "SettingsSaveFailed.dc.html",
+    "SettingsNotSending.dc.html",
+    "SettingsNotSendingPhone.dc.html",
+    "RequestsOff.dc.html",
+    "RequestsOn.dc.html",
+    "RequestsSaving.dc.html",
+    "RequestsSaveFailed.dc.html",
+    "RequestsLoadFailed.dc.html",
+    "RequestsCompanyOff.dc.html",
+    "RequestsWorker.dc.html",
+    "RequestsOnPhone.dc.html",
+    "RequestsLoadFailedPhone.dc.html",
+    "EmailOne.dc.html",
+    "EmailCatchUp.dc.html",
+    "EmailOnePhone.dc.html",
+    "EmailCatchUpPhone.dc.html",
+    "LinkSignedIn.dc.html",
+    "LinkCatchUp.dc.html",
+    "LinkSignedOut.dc.html",
+    "LinkOtherCompany.dc.html",
+    "LinkNotMember.dc.html",
+    "LinkSignedInPhone.dc.html",
+    "LinkCatchUpPhone.dc.html",
+    "LinkSignedOutPhone.dc.html",
+    "LinkNotMemberPhone.dc.html",
+    "AppRail.dc.html",
+    "AppHeader.dc.html"
+  ],
+  "notes": {
+    "row-1": {
+      "x": 0,
+      "y": -340,
+      "text": "Company switch in Settings",
+      "kind": "title1",
+      "maxW": 7990,
+      "page": "request-alerts"
+    },
+    "row-2": {
+      "x": 0,
+      "y": 1060,
+      "text": "Your own switch on Requests",
+      "kind": "title1",
+      "maxW": 11500,
+      "page": "request-alerts"
+    },
+    "row-3": {
+      "x": 0,
+      "y": 2460,
+      "text": "The email",
+      "kind": "title1",
+      "maxW": 2820,
+      "page": "request-alerts"
+    },
+    "row-4": {
+      "x": 0,
+      "y": 3480,
+      "text": "Opening the link",
+      "kind": "title1",
+      "maxW": 9400,
+      "page": "request-alerts"
+    }
+  },
+  "designSystems": []
+}

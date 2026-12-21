@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Email, catch-up</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <dc-import
+        name="EmailOne"
+        theme="{{ theme }}"
+        many="{{ true }}"
+        hint-size="900px,520px"
+      ></dc-import>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":900,"height":520}}'
+    >
+      class Component extends DCLogic {
+        renderVals() {
+          return { theme: this.props.theme ?? 'forest' }
+        }
+      }
+    </script>
+  </body>
+</html>

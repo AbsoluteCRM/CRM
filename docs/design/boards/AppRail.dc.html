@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>App menu</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <div data-theme="{{ theme }}">
+        <nav
+          aria-label="Main"
+          class="group fixed top-0 bottom-0 left-0 z-50 flex w-[76px] flex-col overflow-hidden bg-(--leaf-900) px-[14px] pt-3 pb-4 transition-[width] duration-200 hover:w-60 hover:shadow-2xl"
+        >
+          <div
+            class="crm-leaf-pattern pointer-events-none absolute inset-0 opacity-60"
+            aria-hidden="true"
+          ></div>
+          <div class="relative mb-6 flex h-10 items-center gap-3 px-[2px]">
+            <svg
+              width="44"
+              height="44"
+              viewBox="0 0 40 40"
+              class="shrink-0"
+              aria-hidden="true"
+            >
+              <rect width="40" height="40" rx="12" fill="var(--lime)"></rect>
+              <path
+                d="M11 28c0-9.5 6.8-16 18-17-0.6 11-7.4 17.4-16.6 17.4"
+                fill="var(--leaf-900)"
+              ></path>
+              <path
+                d="M11.5 29.5 22 18.5"
+                stroke="var(--lime)"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              ></path>
+            </svg>
+            <span
+              class="crm-display max-w-0 overflow-hidden text-lg font-semibold whitespace-nowrap text-(--cream) opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+              >Absolute<span class="text-(--lime)">CRM</span></span
+            >
+          </div>
+          <div class="relative flex flex-1 flex-col gap-1.5">
+            <a
+              class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+              ><span class="icon i-house size-[20px]"></span
+              ><span
+                class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                >Dashboard</span
+              ></a
+            >
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a href="{{ requestsHref }}" class="{{ requestsClass }}"
+                ><span class="icon i-message-square-diff size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Requests</span
+                ><span
+                  class="absolute top-1.5 left-7 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--clay) px-1 text-[10px] font-bold text-white group-hover:static group-hover:ml-auto"
+                  >{{ count }}</span
+                ></a
+              ></sc-if
+            >
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a
+                class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+                ><span class="icon i-route size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Route Builder</span
+                ></a
+              ></sc-if
+            >
+            <a
+              class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+              ><span class="icon i-calendar size-[20px]"></span
+              ><span
+                class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                >Calendar</span
+              ></a
+            >
+            <a
+              class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+              ><span class="icon i-hard-hat size-[20px]"></span
+              ><span
+                class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                >Jobs</span
+              ></a
+            >
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a
+                class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+                ><span class="icon i-handshake size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Clients</span
+                ></a
+              ></sc-if
+            >
+            <a
+              class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+              ><span class="icon i-users size-[20px]"></span
+              ><span
+                class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                >Team</span
+              ></a
+            >
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a
+                class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
+                ><span class="icon i-toolbox size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Services</span
+                ></a
+              ></sc-if
+            >
+          </div>
+          <div class="relative flex flex-col gap-1.5">
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a href="{{ settingsHref }}" class="{{ settingsClass }}"
+                ><span class="icon i-settings size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Settings</span
+                ></a
+              ></sc-if
+            >
+            <div
+              class="mt-2 flex items-center gap-3 rounded-2xl bg-white/6 p-1.5"
+            >
+              <span
+                class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--leaf-700) text-sm font-bold text-white"
+                >{{ initial }}</span
+              >
+              <span
+                class="max-w-0 min-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                ><span
+                  class="block truncate text-[13px] font-bold text-(--cream)"
+                  >{{ company }}</span
+                ><span class="block text-[11px] text-(--cream)/55"
+                  >{{ role }}</span
+                ></span
+              >
+            </div>
+          </div>
+        </nav>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":240,"height":900}}'
+    >
+      class Component extends DCLogic {
+        renderVals() {
+          const p = this.props
+          const row = 'relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors '
+          const idle = 'text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)'
+          const active = 'bg-(--lime) text-(--leaf-950) shadow-[0_8px_20px_-10px_rgba(198,239,106,0.8)]'
+          const company = p.company ?? 'Evergreen Lawn'
+          const role = p.role ?? 'Owner'
+          return {
+            theme: p.theme ?? 'forest',
+            company,
+            initial: company.charAt(0),
+            role,
+            office: role !== 'Contractor',
+            count: p.count ?? 4,
+            requestsHref: p.requestsHref ?? 'RequestsOff.dc.html',
+            settingsHref: p.settingsHref ?? 'SettingsOn.dc.html',
+            requestsClass: row + (p.active === 'requests' ? active : idle),
+            settingsClass: row + (p.active === 'settings' ? active : idle),
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
