@@ -348,27 +348,6 @@ The Definition of done from the workflow, plus:
 - The `reviewer` and `security` agents pass. Security is gated: it should confirm that no path still passes an unlisted Postgres message to clients.
 - Running it in the app: on a dev server, trigger one listed message through the UI and confirm the error toast shows it. Good candidates are `that visit is already on a route` or `a visit can only be routed on its scheduled date` in the route builder; the implementer picks one that is reachable. Then confirm that a Postgres-generated error shows the generic text. A unit test with a faked error is enough for this half, since forcing one live needs a database write.
 
-## Audit log
-
-### Round 1 (`plan-auditor`): pass, confidence high
-
-| #   | Blocking finding (recurring?) | Resolution |
-| --- | ----------------------------- | ---------- |
-| —   | none                          | —          |
-
-- **Non-blocking**: adopted. (1) The generator throws on any `sqlerrm` outside a raise statement's argument list, not only on `get stacked diagnostics` (D5 and the Generator rules). (2) The argument counter tracks `[…]` depth as well as parentheses. (3) `E'…'` detection requires no identifier character immediately before the `E`. (4) The statement count now reads 276 `raise` statements (273 `raise exception`, 2 `raise warning`, 1 bare `raise;`). (5) Added the `Plan-mode file` line and the reason for dropping the Middleware section.
-- **Unresolved**: none.
-- **Pre-existing**: none noted.
-
-### Review (`reviewer` and `security`): pass, confidence high
-
-| #   | Blocking finding (recurring?) | Resolution |
-| --- | ----------------------------- | ---------- |
-| —   | none                          | —          |
-
-- **Non-blocking**: a later change could make the generator also refuse messages built from `pg_context` or `tg_table_name`, the way it refuses `sqlerrm`. None is raised today.
-- **Not done**: running it in the app. This session has no `.env.local`, so no dev server can sign in. The unit tests cover both halves (a listed message passes, an unlisted one shows the generic text); the PR asks Eric to try one in the app.
-
 ## Scope-change log
 
 _None._

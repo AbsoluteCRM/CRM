@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-12-11)
 - **Date**: 2026-12-11
-- **Plan**: [db-error-allowlist.md](../../plans/db-error-allowlist.md) (issue
+- **Plan**: [db-error-allowlist.md](../../plans/archive/db-error-allowlist.md) (issue
   #77)
 
 ## Context
