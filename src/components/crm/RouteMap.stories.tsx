@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { getMockWeekRoutes, MOCK_CREWS } from '../calendar/mock-routes'
 import { describeVisit } from '../calendar/visit'
 import RouteMap from './RouteMap'
-import { demoLonLat, toVisitStops } from './route'
+import { toVisitStops } from './route'
 import type { VisitStop } from './route'
 import type { JobRow } from '#/integrations/jobs/model'
 import { jobRow } from '#/test/job-row'
@@ -12,7 +12,7 @@ import '#/styles.css'
 
 function stop(
   n: number,
-  grid: { x: number; y: number } | null,
+  location: JobRow['location'],
   status: JobRow['status'] = 'assigned',
 ): VisitStop {
   const job = jobRow({
@@ -23,7 +23,7 @@ function stop(
     clientName: `Client ${n}`,
     propertyId: `prop_${n}`,
     address: `${100 + n * 11} Elbow Dr SW`,
-    location: grid ? demoLonLat('Calgary', grid) : null,
+    location,
     start: `${String(7 + n).padStart(2, '0')}:00`,
     status,
     sequence: n,
@@ -32,10 +32,10 @@ function stop(
 }
 
 const STOPS = [
-  stop(1, { x: 30, y: 30 }, 'completed'),
-  stop(2, { x: 70, y: 25 }),
-  stop(3, { x: 75, y: 80 }),
-  stop(4, { x: 20, y: 70 }),
+  stop(1, { lon: -114.157, lat: 51.088 }, 'completed'),
+  stop(2, { lon: -114.033, lat: 51.1 }),
+  stop(3, { lon: -114.0175, lat: 50.968 }),
+  stop(4, { lon: -114.188, lat: 50.992 }),
 ]
 
 const meta = {
@@ -122,7 +122,7 @@ export const SelectFromMap: Story = {
   },
 }
 
-const OTHER = demoLonLat('Calgary', { x: 50, y: 50 })!
+const OTHER = { lon: -114.095, lat: 51.04 }
 
 /** Another crew's day drawn faded; a click on it picks that crew. */
 export const OtherCrewsWhenThisOneIsEmpty: Story = {
