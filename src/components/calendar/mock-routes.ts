@@ -1,5 +1,6 @@
 import { addDays, format, startOfWeek } from 'date-fns'
 
+import { fromMinutes } from '#/components/crm/format'
 import type { DayRoute, RouteStop, StopStatus } from './types'
 
 // Storybook fixtures. Approximate lon/lat for each address.
@@ -58,10 +59,9 @@ export function getMockWeekRoutes(weekAnchor: Date): Array<DayRoute> {
     const stops = Array.from({ length: count }, (_, i): RouteStop => {
       const [customer, address, lon, lat] =
         CUSTOMERS[(i + dayIndex) % CUSTOMERS.length]
-      const startMinutes = 8 * 60 + i * 60
       return {
         id: `${date}-${i}`,
-        time: `${String(Math.floor(startMinutes / 60)).padStart(2, '0')}:${String(startMinutes % 60).padStart(2, '0')}`,
+        time: fromMinutes(8 * 60 + i * 60),
         customer,
         address,
         jobType: JOB_TYPES[(i + dayIndex) % JOB_TYPES.length],

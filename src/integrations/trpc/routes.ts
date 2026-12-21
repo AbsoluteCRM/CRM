@@ -15,6 +15,7 @@ import {
 import type { RunRow } from '#/server/trusted/optimization-runner'
 import { dbError, notFound } from './errors'
 import { requireOrgPermission } from './init'
+import { savedRoutesRouter } from './routes.saved'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -105,9 +106,10 @@ const draftResult = z.object({
  * A run for the client. A run that is still queued or running long after it
  * should have finished (the server restarted mid-run) is shown as failed.
  */
-function summarizeRun(row: RunRow, now = Date.now()) {
+function summarizeRun(row: RunRow) {
   const active = row.status === 'queued' || row.status === 'running'
-  const dead = active && now - Date.parse(row.created_at) > RUN_TIMEOUT_MS
+  const dead =
+    active && Date.now() - Date.parse(row.created_at) > RUN_TIMEOUT_MS
   return {
     id: row.id,
     date: row.route_date,
@@ -130,6 +132,8 @@ const RUNNER_CODES = {
 } as const
 
 export const routesRouter = {
+  ...savedRoutesRouter,
+
   publish: manageRoutes
     .input(z.object({ routeId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
@@ -441,9 +445,7 @@ export const routesRouter = {
         .eq('id', input.runId)
         .maybeSingle()
       if (error) throw dbError(error)
-      if (!data) {
-        throw notFound('Optimization run')
-      }
+      if (!data) throw notFound('Optimization run')
       return summarizeRun(data)
     }),
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  publicQuoteSchema,
   quoteMessageBodySchema,
   quoteMessageCursorSchema,
   quoteMessageSchema,
@@ -36,6 +37,23 @@ describe('public quote boundary schemas', () => {
       body: 'Hello',
       created_at: '2026-10-21T12:00:00Z',
     })
+  })
+  it('accepts an as-needed service line in the public quote response', () => {
+    const line = publicQuoteSchema.shape.lines.element.parse({
+      id: '0198f0a0-0000-7000-8000-000000000001',
+      position: 1,
+      description: 'Snow removal',
+      quantity: 1,
+      unit_price_cents: 6500,
+      amount_cents: 6500,
+      tax_cents: 325,
+      is_optional: false,
+      is_selected: true,
+      frequency: 'as_needed',
+      season_start_month: 11,
+      season_end_month: 3,
+    })
+    expect(line.frequency).toBe('as_needed')
   })
   it('requires both cursor fields', () => {
     expect(

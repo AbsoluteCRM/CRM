@@ -10,6 +10,7 @@ export const env = createEnv({
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
     PORTAL_IP_HMAC_KEY: z.string().min(16).optional(),
     // Cloudflare Turnstile. When set, public request forms must pass the check.
+    // Required in production: without it, verifyCaptcha refuses every form.
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
     // Geocoding (server only; see src/server/geo).
     MAPTILER_API_KEY: z.string().min(1).optional(),

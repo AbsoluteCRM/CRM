@@ -41,10 +41,10 @@ export interface JobRow {
   /** The visit's id. */
   id: string
   jobId: string
-  /** The job's number, e.g. `J-1004`. Recurring jobs share it across visits. */
+  /** The job's number, e.g. `J-1004`. A job shares it across visits. */
   number: string
   title: string
-  kind: 'one_off' | 'recurring'
+  kind: Database['public']['Enums']['job_kind']
   /** Null for workers, who read through `worker_route_stops`. */
   clientId: string | null
   clientName: string

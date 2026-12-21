@@ -3,6 +3,8 @@
   packages = [
     pkgs.git-lfs
     pkgs.supabase-cli
+    # psql for `pnpm db:test` (ADR 0018).
+    pkgs.postgresql_17
   ];
 
   languages = {

@@ -44,3 +44,10 @@ unit migrate to monthly pricing; new forms still initially select â€œper visitâ€
 The Service frequency selector sets one cadence for the service independently of its pricing unit.
 
 <img src="shots/service-frequency.png" alt="Services editor with one frequency selector" width="620">
+
+## As-needed service frequency
+
+The Services frequency selector and filter include **As needed** for weather
+or other dispatch-triggered work. Dispatch can use an active as-needed service
+to set up standing work in the Route Builder. Saving the agreement leaves the
+visit schedule empty until a dispatcher deploys the saved route.

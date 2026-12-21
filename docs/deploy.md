@@ -37,7 +37,7 @@ EC2, Azure). 1 vCPU and 2 GB RAM is enough. Open ports 22, 80 and 443.
    RESEND_FROM_EMAIL=requests@terraformaflow.com
    WEATHER_API_KEY=...
    MAPTILER_API_KEY=...
-   TURNSTILE_SECRET_KEY=...           # optional
+   TURNSTILE_SECRET_KEY=...           # required: no key refuses request forms
    ```
 
 4. Point the domain's DNS A record at the server's IP.
@@ -70,9 +70,13 @@ simply the socket peer.
 ## GitHub setup
 
 - Repo **variables** (Settings > Secrets and variables > Actions > Variables):
-  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and any of the optional
-  `VITE_*` values from `.env.example`. These are baked into the browser bundle,
-  so they are public values only.
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`,
+  and any of the optional `VITE_*` values from `.env.example`. These are baked
+  into the browser bundle, so they are public values only.
+- Turnstile needs both keys in production: `VITE_TURNSTILE_SITE_KEY` here, and
+  `TURNSTILE_SECRET_KEY` in the server's `.env`. Without the secret, the server
+  refuses every public request form ("Portal is not configured"); without the
+  site key, the form shows no check and every submission fails it.
 - Repo **secrets**: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key).
 - Create an environment named `production` (optional approval gate).
 - Set variable `DEPLOY_ENABLED=true` to switch the deploy job on. Until then the

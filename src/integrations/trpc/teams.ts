@@ -113,7 +113,7 @@ export const teamsRouter = {
     .input(
       z
         .object({
-          memberId: z.uuid(),
+          memberId: z.uuid().toLowerCase(),
           role: z.enum(['admin', 'dispatcher', 'worker']).optional(),
           status: z.enum(['active', 'disabled']).optional(),
           certifications: z
@@ -146,9 +146,7 @@ export const teamsRouter = {
         .eq('id', memberId)
         .select('id, role, status, certifications')
       if (error) throw dbError(error, memberMessages)
-      if (data.length === 0) {
-        throw notFound('Team member')
-      }
+      if (data.length === 0) throw notFound('Team member')
       return data[0]
     }),
 
@@ -157,7 +155,7 @@ export const teamsRouter = {
    * no clock-in or visit time records; otherwise disable them instead.
    */
   removeMember: manageTeam
-    .input(z.object({ memberId: z.uuid() }))
+    .input(z.object({ memberId: z.uuid().toLowerCase() }))
     .mutation(async ({ ctx, input }) => {
       if (input.memberId === ctx.memberId) {
         throw new TRPCError({
@@ -180,9 +178,7 @@ export const teamsRouter = {
               : memberMessages.BAD_REQUEST,
         })
       }
-      if (data.length === 0) {
-        throw notFound('Team member')
-      }
+      if (data.length === 0) throw notFound('Team member')
       return { id: input.memberId }
     }),
 

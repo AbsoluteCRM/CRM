@@ -109,6 +109,34 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+export const AsNeededService: Story = {
+  args: {
+    services: [
+      {
+        ...services[0],
+        name: 'Snow removal',
+        frequency: 'as_needed',
+        unit: 'visit',
+      },
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Add line' }))
+    await userEvent.selectOptions(
+      canvas.getByLabelText('Service (optional)'),
+      SERVICE,
+    )
+    const frequency = canvas.getByLabelText('Service frequency')
+    await expect(frequency).toHaveValue('as_needed')
+    await expect(frequency).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Add line' }))
+    await expect(args.onSaveLine).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceId: SERVICE, frequency: 'as_needed' }),
+    )
+  },
+}
+
 export const DraftEditing: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
