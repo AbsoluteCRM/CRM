@@ -417,7 +417,8 @@ const backlogRows = z.array(
     visit_id: z.uuid().nullable(),
     occurrence_date: z.iso.date().nullable(),
     due_date: z.iso.date().nullable(),
-    kind: z.enum(['one_off', 'recurring']),
+    kind: z.enum(['one_off', 'recurring', 'as_needed']),
+    route_frequency: z.string().nullish(),
     title: z.string(),
     client_name: z.string(),
   }),
@@ -478,6 +479,7 @@ export const jobsRouter = {
           propertyId: z.uuid(),
           serviceId: z.uuid(),
           kind: z.enum(['as_needed', 'recurring', 'one_off']),
+          mode: z.enum(['awaiting', 'standalone']).default('awaiting'),
           startDate: z.iso.date().nullable(),
           endDate: z.iso.date().nullish(),
           priceCents: z.number().int().min(0).max(999_999_999),
@@ -487,13 +489,15 @@ export const jobsRouter = {
           windowMinutes: z.number().int().min(1).max(1440).nullish(),
         })
         .refine(
-          ({ kind, startDate, endDate }) =>
-            kind === 'one_off' ? startDate === null && !endDate : !!startDate,
-          { message: 'Only one-time jobs can be unscheduled' },
+          ({ kind, startDate, endDate, mode }) =>
+            kind === 'one_off'
+              ? startDate === null && !endDate
+              : mode === 'awaiting' || !!startDate,
+          { message: 'Standalone service needs a start date' },
         )
         .refine(
           ({ startDate, endDate }) =>
-            !endDate || (!!startDate && endDate >= startDate),
+            !endDate || !startDate || endDate >= startDate,
           {
             path: ['endDate'],
             message: 'End date must be on or after the start date',
@@ -511,7 +515,9 @@ export const jobsRouter = {
     .output(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase.rpc(
-        'create_route_service_job',
+        input.mode === 'awaiting'
+          ? 'create_awaiting_job'
+          : 'create_route_service_job',
         {
           p_org: ctx.organizationId,
           p_client: input.clientId,

@@ -22,7 +22,11 @@ import {
 import { fmtLongDate } from './format'
 
 type Work = inferRouterOutputs<TRPCRouter>['jobs']['backlog']['items'][number]
-type Props = { scope: OrgScope; onDay: (date: string, visit: string) => void }
+type Props = {
+  startCreating?: boolean
+  scope: OrgScope
+  onDay: (date: string, visit: string) => void
+}
 
 export function JobBacklog(props: Props) {
   const company = useCompanySettings()
@@ -61,6 +65,7 @@ export function JobBacklog(props: Props) {
 }
 
 export function BacklogList({
+  startCreating,
   scope,
   onDay,
   today,
@@ -69,7 +74,9 @@ export function BacklogList({
   const trpc = useTRPC()
   const id = useId()
   const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
-  const [selection, setSelection] = useState<Work | 'new'>()
+  const [selection, setSelection] = useState<Work | 'new' | undefined>(
+    startCreating ? 'new' : undefined,
+  )
   const [date, setDate] = useState(today)
   const [crew, setCrew] = useState('')
   const [scheduled, setScheduled] = useState<{ date: string; visit: string }>()
@@ -82,7 +89,7 @@ export function BacklogList({
   const rows = work.data?.pages.flatMap((page) => page.items)
   const create = useMutation(
     trpc.jobs.createServiceJob.mutationOptions({
-      onSuccess: () => invalidate({ jobOptions: true }),
+      onSuccess: () => invalidate({ date: today, jobOptions: true }),
     }),
   )
   const schedule = useMutation(
@@ -115,7 +122,7 @@ export function BacklogList({
             {fmtLongDate(today)}.
           </p>
         </div>
-        <Btn onClick={() => open('new')}>New one-time job</Btn>
+        <Btn onClick={() => open('new')}>New service job</Btn>
       </div>
       {scheduled && (
         <Alert
@@ -168,17 +175,26 @@ export function BacklogList({
                     >
                       {row.due_date
                         ? 'Due ' + fmtLongDate(row.due_date)
-                        : 'Unscheduled'}
+                        : row.route_frequency
+                          ? 'Awaiting assignment'
+                          : 'Unscheduled'}
                     </Badge>
                   </div>
                   <p className="text-sm text-(--ink-3)">
                     {row.client_name} ·{' '}
-                    {row.kind === 'recurring' ? 'Recurring' : 'One-time'}
+                    {row.route_frequency?.replaceAll('_', ' ') ??
+                      (row.kind === 'recurring' ? 'Recurring' : 'One-time')}
                   </p>
                 </div>
-                <Btn variant="outline" size="sm" onClick={() => open(row)}>
-                  Schedule
-                </Btn>
+                {row.route_frequency &&
+                row.kind !== 'one_off' &&
+                !row.visit_id ? (
+                  <span className="text-sm">Assign in Route Builder</span>
+                ) : (
+                  <Btn variant="outline" size="sm" onClick={() => open(row)}>
+                    Schedule
+                  </Btn>
+                )}
               </li>
             ))}
           </ul>
@@ -198,7 +214,7 @@ export function BacklogList({
           open
           title={
             selection === 'new'
-              ? 'New one-time job'
+              ? 'New service job'
               : 'Schedule ' + selection.title
           }
           onClose={() => {
@@ -217,7 +233,7 @@ export function BacklogList({
                 {pending
                   ? 'Saving…'
                   : selection === 'new'
-                    ? 'Add to backlog'
+                    ? 'Create job'
                     : 'Schedule visit'}
               </Btn>
             </>
@@ -225,7 +241,7 @@ export function BacklogList({
         >
           {selection === 'new' ? (
             <RouteServiceJobForm
-              oneTimeOnly
+              allowStandalone
               formId={id}
               scope={scope}
               today={today}
@@ -255,7 +271,9 @@ export function BacklogList({
                 {selection.client_name} ·{' '}
                 {selection.due_date
                   ? 'Due ' + fmtLongDate(selection.due_date)
-                  : 'Unscheduled'}
+                  : selection.route_frequency
+                    ? 'Awaiting assignment'
+                    : 'Unscheduled'}
               </p>
               <Field label="Service date" htmlFor={id + '-date'}>
                 <TextInput

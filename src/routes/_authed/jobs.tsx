@@ -23,7 +23,6 @@ import {
 import type { JobBoard, JobStatus } from '#/integrations/jobs/jobs'
 import PageShell from '#/components/crm/PageShell'
 import JobDrawer from '#/components/crm/JobDrawer'
-import JobFormModal from '#/components/crm/JobFormModal'
 import RouteMap from '#/components/crm/RouteMap'
 import type { MapRouteSummary } from '#/components/map/MapView'
 import {
@@ -118,7 +117,13 @@ function JobsPage() {
       actions={
         access.can('manageJobs') &&
         view !== 'backlog' && (
-          <Btn icon={CalendarPlus} onClick={() => setCreating(true)}>
+          <Btn
+            icon={CalendarPlus}
+            onClick={() => {
+              setCreating(true)
+              void navigate({ to: '/jobs', search: { view: 'backlog' } })
+            }}
+          >
             New job
           </Btn>
         )
@@ -127,9 +132,10 @@ function JobsPage() {
       <Tabs<JobView>
         className="mb-5"
         value={view}
-        onChange={(next) =>
+        onChange={(next) => {
+          setCreating(false)
           void navigate({ to: '/jobs', search: { view: next } })
-        }
+        }}
         tabs={[
           { value: 'list', label: 'All jobs' },
           { value: 'routes', label: 'Routes & dispatch' },
@@ -140,6 +146,7 @@ function JobsPage() {
       />
       {view === 'backlog' ? (
         <JobBacklog
+          startCreating={creating}
           key={scope.organizationId}
           scope={scope}
           onDay={(date, visit) =>
@@ -165,9 +172,6 @@ function JobsPage() {
           jobId={id}
           onClose={() => navigate({ to: '/jobs', search: {} })}
         />
-      )}
-      {creating && access.can('manageJobs') && (
-        <JobFormModal open onClose={() => setCreating(false)} />
       )}
     </PageShell>
   )

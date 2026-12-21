@@ -15,7 +15,18 @@ const page = {
   cursor: uuid.nullish(),
   search: z.string().trim().max(120).optional(),
 }
+const conversion = z.array(
+  z.object({
+    id: uuid,
+    date: date.nullable(),
+    updatedAt: z.iso.datetime({ offset: true }),
+    action: z.enum(['protected', 'reuse', 'retire']),
+  }),
+)
 const dateRange = {
+  alternates: z.record(uuid, z.boolean()).optional(),
+  conversions: z.record(uuid, conversion).optional(),
+  approvals: z.record(uuid, z.record(date, date)).optional(),
   publishMode: z.enum(['manual', 'full', 'rolling']).optional(),
   leadDays: z.number().int().min(0).max(365).nullish(),
   startDate: date,
@@ -56,8 +67,11 @@ const routeFields = 'id, name, revision, default_crew_id'
 const scheduleFields =
   'saved_route_schedules(cadence, weekdays, month_day, start_date, end_date, publish_mode, lead_days)'
 const jobFields =
-  'id, kind, title, number, status, clients(display_name), properties(address_line1, city), job_line_items(position, description, services(name))'
+  'id, route_frequency, rrule, kind, title, number, status, clients(display_name), properties(address_line1, city), job_line_items(position, description, services(name))'
 const jobOption = z.object({
+  frequency: z.string().nullish(),
+  alternate: z.boolean().optional(),
+  needsConversion: z.boolean().optional(),
   id: uuid,
   kind: z.enum(['one_off', 'recurring', 'as_needed']),
   title: z.string(),
@@ -96,6 +110,8 @@ function readSchedule(row: ScheduleRow | null) {
 
 function readJob(row: {
   id: string
+  route_frequency: string | null
+  rrule: string | null
   kind: JobOption['kind']
   title: string
   number: string
@@ -110,6 +126,24 @@ function readJob(row: {
 }): JobOption {
   return {
     id: row.id,
+    needsConversion: row.kind === 'recurring' && !row.route_frequency,
+    frequency:
+      row.route_frequency ??
+      (row.kind === 'one_off'
+        ? 'one_time'
+        : row.kind === 'as_needed'
+          ? 'as_needed'
+          : /^FREQ=WEEKLY;(INTERVAL=2;)?BYDAY=(MO|TU|WE|TH|FR|SA|SU)$/.test(
+                row.rrule ?? '',
+              )
+            ? row.rrule?.includes('INTERVAL')
+              ? 'biweekly'
+              : 'weekly'
+            : /^FREQ=MONTHLY;BYMONTHDAY=([1-9]|[12][0-9]|3[01])$/.test(
+                  row.rrule ?? '',
+                )
+              ? 'monthly'
+              : null),
     kind: row.kind,
     title: row.title,
     number: row.number,
@@ -201,10 +235,6 @@ const previewInputs = z.object({
     .record(uuid, date)
     .refine((v) => Object.keys(v).length <= MAX_STOPS)
     .optional(),
-  sources: z
-    .record(uuid, date)
-    .refine((v) => Object.keys(v).length <= MAX_STOPS)
-    .optional(),
   choices: z
     .record(uuid, uuid)
     .refine((choices) => Object.keys(choices).length <= MAX_STOPS)
@@ -213,15 +243,11 @@ const previewInputs = z.object({
 
 function deploymentChoices({
   choices,
-  sources,
   agreementOverrides,
-}: Pick<
-  z.infer<typeof previewInputs>,
-  'choices' | 'sources' | 'agreementOverrides'
->) {
+}: Pick<z.infer<typeof previewInputs>, 'choices' | 'agreementOverrides'>) {
   return {
     ...choices,
-    ...(sources && { sources }),
+
     ...(agreementOverrides && { agreementOverrides }),
   }
 }
@@ -233,6 +259,7 @@ const outlookResult = z.object({
         title: z.string(),
         clientName: z.string().nullable(),
         kind: z.enum(['recurring', 'one_off', 'as_needed']),
+        frequency: z.string().nullish(),
         rrule: z.string().nullable(),
         startDate: date.nullable(),
         endDate: date.nullable(),
@@ -384,14 +411,14 @@ export const savedRoutesRouter = {
     .input(
       runInput
         .extend({
-          action: z.enum(['move', 'skip', 'remove']),
+          action: z.enum(['move', 'move_confirmed', 'skip', 'remove']),
           date: date.optional(),
           remove: z.array(uuid).min(1).max(MAX_STOPS).optional(),
         })
         .refine(
           (v) =>
-            (v.action === 'move') === !!v.date &&
-            (v.action === 'remove') === !!v.remove,
+            (v.action === 'move' || v.action === 'move_confirmed') ===
+              !!v.date && (v.action === 'remove') === !!v.remove,
         ),
     )
     .mutation(async ({ ctx, input }) => {
@@ -476,7 +503,7 @@ export const savedRoutesRouter = {
       const { data, error } = await ctx.supabase
         .from('saved_routes')
         .select(
-          `${routeFields}, ${scheduleFields}, saved_route_jobs(position, jobs(${jobFields}))`,
+          `${routeFields}, ${scheduleFields}, saved_route_jobs(position, alternate, jobs(${jobFields}))`,
         )
         .eq('organization_id', ctx.organizationId)
         .eq('id', input.savedRouteId)
@@ -487,7 +514,7 @@ export const savedRoutesRouter = {
 
       const jobs = data.saved_route_jobs
         .sort((a, b) => a.position - b.position)
-        .map(({ jobs: job }) => readJob(job))
+        .map(({ jobs: job, alternate }) => ({ ...readJob(job), alternate }))
       return {
         id: data.id,
         name: data.name,
@@ -499,6 +526,29 @@ export const savedRoutesRouter = {
       }
     }),
 
+  conversionPreview: manageRoutes
+    .input(
+      z.object({
+        savedRouteId: uuid.optional(),
+        jobId: uuid,
+        schedule,
+        alternate: z.boolean(),
+      }),
+    )
+    .output(conversion)
+    .query(async ({ ctx, input }) => {
+      const { data, error } = await ctx.supabase.rpc('route_conversion', {
+        p_org: ctx.organizationId,
+        p_job: input.jobId,
+        p_schedule: {
+          ...input.schedule,
+          savedRouteId: input.savedRouteId ?? null,
+        },
+        p_alternate: input.alternate,
+      })
+      if (error) throw staleOnConcurrentWrite(error)
+      return conversion.parse(data)
+    }),
   saveDefinition: manageRoutes
     .input(
       z
@@ -564,9 +614,11 @@ export const savedRoutesRouter = {
       let query = ctx.supabase
         .from('jobs')
         .select(
-          `${jobFields}, matching_client:clients(), matching_property:properties()`,
+          `${jobFields}, claimed:saved_route_jobs(), matching_client:clients(), matching_property:properties()`,
         )
         .eq('organization_id', ctx.organizationId)
+        .eq('claimed.active', true)
+        .is('claimed', null)
         .eq('status', 'active')
         .order('id', { ascending: false })
         .limit(PAGE_SIZE + 1)

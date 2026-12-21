@@ -1,6 +1,11 @@
 import { DeploymentOutlook } from './DeploymentOutlook'
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { addDays } from '#/components/crm/format'
+import {
+  useQueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
+import { startOfMonth, addDays } from '#/components/crm/format'
 import { Archive, ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -176,7 +181,7 @@ function SavedRouteForm({
     trpc.routes.archiveDefinition.mutationOptions({ onSuccess: onSaved }),
   )
   const error = save.error ?? archive.error
-  const pending = save.isPending || archive.isPending || createJob.isPending
+
   const activeCrews = crews.filter((crew) => !crew.disabled_at)
   const activeCrewId = activeCrews.some((crew) => crew.id === crewId)
     ? crewId
@@ -188,15 +193,51 @@ function SavedRouteForm({
       : endDate
   const from = startDate > today ? startDate : today
   const chosen = new Set(jobs.map((job) => job.id))
-  const availableJobs =
-    jobOptions.data?.pages.flatMap((page) => page.items) ?? []
+  const options = jobOptions.data?.pages.flatMap((page) => page.items) ?? []
+  const availableJobs = [
+    ...(definition?.jobs ?? []).filter(
+      (job) =>
+        !chosen.has(job.id) &&
+        !options.some((option) => option.id === job.id) &&
+        [job.title, job.number, job.clientName, job.address]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    ),
+    ...options,
+  ]
 
+  const alternates = Object.fromEntries(
+    jobs
+      .filter((j) => j.frequency === 'biweekly')
+      .map((j) => [j.id, cadence === 'weekly' && !!j.alternate]),
+  )
+  function unavailable(job: RouteJob) {
+    if (job.frequency === null) return 'Keep this custom schedule standalone.'
+    if (
+      job.frequency === 'one_time' &&
+      !definition?.jobs.some((old) => old.id === job.id)
+    )
+      return 'Add once in Jobs for a specific day.'
+    if (job.frequency === 'weekly' && cadence !== 'weekly')
+      return 'Requires a weekly route.'
+    if (
+      job.frequency === 'biweekly' &&
+      cadence !== 'weekly' &&
+      cadence !== 'biweekly'
+    )
+      return 'Requires a weekly or biweekly route.'
+    if (job.frequency === 'monthly' && cadence === 'as_needed')
+      return 'Choose a recurring route.'
+    return ''
+  }
   const draft =
     cadence === 'as_needed'
       ? null
       : cadence === 'monthly'
         ? {
             ...publication,
+            alternates,
             cadence: 'monthly' as const,
             startDate,
             endDate: endDate || null,
@@ -204,11 +245,80 @@ function SavedRouteForm({
           }
         : {
             ...publication,
+            alternates,
             cadence: cadence,
             startDate,
             endDate: endDate || null,
             weekdays: days,
           }
+  const client = useQueryClient()
+  const conversionJobs = jobs.filter((j) => j.needsConversion)
+  const jobIds = jobs.map((j) => j.id)
+  const reviewKey = JSON.stringify([draft, jobIds, activeCrewId, through])
+  const review = useMutation({
+    mutationFn: async () => {
+      if (!draft) throw new Error('Choose a schedule.')
+      const conversions: Record<
+        string,
+        inferRouterOutputs<TRPCRouter>['routes']['conversionPreview']
+      > = {}
+      for (const job of conversionJobs) {
+        conversions[job.id] = await client.fetchQuery({
+          ...trpc.routes.conversionPreview.queryOptions({
+            ...scope.input,
+            savedRouteId: definition?.id,
+            jobId: job.id,
+            schedule: draft,
+            alternate: !!alternates[job.id],
+          }),
+          staleTime: 0,
+        })
+      }
+      const approvals: Record<string, Record<string, string>> = {}
+      const dates: Array<string> = []
+      if (automatic)
+        for (
+          let month = startOfMonth(from);
+          month <= through;
+          month = startOfMonth(addDays(month, 32))
+        ) {
+          const page = await client.fetchQuery({
+            ...trpc.routes.deploymentOutlook.queryOptions({
+              ...scope.input,
+              savedRouteId: definition?.id,
+              revision: definition?.revision,
+              crewId: activeCrewId,
+              jobIds,
+              schedule: draft,
+              month,
+            }),
+            staleTime: 0,
+          })
+          for (const run of page.runs) {
+            if (
+              !run.date ||
+              run.occurrenceDate < from ||
+              run.occurrenceDate > through
+            )
+              continue
+            dates.push(run.date + ' · ' + run.state)
+            for (const item of run.items) {
+              if (item.reason !== 'outside_agreement') continue
+              approvals[item.jobId] ??= {}
+              approvals[item.jobId][run.occurrenceDate] = run.date
+            }
+          }
+        }
+      return { key: reviewKey, dates, conversions, approvals }
+    },
+  })
+  const checked = review.data?.key === reviewKey ? review.data : undefined
+  const needsReview = (automatic || conversionJobs.length > 0) && !checked
+  const pending =
+    save.isPending ||
+    archive.isPending ||
+    createJob.isPending ||
+    review.isPending
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
@@ -220,7 +330,16 @@ function SavedRouteForm({
       setValidationError('The end date must fall on or after the start date.')
       return
     }
+    const incompatible = jobs.find((j) => unavailable(j))
+    if (incompatible) {
+      setValidationError(incompatible.title + ' · ' + unavailable(incompatible))
+      return
+    }
     setValidationError('')
+    if (needsReview) {
+      review.mutate()
+      return
+    }
     save.mutate({
       ...scope.input,
       ...(definition && {
@@ -230,7 +349,14 @@ function SavedRouteForm({
       name: name.trim(),
       defaultCrewId: activeCrewId || null,
       jobIds: jobs.map((job) => job.id),
-      schedule: draft,
+      schedule:
+        draft && checked
+          ? {
+              ...draft,
+              conversions: checked.conversions,
+              approvals: checked.approvals,
+            }
+          : draft,
     })
   }
 
@@ -297,15 +423,27 @@ function SavedRouteForm({
             <Btn
               type="submit"
               form={formId}
-              disabled={pending || (!editingJob && !name.trim())}
+              disabled={
+                pending ||
+                (!editingJob &&
+                  (!name.trim() ||
+                    (!!checked &&
+                      Object.values(checked.conversions).some((visits) =>
+                        visits.some((v) => v.action === 'protected'),
+                      ))))
+              }
             >
               {pending
-                ? 'Saving…'
+                ? review.isPending
+                  ? 'Checking dates…'
+                  : 'Saving…'
                 : editingJob
                   ? 'Create and add job'
-                  : automatic
-                    ? 'Save and auto-publish'
-                    : 'Save route'}
+                  : needsReview
+                    ? 'Review schedule'
+                    : automatic
+                      ? 'Save and auto-publish'
+                      : 'Save route'}
             </Btn>
           )}
         </>
@@ -514,6 +652,11 @@ function SavedRouteForm({
             </div>
           )}
           <section className="space-y-3" aria-label="Route stops">
+            <p className="text-sm">
+              Each job belongs to one active route. Removing it or archiving
+              releases the job. Published days stay unchanged. Edit those stops
+              in Month.
+            </p>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-semibold">Route stops</h3>
               <Btn
@@ -547,10 +690,35 @@ function SavedRouteForm({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{job.title}</p>
                     <p className="text-xs text-(--ink-3)">
-                      {[job.clientName, job.address]
+                      {[
+                        job.clientName,
+                        job.address,
+                        job.frequency?.replaceAll('_', ' '),
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
+                    {job.frequency === 'biweekly' && cadence === 'weekly' && (
+                      <label className="text-xs">
+                        <input
+                          type="checkbox"
+                          checked={!!job.alternate}
+                          onChange={(e) =>
+                            setJobs(
+                              jobs.map((j) =>
+                                j.id === job.id
+                                  ? { ...j, alternate: e.target.checked }
+                                  : j,
+                              ),
+                            )
+                          }
+                        />{' '}
+                        Start on alternate week
+                      </label>
+                    )}
+                    {unavailable(job) && (
+                      <p className="text-xs">{unavailable(job)}</p>
+                    )}
                   </div>
                   <div className="flex shrink-0">
                     <IconBtn
@@ -618,17 +786,25 @@ function SavedRouteForm({
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">{job.title}</p>
                       <p className="text-xs text-(--ink-3)">
-                        {[job.clientName, job.address]
+                        {[
+                          job.clientName,
+                          job.address,
+                          job.frequency?.replaceAll('_', ' '),
+                        ]
                           .filter(Boolean)
                           .join(' · ')}{' '}
-                        · {job.number}
+                        · {job.number} {unavailable(job)}
                       </p>
                     </div>
                     <Btn
                       size="sm"
                       variant="outline"
                       aria-label={`Add ${job.title}`}
-                      disabled={chosen.has(job.id) || jobs.length >= 500}
+                      disabled={
+                        !!unavailable(job) ||
+                        chosen.has(job.id) ||
+                        jobs.length >= 500
+                      }
                       onClick={() => setJobs((current) => [...current, job])}
                     >
                       {chosen.has(job.id) ? 'Added' : 'Add'}
@@ -675,6 +851,70 @@ function SavedRouteForm({
                 }}
               />
             )}
+          {review.error && (
+            <Alert tone="danger" title="Couldn’t review schedule">
+              {review.error.message}
+            </Alert>
+          )}
+          {checked && (
+            <section className="space-y-3 text-sm" key={reviewKey}>
+              {automatic && (
+                <>
+                  <h3 className="font-semibold">Publication review</h3>
+                  <p>
+                    {checked.dates.length} runs ·{' '}
+                    {activeCrews.find((c) => c.id === activeCrewId)?.name}
+                  </p>
+                  <p className="max-h-40 overflow-y-auto">
+                    {checked.dates.join(', ') || 'No runs in this window.'}
+                  </p>
+                </>
+              )}
+              {jobs.map((job) => {
+                const visits = job.needsConversion
+                  ? checked.conversions[job.id]
+                  : undefined
+                const dates = Object.values(checked.approvals[job.id] ?? {})
+                return (
+                  <div key={job.id}>
+                    {visits && (
+                      <>
+                        <p>
+                          {job.title} · {job.clientName}
+                        </p>
+                        {visits.map((v) => (
+                          <p key={v.id}>
+                            {v.date ?? 'Undated'} · {v.action}
+                          </p>
+                        ))}
+                        {visits.some((v) => v.action === 'protected') ? (
+                          <Alert
+                            tone="danger"
+                            title="Resolve protected visits before conversion"
+                          />
+                        ) : (
+                          <label>
+                            <input type="checkbox" required /> Convert{' '}
+                            {job.title} to route scheduling and retire the
+                            listed surplus visits
+                          </label>
+                        )}
+                      </>
+                    )}
+                    {!!dates.length && (
+                      <label>
+                        <input type="checkbox" required /> Allow {job.title} for{' '}
+                        {job.clientName} outside agreement on {dates.join(', ')}
+                      </label>
+                    )}
+                  </div>
+                )
+              })}
+              <Btn variant="outline" size="sm" onClick={() => review.reset()}>
+                Review again
+              </Btn>
+            </section>
+          )}
           {definition && (
             <Btn
               variant="ghost"

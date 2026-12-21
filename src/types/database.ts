@@ -862,6 +862,8 @@ export type Database = {
           preferred_crew_id: string | null
           property_id: string
           quote_id: string | null
+          route_frequency:
+            Database['public']['Enums']['service_frequency'] | null
           rrule: string | null
           start_date: string | null
           status: Database['public']['Enums']['job_status']
@@ -889,6 +891,8 @@ export type Database = {
           preferred_crew_id?: string | null
           property_id: string
           quote_id?: string | null
+          route_frequency?:
+            Database['public']['Enums']['service_frequency'] | null
           rrule?: string | null
           start_date?: string | null
           status?: Database['public']['Enums']['job_status']
@@ -915,6 +919,8 @@ export type Database = {
           preferred_crew_id?: string | null
           property_id?: string
           quote_id?: string | null
+          route_frequency?:
+            Database['public']['Enums']['service_frequency'] | null
           rrule?: string | null
           start_date?: string | null
           status?: Database['public']['Enums']['job_status']
@@ -2287,6 +2293,13 @@ export type Database = {
       }
       saved_route_jobs: {
         Row: {
+          active: boolean
+          alternate: boolean
+          approval_revision: number | null
+          approvals: NonNullable<Json>
+          approved_by: string | null
+          approved_version: string | null
+          first_run: string | null
           job_id: string
           organization_id: string
           position: number
@@ -2294,12 +2307,26 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          active?: boolean
+          alternate?: boolean
+          approval_revision?: number | null
+          approvals?: NonNullable<Json>
+          approved_by?: string | null
+          approved_version?: string | null
+          first_run?: string | null
           job_id: string
           organization_id: string
           position: number
           saved_route_id: string
         }
         Update: {
+          active?: boolean
+          alternate?: boolean
+          approval_revision?: number | null
+          approvals?: NonNullable<Json>
+          approved_by?: string | null
+          approved_version?: string | null
+          first_run?: string | null
           job_id?: string
           organization_id?: string
           position?: number
@@ -3124,6 +3151,7 @@ export type Database = {
           occurrence_date: string | null
           organization_id: string
           property_id: string
+          retired_occurrence: string | null
           scheduled_date: string | null
           standing_service_date: string | null
           status: Database['public']['Enums']['visit_status']
@@ -3146,6 +3174,7 @@ export type Database = {
           occurrence_date?: string | null
           organization_id: string
           property_id: string
+          retired_occurrence?: string | null
           scheduled_date?: string | null
           standing_service_date?: string | null
           status?: Database['public']['Enums']['visit_status']
@@ -3167,6 +3196,7 @@ export type Database = {
           occurrence_date?: string | null
           organization_id?: string
           property_id?: string
+          retired_occurrence?: string | null
           scheduled_date?: string | null
           standing_service_date?: string | null
           status?: Database['public']['Enums']['visit_status']
@@ -3314,6 +3344,23 @@ export type Database = {
       clear_time_off: {
         Args: { p_end: string; p_member_id: string; p_start: string }
         Returns: number
+      }
+      create_awaiting_job: {
+        Args: {
+          p_client: string
+          p_duration: number
+          p_end: string
+          p_instructions: string
+          p_kind: Database['public']['Enums']['job_kind']
+          p_org: string
+          p_price: number
+          p_property: string
+          p_service: string
+          p_start: string
+          p_window_minutes: number
+          p_window_start: string
+        }
+        Returns: string
       }
       create_invoice_for_visits: {
         Args: {
@@ -3794,6 +3841,15 @@ export type Database = {
       rotate_quote_token: {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
+      }
+      route_conversion: {
+        Args: {
+          p_alternate: boolean
+          p_job: string
+          p_org: string
+          p_schedule: Json
+        }
+        Returns: Json
       }
       route_deployment_outlook: {
         Args: { p_input: Json; p_org: string }

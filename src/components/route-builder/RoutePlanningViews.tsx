@@ -91,7 +91,7 @@ export function RoutePlanningViews({
           today={today}
           onClose={() => setEditor(undefined)}
           onSaved={async () => {
-            await invalidate()
+            await invalidate({ date: today, jobOptions: true })
             setEditor(undefined)
           }}
         />

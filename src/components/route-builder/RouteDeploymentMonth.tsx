@@ -619,6 +619,7 @@ function OccurrenceDialog({
   const trpc = useTRPC()
   const [date, setDate] = useState(entry.date)
   const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
+  const [approvedDate, setApprovedDate] = useState('')
   const [remove, setRemove] = useState<Array<string>>([])
   const stops = useQuery({
     ...trpc.routes.publishedStops.queryOptions({
@@ -696,7 +697,10 @@ function OccurrenceDialog({
           else if (published && action !== 'restore')
             edit.mutate({
               ...run,
-              action,
+              action:
+                action === 'move' && approvedDate === date
+                  ? 'move_confirmed'
+                  : action,
               date: action === 'move' ? date : undefined,
               remove: action === 'remove' ? remove : undefined,
             })
@@ -761,6 +765,16 @@ function OccurrenceDialog({
               onChange={(event) => setDate(event.target.value)}
             />
           </Field>
+        )}
+        {published && action === 'move' && (
+          <label>
+            <input
+              type="checkbox"
+              checked={!!date && approvedDate === date}
+              onChange={(e) => setApprovedDate(e.target.checked ? date : '')}
+            />{' '}
+            Allow services outside agreement dates for this run on {date} only
+          </label>
         )}
         {override.isError && (
           <Alert

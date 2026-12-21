@@ -431,3 +431,15 @@ original run dates with their effective dates, current stop coverage and
 ordered job descriptions. It uses the same service resolver as deployment.
 The outlook is a projection. Deployment rechecks the current preview under
 lock before writing visits and stops.
+
+## Route-owned recurrence
+
+Migration 20261221164612 supersedes nearest-service matching for saved routes. One active saved_route_jobs row per organization and job is enforced by a partial unique index. Archive releases claims while retaining membership history. Save replaces claims in one transaction. The nominal route date identifies the recurring visit even after a move. A service uses the first matching run of its week or month. Biweekly service on weekly routes uses the opening week or its alternate. The first_run lower bound limits midseason additions. A published receipt prevents automatic backfill.
+
+The shared outlook and deployment resolver holds unapproved agreement exceptions. A dispatcher can supply agreementOverrides for one run or approvals keyed by job and nominal date with actual dates on save. Membership records the approving actor, job timestamp and definition revision. A revision or job change expires approval. Review and save again to resume. Standing jobs use event dates. Same-day collisions, closed visits and edits still require review.
+
+Migration 20261221165946 anchors new biweekly assignments to the first eligible week following assignment, preserves the alternate choice and checks for existing deployed work in the same service period. Editing a definition previews agreement exceptions again because a new revision will supersede previous consent.
+
+The route_day_guards migration limits new one-time assignments to individual days and excludes retired visits from published move conflicts. An existing one-time template member may be retained or removed.
+
+Published moves with confirmed out-of-agreement service append an event to the deployment result in `moveApprovals`. The event includes the approving user, timestamp, revision, original and moved dates and affected job and visit IDs. The original actor and request remain intact.

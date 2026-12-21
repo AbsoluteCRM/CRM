@@ -81,7 +81,7 @@ export function DeploymentOutlook({
         {cadence} · {s.startDate} to {s.endDate ?? 'no end date'}
       </p>
       <p>
-        {mode}. Each recurring service moves to its nearest run and keeps its
+        {mode}. Each recurring service follows the original run calendar at its
         own frequency. Projected visits are subject to final checks.
       </p>
       {occurrenceDate && (
@@ -121,7 +121,7 @@ export function DeploymentOutlook({
       </div>
       <p className="text-xs text-(--ink-3)">
         Original runs in {fmtDate(month, { month: 'long', year: 'numeric' })} ·
-        Suggested date → service day
+        Original run → service day
       </p>
       {outlook.isError ? (
         <p role="alert">
@@ -146,7 +146,8 @@ export function DeploymentOutlook({
               {job.clientName} · {job.title}
             </h4>
             <p className="text-xs text-(--ink-2)">
-              {frequency(job.kind, job.rrule)}
+              {job.frequency?.replaceAll('_', ' ') ??
+                frequency(job.kind, job.rrule)}
               {job.startDate && ' · From ' + job.startDate}
               {job.endDate && ' through ' + job.endDate}
             </p>
@@ -182,11 +183,6 @@ export function DeploymentOutlook({
                               run.date > cutoff
                             ? 'Beyond publication window'
                             : run.state
-                const source =
-                  job.kind === 'recurring' &&
-                  item?.reason !== 'outside_agreement'
-                    ? item?.sourceDate
-                    : null
                 return (
                   <li
                     key={run.occurrenceDate}
@@ -197,7 +193,6 @@ export function DeploymentOutlook({
                     }
                   >
                     {run.selected && 'Selected · '}
-                    {source && source !== run.date && source + ' → '}
                     {run.date ?? run.occurrenceDate}
                     {run.date &&
                       run.date !== run.occurrenceDate &&

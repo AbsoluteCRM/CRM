@@ -133,6 +133,20 @@ describe('saved route reads and authorization', () => {
     },
   )
 
+  it('excludes active assignments before paging jobs', async () => {
+    fake.results.jobs = [{ data: [], error: null }]
+    await caller().routes.savedJobOptions({ organizationId: ORG })
+    expect(fake.callsTo('jobs.eq')).toContainEqual([
+      'jobs.eq',
+      'claimed.active',
+      true,
+    ])
+    expect(fake.callsTo('jobs.is')).toContainEqual(['jobs.is', 'claimed', null])
+    const methods = fake.calls.map(([key]) => key)
+    expect(methods.indexOf('jobs.is')).toBeLessThan(
+      methods.indexOf('jobs.limit'),
+    )
+  })
   it('rejects an unauthenticated request', async () => {
     fake.user = null
     await expect(
@@ -338,7 +352,7 @@ describe('saved route writes', () => {
     expect(fake.callsTo('rpc')).toEqual([
       [
         'rpc',
-        'create_route_service_job',
+        'create_awaiting_job',
         {
           p_org: ORG,
           p_client: CLIENT,
@@ -436,7 +450,7 @@ describe('automation and dispatch backlog', () => {
         ],
         [
           'rpc',
-          'create_route_service_job',
+          'create_awaiting_job',
           expect.objectContaining({
             p_org: OTHER,
             p_start: null,
@@ -569,6 +583,49 @@ describe('automation and dispatch backlog', () => {
     ).rejects.toThrow()
     expect(fake.callsTo('rpc')).toHaveLength(1)
   })
+  it.each(['worker', 'portal', null])(
+    'denies conversion previews to %s',
+    async (role) => {
+      fake.setRole(role)
+      await expect(
+        caller().routes.conversionPreview({
+          organizationId: ORG,
+          jobId: JOB,
+          schedule: {
+            cadence: 'weekly',
+            weekdays: [3],
+            startDate: DATE,
+            endDate: null,
+          },
+          alternate: false,
+        }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(fake.called('rpc')).toBe(false)
+    },
+  )
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'reviews standalone work as %s in the authorized organization',
+    async (role) => {
+      fake.memberships = { [OTHER]: 'worker', [ORG]: role }
+      fake.rpc = { data: [], error: null }
+      await caller().routes.conversionPreview({
+        organizationId: ORG,
+        jobId: JOB,
+        schedule: {
+          cadence: 'weekly',
+          weekdays: [3],
+          startDate: DATE,
+          endDate: null,
+        },
+        alternate: false,
+      })
+      expect(fake.callsTo('rpc')[0]).toEqual([
+        'rpc',
+        'route_conversion',
+        expect.objectContaining({ p_org: ORG, p_job: JOB, p_alternate: false }),
+      ])
+    },
+  )
   it('binds selected service dates to the reviewed deployment', async () => {
     const agreementOverrides = { [JOB]: DATE }
     const sources = { [JOB]: '2026-11-05' }
@@ -579,7 +636,6 @@ describe('automation and dispatch backlog', () => {
     fake.rpc = { data: review, error: null }
     const result = await caller().routes.previewDeployment({
       ...previewInput,
-      sources,
       agreementOverrides,
       occurrenceDate: DATE,
     })
@@ -595,7 +651,6 @@ describe('automation and dispatch backlog', () => {
     }
     await caller().routes.deployDefinition({
       ...previewInput,
-      sources,
       agreementOverrides,
       occurrenceDate: DATE,
       review: result,
@@ -605,7 +660,7 @@ describe('automation and dispatch backlog', () => {
       'rpc',
       'deploy_saved_route',
       expect.objectContaining({
-        p_choices: { sources, agreementOverrides },
+        p_choices: { agreementOverrides },
         p_review: review,
       }),
     ])
@@ -641,7 +696,11 @@ describe('automation and dispatch backlog', () => {
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(
-      api.jobs.createServiceJob({ ...createJobInput, startDate: null }),
+      api.jobs.createServiceJob({
+        ...createJobInput,
+        mode: 'standalone',
+        startDate: null,
+      }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(
       api.routes.editPublishedRun({

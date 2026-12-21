@@ -17,6 +17,9 @@ import { useTRPC } from '#/integrations/trpc/react'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 export type RouteJob = {
+  frequency?: string | null
+  needsConversion?: boolean
+  alternate?: boolean
   id: string
   title: string
   clientName: string | null
@@ -32,9 +35,9 @@ export function RouteServiceJobForm({
   error,
   pending,
   onCreated,
-  oneTimeOnly = false,
+  allowStandalone = false,
 }: {
-  oneTimeOnly?: boolean
+  allowStandalone?: boolean
   formId: string
   scope: OrgScope
   today: string
@@ -51,7 +54,8 @@ export function RouteServiceJobForm({
   const [serviceId, setService] = useState('')
   const [price, setPrice] = useState('')
   const [duration, setDuration] = useState('')
-  const [startDate, setStart] = useState(today)
+  const [standalone, setStandalone] = useState(false)
+  const [startDate, setStart] = useState('')
   const [endDate, setEnd] = useState('')
   const [instructions, setInstructions] = useState('')
   const [windowStart, setWindowStart] = useState('')
@@ -62,11 +66,12 @@ export function RouteServiceJobForm({
   })
   const catalog = (services.data ?? []).filter(
     (service) =>
-      service.is_active && (!oneTimeOnly || service.frequency === 'one_time'),
+      service.is_active &&
+      (allowStandalone || service.frequency !== 'one_time'),
   )
   const selected = catalog.find((service) => service.id === serviceId)
   const frequency = selected?.frequency
-  const oneTime = oneTimeOnly || frequency === 'one_time'
+  const oneTime = frequency === 'one_time'
   const isStanding = frequency === 'as_needed'
   const loadError = clients.error ?? services.error ?? properties.error
 
@@ -82,7 +87,8 @@ export function RouteServiceJobForm({
       propertyId,
       serviceId,
       kind: oneTime ? 'one_off' : isStanding ? 'as_needed' : 'recurring',
-      startDate: oneTime ? null : startDate,
+      mode: standalone && !oneTime ? 'standalone' : 'awaiting',
+      startDate: oneTime ? null : startDate || null,
       endDate: oneTime ? undefined : endDate || undefined,
       priceCents: Math.round(Number(price) * 100),
       durationMinutes: Number(duration),
@@ -93,6 +99,7 @@ export function RouteServiceJobForm({
       .then((result) => {
         onCreated({
           id: result.id,
+          frequency,
           title: selected.name,
           clientName: client.display_name,
           address: property.address_line1,
@@ -191,15 +198,17 @@ export function RouteServiceJobForm({
           hint={
             oneTime
               ? 'This job waits in the backlog without a date or crew.'
-              : isStanding
-                ? 'Visits are created when a saved route is deployed.'
-                : frequency === 'monthly'
-                  ? 'Due monthly on the day of the first service date.'
-                  : frequency === 'biweekly'
-                    ? 'Due every other week on the weekday of the first service date.'
-                    : frequency === 'weekly'
-                      ? 'Due weekly on the weekday of the first service date.'
-                      : undefined
+              : !standalone
+                ? 'The route sets visit dates. Agreement dates are optional.'
+                : isStanding
+                  ? 'Visits are created when a saved route is deployed.'
+                  : frequency === 'monthly'
+                    ? 'Due monthly on the day of the first service date.'
+                    : frequency === 'biweekly'
+                      ? 'Due every other week on the weekday of the first service date.'
+                      : frequency === 'weekly'
+                        ? 'Due weekly on the weekday of the first service date.'
+                        : undefined
           }
         >
           <SelectInput
@@ -229,16 +238,38 @@ export function RouteServiceJobForm({
           </SelectInput>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
+          {allowStandalone && !oneTime && (
+            <Field label="Scheduling" htmlFor={formId + '-mode'}>
+              <SelectInput
+                id={formId + '-mode'}
+                value={standalone ? 'standalone' : 'awaiting'}
+                onChange={(e) => {
+                  const independent = e.target.value === 'standalone'
+                  setStandalone(independent)
+                  setStart(independent ? today : '')
+                }}
+              >
+                <option value="awaiting">Awaiting assignment</option>
+                <option value="standalone">Standalone</option>
+              </SelectInput>
+            </Field>
+          )}
           {!oneTime && (
             <>
               <Field
-                label={isStanding ? 'Agreement start' : 'First service date'}
+                label={
+                  !standalone
+                    ? 'Agreement start (optional)'
+                    : isStanding
+                      ? 'Agreement start'
+                      : 'First service date'
+                }
                 htmlFor={`${formId}-job-start`}
               >
                 <TextInput
                   id={`${formId}-job-start`}
                   type="date"
-                  required
+                  required={standalone}
                   value={startDate}
                   onChange={(e) => setStart(e.target.value)}
                 />

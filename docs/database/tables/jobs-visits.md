@@ -250,3 +250,9 @@ one transaction. Office staff use `job_backlog` to page through these jobs,
 open unassigned work due by local today and missing recurring occurrences.
 Standing agreements stay out of this list. `schedule_backlog_job` locks
 the job and visit before scheduling and optionally assigning the crew.
+
+## Route-managed jobs
+
+As of migration 20261221164612, a non-null `jobs.route_frequency` gives saved routes scheduling responsibility even while unassigned. The service supplies the frequency at creation through `create_awaiting_job`. Agreement dates are optional. A retained standalone RRULE records prior terms only. Independent generation returns zero and the backlog lists the unassigned job without synthesizing missed visits. One-time dispatch can still create the visit directly.
+
+Conversion compares the preview returned by `route_conversion` under job and visit locks. Untouched matching visits remain available. Confirmed surplus appointments become cancelled with the old occurrence in `retired_occurrence`, freeing their original unique keys. Protected visits prevent conversion. Unsupported legacy rules including multiple weekdays stay standalone.

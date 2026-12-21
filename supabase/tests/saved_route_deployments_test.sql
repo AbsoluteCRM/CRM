@@ -71,7 +71,7 @@ select 'Snow job', public.create_route_service_job(
   pg_temp.test_id('Snow service'), 'as_needed', '2026-01-01', null, 5000, 35, 'Clear the walk', '06:00', 180
 );
 insert into saved_route_test_ids
-select 'Lawn job', public.create_route_service_job(
+select 'Lawn job', public.create_awaiting_job(
   pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('client'), pg_temp.test_id('property'),
   pg_temp.test_id('Weekly lawn'), 'recurring', '2026-01-05', null, 3500, 25, null, null, null
 );
@@ -177,7 +177,10 @@ select ok((select is_exception and scheduled_date = '2026-01-13' from public.vis
   where job_id = pg_temp.test_id('Lawn job') and occurrence_date = '2026-01-12'),
   'a moved newly generated visit keeps its original occurrence key');
 
-select public.generate_visits(pg_temp.test_id('Lawn job'), array[date '2026-01-26'], '2026-01-26');
+reset role;
+insert into public.visits(organization_id,job_id,scheduled_date,occurrence_date)
+values(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn job'),'2026-01-26','2026-01-26');
+set local role authenticated;
 update public.visits set instructions = 'Use the side gate'
   where organization_id = pg_temp.test_id('pgtap-saved-route')
     and job_id = pg_temp.test_id('Lawn job') and occurrence_date = '2026-01-26';
@@ -189,30 +192,14 @@ select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_te
 
 insert into saved_route_test_ids
 select 'Legacy monthly route', public.save_route_definition(
-  pg_temp.test_id('pgtap-saved-route'), null, null, 'Monthly route', null, array[pg_temp.test_id('Legacy monthly')],
+  pg_temp.test_id('pgtap-saved-route'), null, null, 'Monthly route', null, '{}',
   '{"cadence":"monthly","monthDay":31,"startDate":"2026-01-01"}'
 );
-select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy monthly route'),
-  '2026-01-04', null, pg_temp.test_id('crew'), '{}')->'items'->0->>'reason',
-  'legacy_occurrence', 'a scheduled legacy Monday suppresses an extra monthly Sunday visit');
-select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy monthly route'),
-  '2026-01-05', null, pg_temp.test_id('crew'), '{}')->'items'->0->>'action',
-  'reuse', 'legacy monthly appointment is deployable on its actual day');
 select is(jsonb_array_length(public.saved_route_month(pg_temp.test_id('pgtap-saved-route'),
   '2026-02-01')->'entries'), 0, 'monthly projection skips February when due on the 31st');
 select is(jsonb_array_length(public.saved_route_month(pg_temp.test_id('pgtap-saved-route'),
   '2026-03-01')->'entries'), 1, 'monthly projection has one run when the selected day exists');
-insert into saved_route_test_ids
-select 'Legacy biweekly route', public.save_route_definition(
-  pg_temp.test_id('pgtap-saved-route'), null, null, 'Biweekly route', null,
-  array[pg_temp.test_id('Legacy biweekly prior'),pg_temp.test_id('Legacy biweekly following')], null
-);
-select is(
-  (select array_agg(item->>'reason')
-   from jsonb_array_elements(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),
-     pg_temp.test_id('Legacy biweekly route'), '2026-07-13', null, pg_temp.test_id('crew'), '{}')->'items') i(item)),
-  array['legacy_occurrence','legacy_occurrence'], 'biweekly legacy parity is guarded in either direction');
-
+select public.archive_route_definition(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Snow route'),1);
 insert into saved_route_test_ids
 select 'Coverage route', public.save_route_definition(
   pg_temp.test_id('pgtap-saved-route'), null, null, 'Coverage route', null, array[pg_temp.test_id('Snow job')],
@@ -269,17 +256,10 @@ select is(
   'false', 'changing to as needed keeps the prior receipt without offering to redeploy its old occurrence'
 );
 
-insert into saved_route_test_ids
-select 'Legacy daily route', public.save_route_definition(
+select throws_ok($$select public.save_route_definition(
   pg_temp.test_id('pgtap-saved-route'), null, null, 'Legacy daily route', null, array[pg_temp.test_id('Legacy daily exception')],
-  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-19"}'
-);
-select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy daily route'),
-  '2026-01-19', 1, 'move', '2026-01-20');
-select is(public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Legacy daily route'),
-  '2026-01-20', '2026-01-19', pg_temp.test_id('crew'), '{}')->'items'->0->>'action',
-  'reuse', 'a moved run reuses the scheduled exception from an unsupported recurring rule');
-
+  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-19"}')$$,
+  '22023',null,'unsupported recurrence stays standalone');
 select throws_ok(
   $$select public.saved_route_month(pg_temp.test_id('pgtap-saved-route-other'), '2026-01-01')$$,
   '42501', 'access to route planning denied', 'other organization projection is denied'
