@@ -173,6 +173,19 @@ do $$ begin
     raise exception 'Expected one scheduled visit on the retired date'; end if;
 end $$;
 rollback to move_to_retired;
+savepoint confirm_move;
+select public.edit_published_run(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('rolling'),
+  date_trunc('week',now())::date+29,1,'move_confirmed',date_trunc('week',now())::date+50,'{}');
+do $$ begin
+  if not exists(select 1 from public.saved_route_deployments where organization_id=pg_temp.test_id('pgtap-saved-route')
+    and saved_route_id=pg_temp.test_id('rolling') and is_current
+    and result#>>'{moveApprovals,0,actorId}'=auth.uid()::text
+    and result#>>'{moveApprovals,0,jobs,0,jobId}'=pg_temp.test_id('fortnight')::text
+    and result#>>'{moveApprovals,0,revision}'='1'
+    and result#>>'{moveApprovals,0,date}'=(date_trunc('week',now())::date+50)::text) then
+    raise exception 'Published move approval was lost'; end if;
+end $$;
+rollback to confirm_move;
 insert into saved_route_test_ids select 'snow',public.create_route_service_job(pg_temp.test_id('pgtap-saved-route'),
   pg_temp.test_id('client'),pg_temp.test_id('property'),pg_temp.test_id('Snow service'),'as_needed',
   date_trunc('week',now())::date,null,1200,15,null,null,null);

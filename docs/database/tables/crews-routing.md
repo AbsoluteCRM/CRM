@@ -441,3 +441,5 @@ The shared outlook and deployment resolver holds unapproved agreement exceptions
 Migration 20261221165946 anchors new biweekly assignments to the first eligible week following assignment, preserves the alternate choice and checks for existing deployed work in the same service period. Editing a definition previews agreement exceptions again because a new revision will supersede previous consent.
 
 The route_day_guards migration limits new one-time assignments to individual days and excludes retired visits from published move conflicts. An existing one-time template member may be retained or removed.
+
+Published moves with confirmed out-of-agreement service append an event to the deployment result in `moveApprovals`. The event includes the approving user, timestamp, revision, original and moved dates and affected job and visit IDs. The original actor and request remain intact.
