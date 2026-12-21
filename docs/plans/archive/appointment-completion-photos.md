@@ -2,9 +2,9 @@
 
 - **Slug and branch** `appointment-completion-photos` and `feat/appointment-completion-photos`
 - **Tier** Full because storage, database access, backend and UI ship together.
-- **Status** approved
+- **Status** implemented
 - **Confidence** 95%. The user confirmed the storage visibility, optional photos and entry point. The existing drawer, completion mutation and upload handler provide the integration points.
-- **Plan file** `docs/plans/appointment-completion-photos.md`
+- **Plan file** `docs/plans/archive/appointment-completion-photos.md`
 
 ## Original request
 
@@ -16,12 +16,13 @@ Let staff add before and after photos to a specific appointment from the job dra
 
 ## Decisions
 
-| Question               | User decision                                                       |
-| ---------------------- | ------------------------------------------------------------------- |
-| Storage visibility     | Use public R2 URLs for this release. Defer private R2 delivery.     |
-| Completion requirement | Photos are optional.                                                |
-| Entry point            | Job drawer only.                                                    |
-| Upload infrastructure  | Reuse the company-logo upload handler and its configured R2 bucket. |
+| Question                    | User decision                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Storage visibility          | Use public R2 URLs for this release. Defer private R2 delivery.                                                                            |
+| Completion requirement      | Photos are optional.                                                                                                                       |
+| Entry point                 | Job drawer only.                                                                                                                           |
+| Upload infrastructure       | Reuse the company-logo upload handler and its configured R2 bucket.                                                                        |
+| Device testing (2026-12-21) | Merge once the reviews and the running-app check pass. Test the camera and photo picker on a physical iPhone and Android phone afterwards. |
 
 ## Open questions
 
@@ -112,76 +113,7 @@ pnpm exec tsc --noEmit && pnpm lint && pnpm check && pnpm exec vitest run && pnp
 
 Run the workflow Definition of done, Supabase advisors, pgTAP and the existing `upload-image` Deno tests. Use a dedicated test organization for a live R2 upload and smoke test, including a logo regression check. Verify desktop file and camera capture, iOS Safari and Android Chrome camera and picker flows, camera denial, reload, recurring-visit isolation, missing and malformed files, retry and concurrent requests, staff role and cross-tenant behavior, and finalization racing a membership disable, roster removal, invoice creation or visit status change. Test leaving the drawer while camera permission is pending. Capture design shots from the running app.
 
-## Audit log
-
-### Round 1
-
-Independent audit requested changes. All four blocking findings were addressed before the second audit.
-
-| Finding                                               | Resolution                                                                                              |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Worker gallery read path conflicted with ADR 0011.    | Added a scoped worker read RPC and kept worker access to the table closed.                              |
-| Edge finalization expanded the service role boundary. | Specified narrowly scoped ADR 0009 and 0015 amendments and an RPC restricted to the service role.       |
-| A concurrent access change could race finalization.   | Added locks and revalidation for the visit, membership, route, stop and roster and required race tests. |
-| The release omitted Edge Function deployment.         | Added deployment ownership and sequencing before app release.                                           |
-
-Adopted server-driven upload eligibility and the exact Deno verification commands. Live verification covers native mobile camera output and browser-preview capture.
-
-### Round 2
-
-Independent audit requested one additional correction. The feature workflow also restricts service-role clients to `src/server/trusted/`. Added a narrowly scoped workflow amendment alongside the ADR amendments. Included the Edge handler and entrypoint in security review, and added pending camera permission and invoice creation to race verification.
-
-### Round 3
-
-Independent audit passed. The auditor verified the workflow and ADR amendments, the visit-only finalization exception, and the Edge security review. No blocking findings or unresolved questions. Implementation note from the audit: take a `FOR UPDATE` lock on the parent visit before rechecking billing.
-
-### Implementation review
-
-Review round 1 requested changes. An office gallery with more photos than the
-Supabase page limit silently truncated the saved list. A rejected background
-refetch also left cached photo links visible after access was removed. The
-reviewer identified viewer-scoped browser caching as part of the correction.
-Commit `9d04c63` fixed both issues with cursor pagination, viewer-scoped
-query keys and removal of the gallery when a refresh fails. The live office
-query returned all 1,001 unique fixture photos.
-
-Review round 2 found that a transient refresh discarded an unsaved photo.
-Commit `7087e0d` preserves the draft and its retry ID during transient errors,
-while suppressing saved links. Explicit authorization failures clear the
-draft. Added regression coverage for both cases.
-
-Review round 3 and the security review passed with high confidence on
-`7087e0d`. Security reviewed the Edge upload and finalization flow, database
-access grants and locks, exact appointment scope, and cached gallery access.
-Physical-device camera and picker verification remains a release check.
-
-### Verification and release
-
-- Applied the hosted migration `20261210165505_visit_completion_photos`,
-  regenerated types and deployed `upload-image` with JWT verification.
-  Confirmed authenticated upload, anonymous and invalid-target denial, retry
-  without a duplicate attachment, direct public byte retrieval and the
-  existing logo upload contract against a dedicated test organization.
-- Passed 26 photo pgTAP assertions and seven concurrency scenarios covering
-  membership disable, roster removal, visit cancellation and invoice creation.
-  The broader hosted database checks passed with the optimizer's fixture
-  lookups restricted to test organizations and member-metadata TAP captured
-  in a temporary table for the query API.
-- Verified the authenticated drawer with desktop file selection and a simulated
-  webcam, phone viewport file selection, and simulated mobile capture input.
-  Verified reopening saved photos, completing an appointment with an empty
-  gallery and adding a photo after completion. Physical iOS Safari and Android
-  Chrome camera checks remain pending.
-- Integrating main at `35a93b4` introduced the separately deployed
-  `as_needed` service frequency migration. Regenerating the required Supabase
-  types after that merge exposed five TypeScript errors in service and quote
-  consumers that still support the four previous frequency values. The
-  upstream schema-only plan defers application support. The integrated
-  branch, with current types, cannot pass the merge gate until that support
-  lands.
-- The full Vitest suite on main independently reproduced the route builder's
-  **Live Failed Published Add Rolls Back** story failure. The photo-specific
-  jobs and browser tests passed.
+Open follow-up, to do after merge (2026-12-21 decision): test the camera and photo picker on a physical iPhone (Safari) and Android phone (Chrome). Not done yet.
 
 ## Scope-change log
 
