@@ -3,7 +3,7 @@
 - **Slug / branch**: `db-error-allowlist` / `fix/db-error-allowlist`
 - **Tier**: full. It changes `src/integrations/trpc/**`, a security-gated path, so the `security` agent gates the merge.
 - **Status**: implemented
-- **Confidence**: 95%. The approach (an allowlist built from the migrations, checked by a test, no database change) is the user's decision. Every current `raise` in `supabase/migrations/` was read and parsed (276 `raise` statements: 273 `raise exception`, 2 `raise warning` and 1 bare `raise;`; 136 distinct messages), and a throwaway prototype of the new `dbError` passed every existing unit test. The prototype was reverted. The remaining choices are agent defaults (D1 to D9), and none of them changes the approach.
+- **Confidence**: 95%. The approach (an allowlist built from the migrations, checked by a test, no database change) is the user's decision. Every current `raise` in `supabase/migrations/` parses (435 `raise` statements: 432 `raise exception`, 2 `raise warning` and 1 bare `raise;`; 194 distinct SQLSTATE and message pairs), and a throwaway prototype of the new `dbError` passed every existing unit test. The prototype was reverted. The remaining choices are agent defaults (D1 to D9), and none of them changes the approach.
 - **Plan-mode file**: none; no native plan mode in this session.
 - **Issue**: #77 (the one item left: "replace the word match with an explicit marker for user-facing errors").
 
@@ -36,7 +36,7 @@ Any other message is replaced with the generic text for its code. The allowlist 
 Agent defaults (minor; the user may veto them):
 
 - **D1: Generated file, not hand-written.** `pnpm db:messages` writes `src/integrations/trpc/db-messages/messages.gen.ts` from every `supabase/migrations/*.sql`. The file holds only `{ sqlstate, format }` pairs, deduplicated and sorted by SQLSTATE and then format (plain code-unit order, not locale order). It has no file names, line numbers or timestamps. A new migration that shifts lines or renames files therefore doesn't change the output; only a new or removed message does.
-- **D2: Superseded messages stay in the list.** The generator reads the whole migration history, so messages from older function versions stay listed (for example the dropped `service region not found`). That is harmless: each entry is text we wrote ourselves, and it can only match an error carrying the same SQLSTATE. If the migrations are later flattened into one baseline, the superseded messages drop out when that PR reruns `pnpm db:messages`. The staleness test makes that rerun mandatory.
+- **D2: Superseded messages stay in the list.** The generator reads the whole migration history, so messages from older function versions stay listed. That is harmless: each entry is text we wrote ourselves, and it can only match an error carrying the same SQLSTATE. If the migrations are later flattened into one baseline, the superseded messages drop out when that PR reruns `pnpm db:messages`. The staleness test makes that rerun mandatory.
 - **D3: The SQLSTATE is part of the match.** An entry is a pair. `quote not found` passes only as P0002, so a Postgres message that matched one of our texts under another code would still be hidden. Raises with no `errcode` are listed under P0001 (PL/pgSQL's default), for example the `portal_*` messages. P0001 maps to `INTERNAL_SERVER_ERROR`, so those never reach a client through `dbError`. `src/server/trusted/portal.ts` maps them separately and is unchanged.
 - **D4: How `%` placeholders match.** A format becomes an anchored regex (`^…$`):
   - literal text is regex-escaped (`1..n` and `[west, south, east, north]` match literally);
@@ -64,8 +64,8 @@ Agent defaults (minor; the user may veto them):
 | Assumption                                                                                                                                                                                                                                                                                                                                   | User-confirmed?         |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | supabase-js reports the Postgres SQLSTATE in `error.code` for RPC and trigger errors. `dbError` already relies on this.                                                                                                                                                                                                                      | no (verified in code)   |
-| Every PL/pgSQL body in the migrations is dollar-quoted. Verified: 354 `$$` and 6 `$cron$` delimiters, and no single-quoted `as '…'` bodies. A flattened `pg_dump` baseline also dollar-quotes bodies (`$$` or `$_$`) and keeps their text verbatim.                                                                                          | no (verified in repo)   |
-| No current `raise` builds its message with `format()`, concatenation, `using message =`, a condition name, or an `E'…'` string. Verified by parsing all 276 `raise` statements (273 `raise exception`, 2 `raise warning`, 1 bare `raise;`): every `raise exception` is `raise exception '<literal>' [, args] [using errcode = '<5 chars>']`. | no (verified in repo)   |
+| Every PL/pgSQL body in the migrations is dollar-quoted. Verified: 436 `$$` and 4 `$cron$` delimiters, and no single-quoted `as '…'` bodies. A flattened `pg_dump` baseline also dollar-quotes bodies (`$$` or `$_$`) and keeps their text verbatim.                                                                                          | no (verified in repo)   |
+| No current `raise` builds its message with `format()`, concatenation, `using message =`, a condition name, or an `E'…'` string. Verified by parsing all 435 `raise` statements (432 `raise exception`, 2 `raise warning`, 1 bare `raise;`): every `raise exception` is `raise exception '<literal>' [, args] [using errcode = '<5 chars>']`. | no (verified in repo)   |
 | Seed files (`supabase/seed.sql`, `supabase/seed/*.sql`) are not scanned. Their two raises run only when seeding and never reach `dbError`.                                                                                                                                                                                                   | no                      |
 | Open PR #126 adds `20261210165505_visit_completion_photos.sql`, which raises `Visit not found` (P0002), `Upload request conflicts with an existing photo` (23505) and the already-listed `Upload target is not permitted` (42501). Its tests assert only codes for these.                                                                    | no (read on its branch) |
 
@@ -134,7 +134,7 @@ import type { DbMessage, WithheldDbMessage } from './types'
 
 export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
   { sqlstate: '22023', format: 'Boundary must be a GeoJSON Polygon' },
-  // … 134 entries today
+  // … 192 entries today
 ]
 
 // Raised with Postgres error text in a value, so never shown to clients.
@@ -207,7 +207,7 @@ A `raise` inside dynamic SQL (`execute '… raise …'`) sits inside a literal, 
 | --------- | --------- | --------- | ------------- |
 | (none)    | unchanged | unchanged | unchanged     |
 
-Every `dbError` caller, in 13 router files plus `scope.ts`, keeps its call. Only the client-visible text changes, and only in these cases:
+Every `dbError` caller, in 14 router files plus `scope.ts`, keeps its call. Only the client-visible text changes, and only in these cases:
 
 | Case                                                                                                                        | Before                  | After                              |
 | --------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------- |
@@ -215,9 +215,9 @@ Every `dbError` caller, in 13 router files plus `scope.ts`, keeps its call. Only
 | `boundary is not valid GeoJSON: …` and `center is not valid GeoJSON: …`                                                     | shown with PostGIS text | `Some of the values are not valid` |
 | One of our messages under a different SQLSTATE than its raise                                                               | shown                   | generic                            |
 | One of our messages whose `%` value contains `"` or a newline or is over 200 characters, or a message over 1,000 characters | shown                   | generic                            |
-| Any of our 134 messages under its own SQLSTATE                                                                              | shown                   | shown (unchanged)                  |
+| Any of our 192 messages under its own SQLSTATE                                                                              | shown                   | shown (unchanged)                  |
 
-No raise message is masked today (checked: none of the 136 contains a `SYSTEM_MESSAGE` word), so nothing changes from masked to shown.
+No raise message is masked today (checked: none of the 194 contains a `SYSTEM_MESSAGE` word), so nothing changes from masked to shown.
 
 ### Routes and UI
 
