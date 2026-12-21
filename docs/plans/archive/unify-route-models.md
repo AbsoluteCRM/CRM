@@ -185,3 +185,7 @@ devenv shell -- bash -c 'pnpm install --frozen-lockfile && pnpm exec tsc --noEmi
 - Each of commits 2 to 7 passes `pnpm exec tsc --noEmit` and `pnpm exec vitest run` on its own.
 - Running app, as a dispatcher and a worker: Calendar (switch crew, update a stop, a stop with no location), Jobs route view (switch crew, click a pin) and the drawer's Route tab. Run against the local Supabase stack.
 - `reviewer`, then `security`. Verdicts go in the PR description.
+
+## Scope-change log
+
+- 2026-12-21: where this plan says `America/Edmonton` for the date tests, they use `America/Denver` (same offsets and change days). CI's Node has newer time zone data that keeps Alberta on UTC-6 after 1 November 2026, which broke the `todayISO` case. No expected value changed.

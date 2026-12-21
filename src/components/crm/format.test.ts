@@ -21,7 +21,9 @@ function inZone(zone: string, januaryOffset: number) {
   expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(januaryOffset)
 }
 
-const edmonton = () => inZone('America/Edmonton', 420)
+// Denver rather than Edmonton: Alberta stops changing its clocks in 2026, and
+// whether a runtime knows that depends on its time zone data.
+const denver = () => inZone('America/Denver', 420)
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -75,7 +77,7 @@ describe('date helpers', () => {
   })
 
   test('a timestamp is read as its first ten characters, a local day', () => {
-    edmonton()
+    denver()
     expect(toISODate(parseDate('2026-12-21T05:00:00Z'))).toBe('2026-12-21')
   })
 
@@ -103,7 +105,7 @@ describe('date helpers', () => {
   })
 
   test('days are calendar days across daylight saving changes', () => {
-    edmonton()
+    denver()
     expect(addDays('2026-03-07', 1)).toBe('2026-03-08')
     expect(addDays('2026-03-08', 1)).toBe('2026-03-09')
     expect(diffDays('2026-03-09', '2026-03-07')).toBe(2)
@@ -124,9 +126,9 @@ describe('date helpers', () => {
   })
 
   test("todayISO is the browser's local day", () => {
-    edmonton()
+    denver()
     vi.useFakeTimers()
-    // 23:30 on 21 December in Edmonton, already the 22nd in UTC.
+    // 23:30 on 21 December in Denver, already the 22nd in UTC.
     vi.setSystemTime(new Date('2026-12-22T06:30:00Z'))
     expect(todayISO()).toBe('2026-12-21')
   })
@@ -147,7 +149,7 @@ describe('date text', () => {
   })
 
   test('relativeTime steps from minutes to hours, days and a date', () => {
-    edmonton()
+    denver()
     vi.useFakeTimers()
     const now = Date.parse('2026-12-21T19:00:00Z')
     vi.setSystemTime(now)
