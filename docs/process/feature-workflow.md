@@ -135,9 +135,9 @@ Try to defeat the plan before building it.
 - **Handling findings**:
   - The planner checks the auditor's factual claims against the repo before
     acting on them.
-  - Every blocking finding is recorded in the plan's Audit log as fixed,
-    rejected with a reason, or escalated. Non-blocking notes are adopted or
-    noted.
+  - Every blocking finding ends as fixed, rejected with a reason, or
+    escalated, and is listed that way in the PR description's
+    [Reviews](#reviews) section. Non-blocking notes are adopted or noted.
   - The planner may not reject a blocking finding without the user agreeing.
   - A finding that needs a user decision sends the work back to Phase 1.
   - An `unresolved` query: the planner runs it (or asks the user), then
@@ -149,21 +149,44 @@ Try to defeat the plan before building it.
     at once.
   - Otherwise, up to 3 rounds; then escalate with the full history.
   - Escalate by asking the user a question, not by calling `ExitPlanMode`.
-    If the user approves with a blocking finding still open, log it as a user
-    override.
+    If the user approves with a blocking finding still open, record it in the
+    Reviews section as a user override.
+
+## Reviews
+
+`plan-auditor`, `reviewer`, and `security` verdicts are recorded in the PR
+description, never in the plan file and never as a "Record ... verdict"
+commit. The PR description has a short **Reviews** section with one entry per
+agent:
+
+- the agent;
+- its verdict;
+- the head sha it judged (for the plan audit, which runs before the branch
+  exists, write "plan");
+- each blocking finding with its resolution.
+
+Update the entry after a later run instead of adding round-by-round history.
+The audit verdict is added when the draft PR opens.
 
 ## Approval
 
 The plan's status moves through these states:
 
 - `draft`;
-- `audited`, once the last round is clean and logged;
+- `audited`, once the last round is clean;
 - `approved`, once the user approves on leaving plan mode;
 - `implemented`, set in the PR that ships it.
 
+When the status becomes `implemented`, the same PR moves the plan to
+`docs/plans/archive/<slug>.md` and fixes the links the move breaks. Do this
+before review, so the move is part of the reviewed diff.
+
+Plans contain only the sections in
+[the template](../plans/_template.md).
+
 Any material edit after the last clean round resets the status to `draft` and
 needs a new audit round, unless the user explicitly waives it, which is
-logged. This includes edits made after the user rejects the plan with
+noted in the Reviews section. This includes edits made after the user rejects the plan with
 feedback.
 
 ## Phase 4: Implement
@@ -210,9 +233,8 @@ If implementation shows that the plan is wrong, **stop**. No silent pivots.
    branch.
 3. If the diff touches any security-gated path (see [Agents](#agents)),
    dispatch a fresh `security` agent after the reviewer passes.
-4. Record each verdict in the plan's Audit log, under a Review heading. For
-   light-tier work, which has no plan file, record it in the PR body under
-   the pasted plan.
+4. Record each verdict in the PR description's [Reviews](#reviews) section,
+   in every tier. Don't commit it.
 
 On `needs-changes` or `reject`:
 
@@ -239,14 +261,20 @@ checked fresh on the PR head:
    A pass with `confidence: low` doesn't count.
 4. `main` has been merged into the branch with no conflicts, and step 1 was
    re-run after that.
-5. The plan's status is `implemented` (light tier: the plan pasted in the PR
-   body says so), and the PR body has the ticked Definition of done, with a
-   reason for each N/A item.
+5. The plan's status is `implemented` and the plan is in
+   `docs/plans/archive/` (light tier: the plan pasted in the PR body says
+   `implemented`). The PR body has the ticked Definition of done, with a
+   reason for each N/A item, and the Reviews section.
 6. The PR is out of draft (`gh pr ready`).
 
-Then run `gh pr merge --merge`. There is no CI here, so condition 1 is the
-build gate. If any condition fails, stop and report. "Probably unrelated"
-never justifies a merge.
+Then run `gh pr merge --merge`. If any condition fails, stop and report.
+"Probably unrelated" never justifies a merge.
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to
+`main`: `tsc --noEmit`, lint, `pnpm check`, the unit tests, the Storybook
+interaction tests, and the pgTAP database tests on a local stack. It doesn't
+run `pnpm build`, check the running app, or run the Supabase advisors, so it
+doesn't replace condition 1.
 
 ## Layer rules
 
@@ -361,9 +389,9 @@ Copy this checklist into the PR body and tick it.
 - [ ] `docs/<feature>/ui.md` and its shots are updated; `docs/design/decisions.md`
       is updated if a design decision was made.
 - [ ] The `reviewer` passed, and so did `security` if security-gated paths
-      changed. Verdicts are recorded in the plan's Audit log (light tier: the PR
-      body).
-- [ ] The plan's status is `implemented`.
+      changed. Verdicts are recorded in the PR description's Reviews section.
+- [ ] The plan's status is `implemented`, and the plan file is in
+      `docs/plans/archive/` (light tier: the plan in the PR body).
 
 Procedure tests may only touch a dedicated test org, never `absolute-demo` or
 real tenants.
@@ -390,6 +418,7 @@ as part of its slice, and lists it in its plan:
 - The PR body:
   - links the plan (light tier: pastes the plan);
   - includes the ticked Definition of done;
+  - has the [Reviews](#reviews) section;
   - lists the shots added.
 - PRs land as merge commits, matching the existing history, and only through
   the [Merge](#merge) conditions.

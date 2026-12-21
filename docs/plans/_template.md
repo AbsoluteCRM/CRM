@@ -3,6 +3,9 @@
 <!--
 Copy to docs/plans/<slug>.md. Rules: docs/process/feature-workflow.md.
 Delete these comments and any section that truly does not apply (say why).
+Add no other sections. Audit and review verdicts go in the PR description.
+When the status becomes implemented, the same PR moves this file to
+docs/plans/archive/.
 -->
 
 - **Slug / branch**: `<slug>` / `feat/<slug>`
@@ -126,24 +129,6 @@ The Definition of done from the workflow, plus anything specific to this
 feature:
 
 -
-
-## Audit log
-
-### Round 1 (`plan-auditor`): <pass | needs-changes>, confidence <high | medium | low>
-
-| #   | Blocking finding (recurring?) | Resolution (fixed / rejected: reason / escalated) |
-| --- | ----------------------------- | ------------------------------------------------- |
-|     |                               |                                                   |
-
-- **Non-blocking**: adopted or noted.
-- **Unresolved**: each question and how it was settled.
-- **Pre-existing**: noted, not fixed here.
-
-### Review (`reviewer`, and `security` if gated): <verdict>
-
-| #   | Blocking finding (recurring?) | Resolution |
-| --- | ----------------------------- | ---------- |
-|     |                               |            |
 
 ## Scope-change log
 
