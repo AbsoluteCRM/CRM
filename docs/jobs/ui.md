@@ -145,3 +145,6 @@ property procedures. Services and crews are labeled as sample data. The
 - **Data** `jobs.backlog`, `jobs.createServiceJob`, `jobs.scheduleBacklog`, company settings, active crews, clients, properties and services.
 - **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
 - **Code** `src/routes/_authed/jobs.tsx`, `src/components/crm/JobBacklog.tsx` and `src/components/route-builder/RouteServiceJobForm.tsx`.
+
+<img src="shots/awaiting-desktop.png" alt="New snow clearing job awaiting route assignment with optional agreement dates" width="620">
+<img src="shots/awaiting-phone.png" alt="Mobile job creation with the scheduling mode and price per visit" width="230">

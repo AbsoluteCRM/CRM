@@ -167,3 +167,9 @@ Unassigned jobs show frequency and compatibility. Biweekly jobs on weekly routes
 Review schedule lists automatic runs and dates outside each agreement. Confirm each job’s listed exceptions before saving. A manual deployment requests consent for that day only. For a standalone recurring job the review lists visits to reuse or retire. Resolve protected visits before confirming conversion.
 
 [Editor](shots/recurring-editor.png) · [Deployment outlook](shots/recurring-outlook.png) · [Agreement warning](shots/recurring-warning.png) · [Phone](shots/recurring-outlook-phone.png)
+
+<img src="shots/assignment-desktop.png" alt="Ordered jobs on a Wednesday route with the alternate week selected for Aspen Heights" width="620">
+<img src="shots/assignment-phone.png" alt="Phone view of weekly and alternating jobs on the same route" width="230">
+
+<img src="shots/season-desktop.png" alt="Four May runs with dispatcher approval for the May 5 service outside the agreement" width="620">
+<img src="shots/season-phone.png" alt="Reviewing the service dates and approval before automatic publication on mobile" width="230">

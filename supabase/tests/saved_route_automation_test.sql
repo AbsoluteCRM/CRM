@@ -15,6 +15,17 @@ $$;
 grant execute on function pg_temp.test_id(text), pg_temp.test_json(text) to authenticated;
 
 select no_plan();
+do $$
+declare s public.saved_route_schedules;
+begin
+  s.cadence:='weekly'; s.weekdays:=array[3,5]; s.start_date:='2032-03-03';
+  if private.route_due(s,'2032-03-05','biweekly',false,'2032-03-04')
+    or not private.route_due(s,'2032-03-10','biweekly',false,'2032-03-04')
+    or not private.route_due(s,'2032-03-17','biweekly',true,'2032-03-04')
+    then raise exception 'Midweek membership phase changed'; end if;
+end;
+$$;
+
 
 insert into auth.users (id, email, aud, role) values
   ('7a6c629a-14dc-46ca-8069-87c7770c8841', 'saved-route-dispatcher@test.local', 'authenticated', 'authenticated'),
@@ -262,6 +273,10 @@ begin
   end loop;
   preview:=public.preview_saved_route(org,r,'2032-03-05','2032-03-05',c,'{}');
   if preview#>>'{items,0,reason}' is distinct from 'off_cycle' then raise exception 'Duplicate weekday'; end if;
+  preview:=public.route_deployment_outlook(org,jsonb_build_object('savedRouteId',r,'revision',1,
+    'month','2032-03-01','schedule',cfg,'jobIds',array[a,b]));
+  if preview#>>'{runs,2,items,1,reason}' is distinct from 'outside_agreement' then
+    raise exception 'Editing the approved window must show stale consent %',preview; end if;
 end;
 $$;
 select pass('Alternating phases, bounded consent, multiple route days and generation isolation');

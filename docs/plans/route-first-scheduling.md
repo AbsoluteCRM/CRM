@@ -102,3 +102,9 @@ Pending implementation.
 ## Scope-change log
 
 Deferred automatic backfill and marketplace work per user context.
+
+## Implementation checks
+
+Supabase MCP applied 20261221164612 and 20261221165946. Generated public types through MCP because the CLI was unavailable. The only remote-only migration was the appointment photos work on PR #126. Advisors show no new warnings. The hosted preflight found two distinct assignments, no existing recurring visits on assigned jobs and 18 active twice-weekly legacy jobs. Unsupported frequencies remain standalone so conversion cannot silently reduce service.
+
+The isolated browser organization published May 5, 12, 19 and 26 with a dated approval for May 5 and visit counts of four, two and two. Signed-in phone creation produced an awaiting snow job without an appointment. The rollback test moved May 12 to May 13 and kept the two later runs unchanged. Database suites also cover retries, held publication and service conversion.
