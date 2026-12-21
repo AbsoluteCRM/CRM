@@ -148,7 +148,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Roles** Owners, admins and dispatchers.
 - **Layout** Saved route cards show the publication mode. Recurring schedules add a Publication selector below the cadence controls. The editor shows the assigned crew and inclusive publication window above the ordered stops.
 - **States** Manual by default. Full publication requires an end date. Rolling publication accepts 0–365 days ahead. Both automatic options require an active default crew. Month refreshes while open and shows queued, held, failed, empty and published runs. A failed progress request has its own retry action.
-- **Interactions** Saving queues eligible runs. Crews see published stops immediately. The agenda flags days that need review. Resolve a conflict on the daily board and retry publication, or deploy manually. Deployment preview shows each recurring job’s suggested date alongside the service day. Enter a different due date to select a specific occurrence. A one-time service can be added without scheduling a visit. For a future published run, confirm a move, skip or removal of selected stops. Removed visits are skipped. Shared or edited stops require review.
+- **Interactions** Saving queues eligible runs. Crews see published stops immediately. The agenda flags days that need review. Resolve a conflict on the daily board and retry publication, or deploy manually. Select a scheduled run for recurring service. Use Move projected run to change the service day. Add one-time work through the Jobs backlog. For a future published run, confirm a move, skip or removal of selected stops. Removed visits are skipped. Shared or edited stops require review.
 - **Data** `routes.savedDetail`, `routes.saveDefinition`, `routes.runOutcomes`, `routes.retryRun`, `routes.publishedStops`, `routes.editPublishedRun`, `routes.previewDeployment`, `routes.deployDefinition` and `jobs.createServiceJob`.
 - **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
 - **Code** `src/components/route-builder/` contains SavedRouteEditor, SavedRoutesList, RouteServiceJobForm, RouteDeploymentMonth and RouteDeploymentDialog.
@@ -158,13 +158,12 @@ See the [design record README](../design/README.md) for the visual system and sc
 The saved route editor and linked deployment review show the route cadence,
 publication window, customer, service description, individual frequency and
 dates. Previous, Next and the month picker navigate original run months. A
-moved visit shows its suggested date and actual service day. Draft projections
+moved visit shows its original run date and actual service day. Draft projections
 remain subject to deployment checks. Loading, retry and empty states apply
 to each month independently.
 
-For a service outside its agreement, select a valid original appointment
-and check the dated consent box to include it. Changing that appointment,
-run, crew or visit selection clears consent. An independent deployment
-keeps its existing behavior.
+Unassigned jobs show frequency and compatibility. Biweekly jobs on weekly routes can start on the alternate week. Removing a job or archiving releases its assignment and leaves published days intact.
+
+Review schedule lists automatic runs and dates outside each agreement. Confirm each job’s listed exceptions before saving. A manual deployment requests consent for that day only. For a standalone recurring job the review lists visits to reuse or retire. Resolve protected visits before confirming conversion.
 
 [Editor](shots/recurring-editor.png) · [Deployment outlook](shots/recurring-outlook.png) · [Agreement warning](shots/recurring-warning.png) · [Phone](shots/recurring-outlook-phone.png)

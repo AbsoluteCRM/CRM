@@ -269,7 +269,7 @@ function StoryServer({
                             jobId: j.id,
                             action: 'create',
                             sourceDate: null,
-                            reason: null,
+                            reason: j.id === FIRST ? 'outside_agreement' : null,
                           })),
                         },
                       ],
@@ -636,6 +636,15 @@ export const RollingPublication: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
     expect(canvas.getByLabelText('Outlook month')).toHaveValue('2027-01')
     await userEvent.click(
+      canvas.getByRole('button', { name: 'Review schedule' }),
+    )
+    await canvas.findByText('Publication review')
+    const approval = await canvas.findByLabelText(
+      /Allow Clear driveway for Avery Hill outside agreement/,
+    )
+    expect(approval).not.toBeChecked()
+    await userEvent.click(approval)
+    await userEvent.click(
       canvas.getByRole('button', { name: 'Save and auto-publish' }),
     )
     await waitFor(() =>
@@ -645,6 +654,7 @@ export const RollingPublication: Story = {
           schedule: expect.objectContaining({
             publishMode: 'rolling',
             leadDays: 7,
+            approvals: { [FIRST]: { [DATE]: DATE } },
             weekdays: [2],
           }),
         }),

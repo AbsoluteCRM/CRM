@@ -87,6 +87,33 @@ beforeEach(() => {
   ]
 })
 
+it.each(['awaiting', 'standalone'] as const)(
+  'creates %s recurring jobs in the selected organization',
+  async (mode) => {
+    fake.memberships = { [ORG]: 'worker', [OTHER]: 'dispatcher' }
+    fake.rpc = { data: JOB, error: null }
+    await caller().jobs.createServiceJob({
+      organizationId: OTHER,
+      clientId: VISIT,
+      propertyId: CREW,
+      serviceId: ROUTE,
+      kind: 'recurring',
+      mode,
+      startDate: mode === 'awaiting' ? null : '2027-02-01',
+      priceCents: 500,
+      durationMinutes: 30,
+    })
+    expect(fake.callsTo('rpc')[0]).toEqual([
+      'rpc',
+      mode === 'awaiting' ? 'create_awaiting_job' : 'create_route_service_job',
+      expect.objectContaining({
+        p_org: OTHER,
+        p_start: mode === 'awaiting' ? null : '2027-02-01',
+      }),
+    ])
+  },
+)
+
 describe('time and shape helpers', () => {
   it('converts wall-clock times in the company timezone, across DST', () => {
     expect(zonedInstant('2026-11-30', '09:00', 'America/Toronto')).toBe(

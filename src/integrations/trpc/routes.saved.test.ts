@@ -133,6 +133,20 @@ describe('saved route reads and authorization', () => {
     },
   )
 
+  it('excludes active assignments before paging jobs', async () => {
+    fake.results.jobs = [{ data: [], error: null }]
+    await caller().routes.savedJobOptions({ organizationId: ORG })
+    expect(fake.callsTo('jobs.eq')).toContainEqual([
+      'jobs.eq',
+      'claimed.active',
+      true,
+    ])
+    expect(fake.callsTo('jobs.is')).toContainEqual(['jobs.is', 'claimed', null])
+    const methods = fake.calls.map(([key]) => key)
+    expect(methods.indexOf('jobs.is')).toBeLessThan(
+      methods.indexOf('jobs.limit'),
+    )
+  })
   it('rejects an unauthenticated request', async () => {
     fake.user = null
     await expect(
@@ -569,25 +583,49 @@ describe('automation and dispatch backlog', () => {
     ).rejects.toThrow()
     expect(fake.callsTo('rpc')).toHaveLength(1)
   })
-  it('reviews standalone work in the authorized organization', async () => {
-    fake.rpc = { data: [], error: null }
-    await caller().routes.conversionPreview({
-      organizationId: ORG,
-      jobId: JOB,
-      schedule: {
-        cadence: 'weekly',
-        weekdays: [3],
-        startDate: DATE,
-        endDate: null,
-      },
-      alternate: false,
-    })
-    expect(fake.callsTo('rpc')[0]).toEqual([
-      'rpc',
-      'route_conversion',
-      expect.objectContaining({ p_org: ORG, p_job: JOB, p_alternate: false }),
-    ])
-  })
+  it.each(['worker', 'portal', null])(
+    'denies conversion previews to %s',
+    async (role) => {
+      fake.setRole(role)
+      await expect(
+        caller().routes.conversionPreview({
+          organizationId: ORG,
+          jobId: JOB,
+          schedule: {
+            cadence: 'weekly',
+            weekdays: [3],
+            startDate: DATE,
+            endDate: null,
+          },
+          alternate: false,
+        }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+      expect(fake.called('rpc')).toBe(false)
+    },
+  )
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'reviews standalone work as %s in the authorized organization',
+    async (role) => {
+      fake.memberships = { [OTHER]: 'worker', [ORG]: role }
+      fake.rpc = { data: [], error: null }
+      await caller().routes.conversionPreview({
+        organizationId: ORG,
+        jobId: JOB,
+        schedule: {
+          cadence: 'weekly',
+          weekdays: [3],
+          startDate: DATE,
+          endDate: null,
+        },
+        alternate: false,
+      })
+      expect(fake.callsTo('rpc')[0]).toEqual([
+        'rpc',
+        'route_conversion',
+        expect.objectContaining({ p_org: ORG, p_job: JOB, p_alternate: false }),
+      ])
+    },
+  )
   it('binds selected service dates to the reviewed deployment', async () => {
     const agreementOverrides = { [JOB]: DATE }
     const sources = { [JOB]: '2026-11-05' }

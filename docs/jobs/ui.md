@@ -121,7 +121,7 @@ for future deployments.
 
 ## Schedule a job
 
-The Dashboard’s **Schedule job** and the Calendar and Jobs **New job** buttons open
+Jobs **New job** opens the service form in Backlog. The Dashboard’s **Schedule job** and Calendar **New job** buttons open
 the same modal. Office users can select an active client and one of that
 client’s service addresses. **New client** opens an inline form with name, type,
 and optional phone and email. **Add address** opens the shared address fields
@@ -141,7 +141,7 @@ property procedures. Services and crews are labeled as sample data. The
 - **Roles** Owners, admins and dispatchers. Workers retain their published work views.
 - **Layout** The date at the top uses company time. Each row shows the service, client, frequency, due date or unscheduled badge, and a Schedule action.
 - **States** Loading, empty, paginated results, failed requests and assignment conflicts. An unassigned visit due today or earlier stays in the backlog until routed or rescheduled into the future.
-- **Interactions** New one-time job opens the service form without a date or crew. Schedule accepts a date and optional crew. Open daily board takes the dispatcher to that visit in Route Builder. Standing agreements stay out of the backlog.
+- **Interactions** New service job defaults to Awaiting assignment. Agreement dates are optional. A recurring job waits for a saved route to create visits. Standalone scheduling requires a start date. Schedule accepts a date and optional crew. Open daily board takes the dispatcher to that visit in Route Builder. Unassigned standing jobs appear here until added to a route. One-time jobs can be scheduled for a single day.
 - **Data** `jobs.backlog`, `jobs.createServiceJob`, `jobs.scheduleBacklog`, company settings, active crews, clients, properties and services.
 - **Origin** Built without a mock from the [approved plan](../plans/saved-route-automation.md).
 - **Code** `src/routes/_authed/jobs.tsx`, `src/components/crm/JobBacklog.tsx` and `src/components/route-builder/RouteServiceJobForm.tsx`.

@@ -527,13 +527,23 @@ export const savedRoutesRouter = {
     }),
 
   conversionPreview: manageRoutes
-    .input(z.object({ jobId: uuid, schedule, alternate: z.boolean() }))
+    .input(
+      z.object({
+        savedRouteId: uuid.optional(),
+        jobId: uuid,
+        schedule,
+        alternate: z.boolean(),
+      }),
+    )
     .output(conversion)
     .query(async ({ ctx, input }) => {
       const { data, error } = await ctx.supabase.rpc('route_conversion', {
         p_org: ctx.organizationId,
         p_job: input.jobId,
-        p_schedule: input.schedule,
+        p_schedule: {
+          ...input.schedule,
+          savedRouteId: input.savedRouteId ?? null,
+        },
         p_alternate: input.alternate,
       })
       if (error) throw staleOnConcurrentWrite(error)

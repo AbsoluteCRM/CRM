@@ -231,3 +231,12 @@ customer and job so dispatchers can compare service frequencies on the same
 route. Month pages follow the original run even when it moves across a month
 boundary. A warning requires explicit consent per service and date to move
 an appointment beyond the agreement.
+
+### 2026-12-21 · Let the route set visit dates
+
+New service jobs wait for assignment by default. Dispatchers can choose
+standalone scheduling in Jobs. Assigning a recurring job to a saved route
+uses the original route calendar to determine frequency. Moving a run
+changes the service day and preserves its place in the rotation. Agreement
+exceptions require explicit approval for the listed dates. Published days
+remain available for individual edits. See the [route-first plan](../plans/route-first-scheduling.md).
