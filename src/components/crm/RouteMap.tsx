@@ -9,7 +9,7 @@ import { cn } from '#/lib/utils'
 import type { LonLat } from '#/lib/map/geo'
 import { fmtTime } from './format'
 import { driveMinutes } from './route'
-import type { RouteStop } from './route'
+import type { VisitStop } from './route'
 
 /**
  * A crew's day on the map: the yard (when the crew has one), numbered stops
@@ -33,7 +33,7 @@ export default function RouteMap({
   frameBounds,
   notice,
 }: {
-  stops: Array<RouteStop>
+  stops: Array<VisitStop>
   color?: string
   activeJobId?: string | null
   onSelect?: (jobId: string) => void

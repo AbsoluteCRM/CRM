@@ -3,11 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { RouteMap as CalendarRouteMap } from '#/components/calendar/RouteMap'
-import type { RouteStop as CalendarStop } from '#/components/calendar/types'
 import type { MapViewProps } from '#/components/map/MapView'
-import type { JobRow } from '#/integrations/jobs/model'
+import { jobRow } from '#/test/job-row'
 import JobsRouteMap from './RouteMap'
-import type { RouteStop as JobsStop } from './route'
+import type { VisitStop } from './route'
 
 const map = vi.hoisted(() => ({ props: [] as Array<unknown> }))
 
@@ -21,7 +20,7 @@ vi.mock('#/components/map/MapView', () => ({
 const YARD = { lon: -114.0362, lat: 51.0108 }
 const FIRST = { lon: -114.0573, lat: 51.0453 }
 const THIRD = { lon: -114.0768, lat: 51.0452 }
-const CREW = { id: 'crew_1', name: 'Crew 1', color: '#7d5ba6' }
+const CREW_COLOR = '#7d5ba6'
 
 // The same three visits for both maps: a finished one, one with no location,
 // and one still to do.
@@ -55,28 +54,16 @@ const VISITS = [
   },
 ]
 
-function calendarStops(): Array<CalendarStop> {
+function visitStops(): Array<VisitStop> {
   return VISITS.map((v) => ({
-    id: v.id,
-    time: v.start,
-    customer: v.client,
-    address: `${v.street}, Calgary, AB, Canada`,
-    jobType: 'Lawn mowing',
-    status: v.done ? 'completed' : 'scheduled',
-    durationMinutes: 45,
-    location: v.location,
-    crew: CREW,
-  }))
-}
-
-function jobsStops(): Array<JobsStop> {
-  return VISITS.map((v) => ({
-    job: {
+    job: jobRow({
       id: v.id,
+      clientName: v.client,
       address: v.street,
+      start: v.start,
       location: v.location,
       status: v.done ? 'completed' : 'assigned',
-    } as JobRow,
+    }),
     driveFromPrev: 10,
     eta: v.eta,
   }))
@@ -102,7 +89,11 @@ beforeEach(() => {
 describe('calendar route map', () => {
   test('draws the stops, the path and the unplaced list', () => {
     const drawn = draw(
-      createElement(CalendarRouteMap, { stops: calendarStops(), depot: YARD }),
+      createElement(CalendarRouteMap, {
+        stops: visitStops(),
+        color: CREW_COLOR,
+        depot: YARD,
+      }),
     )
     expect(drawn.map).toEqual({
       label: 'Route map',
@@ -143,7 +134,7 @@ describe('jobs route map', () => {
   test('draws the stops, the path, the leg minutes and the unplaced list', () => {
     const drawn = draw(
       createElement(JobsRouteMap, {
-        stops: jobsStops(),
+        stops: visitStops(),
         color: '#3f7fa8',
         depot: YARD,
       }),
@@ -184,7 +175,7 @@ describe('jobs route map', () => {
 
   test('draws no yard and no leg minutes when it has neither', () => {
     const drawn = draw(
-      createElement(JobsRouteMap, { stops: jobsStops(), showLegs: false }),
+      createElement(JobsRouteMap, { stops: visitStops(), showLegs: false }),
     )
     expect(drawn.map.route).toEqual({ path: [FIRST, THIRD], color: '#2f7350' })
     expect(drawn.map.route?.legLabels).toBeUndefined()

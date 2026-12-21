@@ -3,45 +3,29 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import RouteMap from './RouteMap'
 import { demoLonLat } from './route'
-import type { RouteStop } from './route'
+import type { VisitStop } from './route'
 import type { JobRow } from '#/integrations/jobs/model'
+import { jobRow } from '#/test/job-row'
 import '#/styles.css'
 
 function stop(
   n: number,
   grid: { x: number; y: number } | null,
   status: JobRow['status'] = 'assigned',
-): RouteStop {
-  const job: JobRow = {
+): VisitStop {
+  const job = jobRow({
     id: `job_${n}`,
     jobId: `j_${n}`,
     number: `J-${1000 + n}`,
-    title: 'Lawn Mowing',
-    kind: 'one_off',
     clientId: `cli_${n}`,
     clientName: `Client ${n}`,
-    clientPhone: null,
     propertyId: `prop_${n}`,
     address: `${100 + n * 11} Elbow Dr SW`,
-    city: 'Calgary',
-    region: 'AB',
     location: grid ? demoLonLat('Calgary', grid) : null,
-    accessNotes: null,
-    lotSizeSqft: null,
-    date: '2026-11-02',
     start: `${String(7 + n).padStart(2, '0')}:00`,
-    durationMinutes: 45,
     status,
-    crewId: 'crew_1',
-    routeId: 'route_1',
     sequence: n,
-    eta: null,
-    services: [],
-    priceCents: 6500,
-    notes: '',
-    completionNotes: '',
-    invoice: null,
-  }
+  })
   return { job, driveFromPrev: 10, eta: job.start }
 }
 

@@ -1,18 +1,19 @@
 import { expect, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
+import { toVisitStops } from '#/components/crm/route'
 import { RouteMap } from './RouteMap'
-import { getMockWeekRoutes } from './mock-routes'
+import { getMockWeekRoutes, MOCK_CREWS } from './mock-routes'
 import '#/styles.css'
 
 const day = getMockWeekRoutes(new Date(2026, 9, 7))[0]
-const crew = { id: 'crew_1', name: 'Crew 1', color: '#7d5ba6' }
-const stops = day.stops.slice(0, 5).map((s) => ({ ...s, crew }))
+const depot = { lon: -114.0362, lat: 51.0108 }
+const stops = toVisitStops(day.visits.slice(0, 5), depot)
 
 const meta = {
   title: 'Calendar/RouteMap',
   component: RouteMap,
-  args: { stops, depot: { lon: -114.0362, lat: 51.0108 } },
+  args: { stops, depot, color: MOCK_CREWS[0].color },
   decorators: [
     (Story) => (
       <div
@@ -45,21 +46,25 @@ export const DayRoute: Story = {
     await expect(region.offsetWidth).toBe(560)
     await expect(region.offsetHeight).toBe(480)
     await expect(within(region).getByTestId('map-stops').textContent).toContain(
-      `1. ${stops[0].customer}`,
+      `1. ${stops[0].job.clientName}`,
     )
   },
 }
 
 export const UnplacedStop: Story = {
   args: {
-    stops: stops.map((s, i) => (i === 2 ? { ...s, location: null } : s)),
+    stops: stops.map((s, i) =>
+      i === 2 ? { ...s, job: { ...s.job, location: null } } : s,
+    ),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const unplaced = within(
       await canvas.findByRole('region', { name: 'Stops not on the map' }),
     )
-    await expect(unplaced.getByText(stops[2].customer)).toBeInTheDocument()
+    await expect(
+      unplaced.getByText(stops[2].job.clientName),
+    ).toBeInTheDocument()
     await expect(unplaced.getByText('3')).toBeInTheDocument()
   },
 }

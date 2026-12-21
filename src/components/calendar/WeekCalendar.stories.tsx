@@ -10,8 +10,9 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { useState } from 'react'
 
-import { getMockWeekRoutes } from './mock-routes'
-import type { RouteStop, StopUpdate } from './types'
+import { jobRow } from '#/test/job-row'
+import { getMockWeekRoutes, MOCK_CREWS } from './mock-routes'
+import type { StopUpdate } from './types'
 import { WeekCalendar } from './WeekCalendar'
 
 const meta = {
@@ -19,6 +20,7 @@ const meta = {
   component: WeekCalendar,
   args: {
     initialDate: new Date(2026, 9, 7),
+    crews: MOCK_CREWS,
     getWeekRoutes: getMockWeekRoutes,
     onUpdateStop: fn(() => Promise.resolve(true)),
   },
@@ -65,11 +67,27 @@ export const UpdateStop: Story = {
         getWeekRoutes={(anchor) =>
           getMockWeekRoutes(anchor).map((d) => ({
             ...d,
-            stops: d.stops.map((s) => ({ ...s, ...edits[s.id] })),
+            visits: d.visits.map((v) => {
+              const edit = edits[v.id] as StopUpdate | undefined
+              if (!edit) return v
+              return {
+                ...v,
+                date: edit.date,
+                start: edit.time,
+                durationMinutes: edit.durationMinutes,
+                notes: edit.notes,
+                status:
+                  edit.status === 'in-progress'
+                    ? 'in_progress'
+                    : edit.status === 'completed'
+                      ? 'completed'
+                      : 'assigned',
+              }
+            }),
           }))
         }
-        onUpdateStop={(stop, update) => {
-          setEdits((e) => ({ ...e, [stop.id]: update }))
+        onUpdateStop={(job, update) => {
+          setEdits((e) => ({ ...e, [job.id]: update }))
           return Promise.resolve(true)
         }}
       />
@@ -135,17 +153,12 @@ export const WorkerSeesReadOnlyCrewNotes: Story = {
   },
 }
 
-const LONE_STOP: RouteStop = {
+const LONE_VISIT = jobRow({
   id: 'lone',
-  time: '09:00',
-  customer: 'Maria Alvarez',
-  address: '800 Macleod Trail SE, Calgary, AB, Canada',
-  jobType: 'Lawn mowing',
-  status: 'scheduled',
-  durationMinutes: 45,
+  clientName: 'Maria Alvarez',
+  start: '09:00',
   location: { lon: -114.0573, lat: 51.0453 },
-  crew: { id: 'crew_1', name: 'Crew 1', color: '#7d5ba6' },
-}
+})
 
 export const LastStopMovedAway: Story = {
   render: function LastStopMovedRender(args) {
@@ -156,10 +169,10 @@ export const LastStopMovedAway: Story = {
         getWeekRoutes={() =>
           ['2026-10-05', '2026-10-06'].map((d) => ({
             date: d,
-            stops: d === date ? [LONE_STOP] : [],
+            visits: d === date ? [LONE_VISIT] : [],
           }))
         }
-        onUpdateStop={(_stop, update) => {
+        onUpdateStop={(_job, update) => {
           setDate(update.date)
           return Promise.resolve(true)
         }}

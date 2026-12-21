@@ -52,7 +52,7 @@ export function driveMinutes(a: LonLat | null, b: LonLat | null) {
   return Math.round(3 + ((distanceKm(a, b) * 1.3) / 40) * 60)
 }
 
-export interface RouteStop {
+export interface VisitStop {
   job: JobRow
   /** Minutes from the previous stop (or the yard); null when unknown. */
   driveFromPrev: number | null
@@ -64,12 +64,20 @@ export interface RouteStop {
 export function buildRoute(
   rows: Array<JobRow>,
   yard: LonLat | null,
-): Array<RouteStop> {
+): Array<VisitStop> {
   const ordered = [...rows].sort(
     (a, b) =>
       (a.sequence ?? Infinity) - (b.sequence ?? Infinity) ||
       a.start.localeCompare(b.start),
   )
+  return toVisitStops(ordered, yard)
+}
+
+/** Stops for visits already in driving order, keeping that order. */
+export function toVisitStops(
+  ordered: Array<JobRow>,
+  yard: LonLat | null,
+): Array<VisitStop> {
   let prev = yard
   return ordered.map((job) => {
     const stop = {
@@ -128,7 +136,7 @@ export function optimizeOrder(
 }
 
 /** Total estimated driving, including the trip back to the yard. */
-export function totalDrive(stops: Array<RouteStop>, yard: LonLat | null) {
+export function totalDrive(stops: Array<VisitStop>, yard: LonLat | null) {
   if (!stops.length) return 0
   const last = [...stops].reverse().find((s) => s.job.location)
   const back = driveMinutes(last?.job.location ?? null, yard) ?? 0

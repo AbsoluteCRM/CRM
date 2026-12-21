@@ -1,11 +1,9 @@
 import { MapView } from '#/components/map/MapView'
 import type { BasemapChoice, MapStop } from '#/components/map/MapView'
 import { UnplacedStops } from '#/components/map/UnplacedStops'
-import { fmtTime } from '#/components/crm/format'
+import type { VisitStop } from '#/components/crm/route'
 import type { LonLat } from '#/lib/map/geo'
-import type { RouteStop } from './types'
-
-const DEFAULT_COLOR = '#2f7350'
+import { describeVisit } from './visit'
 
 /**
  * The selected day's route: numbered stops in driving order, joined by
@@ -14,10 +12,12 @@ const DEFAULT_COLOR = '#2f7350'
  */
 export function RouteMap({
   stops,
+  color,
   depot,
   basemap,
 }: {
-  stops: Array<RouteStop>
+  stops: Array<VisitStop>
+  color: string
   depot?: LonLat | null
   basemap?: BasemapChoice
 }) {
@@ -25,22 +25,21 @@ export function RouteMap({
     return null
   }
 
-  const color = stops[0].crew?.color ?? DEFAULT_COLOR
   const numbered = stops.map((s, i) => ({ s, n: i + 1 }))
-  const placed = numbered.filter(({ s }) => s.location)
-  const unplaced = numbered.filter(({ s }) => !s.location)
+  const placed = numbered.filter(({ s }) => s.job.location)
+  const unplaced = numbered.filter(({ s }) => !s.job.location)
 
   const mapStops: Array<MapStop> = placed.map(({ s, n }) => ({
-    id: s.id,
-    position: s.location!,
+    id: s.job.id,
+    position: s.job.location!,
     label: String(n),
-    title: `${n}. ${s.customer}, ${fmtTime(s.time)}, ${s.address}`,
-    color: s.crew?.color ?? color,
-    muted: s.status === 'completed',
+    title: `${n}. ${describeVisit(s).pin}`,
+    color,
+    muted: s.job.status === 'completed',
   }))
   const path = [
     ...(depot ? [depot] : []),
-    ...placed.map(({ s }) => s.location!),
+    ...placed.map(({ s }) => s.job.location!),
     ...(depot ? [depot] : []),
   ]
 
@@ -57,10 +56,10 @@ export function RouteMap({
       />
       <UnplacedStops
         stops={unplaced.map(({ s, n }) => ({
-          id: s.id,
+          id: s.job.id,
           label: String(n),
-          title: s.customer,
-          detail: s.address,
+          title: describeVisit(s).title,
+          detail: describeVisit(s).detail,
         }))}
       />
     </div>
