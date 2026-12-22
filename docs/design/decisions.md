@@ -266,7 +266,7 @@ for. The email has no customer details. See the
 [plan](../plans/request-alerts.md), [Requests](../requests/ui.md#email-alerts)
 and [Settings](../settings/ui.md#staff-email-alerts).
 
-Agent defaults, which Eric may veto on the boards:
+Agent defaults, which stand: Eric approved the boards on 2026-12-21.
 
 - **D1**: the company card's line about where people turn on their own emails
   shows only while the switch is on, and links to Requests. While it is off,
