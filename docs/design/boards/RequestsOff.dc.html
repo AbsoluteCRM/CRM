@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Requests, email alerts off</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <div data-theme="{{ theme }}" class="flex h-screen font-sans">
+        <dc-import
+          name="AppHeader"
+          theme="{{ theme }}"
+          company="{{ company }}"
+          role="{{ role }}"
+          person="{{ person }}"
+          count="{{ newCount }}"
+          on-pick="{{ pickCompany }}"
+          hint-size="100%,64px"
+        ></dc-import>
+        <dc-import
+          name="AppRail"
+          theme="{{ theme }}"
+          company="{{ company }}"
+          role="{{ role }}"
+          count="{{ newCount }}"
+          active="requests"
+          requests-href="{{ requestsHref }}"
+          settings-href="{{ settingsHref }}"
+          hint-size="76px,100%"
+        ></dc-import>
+        <div class="w-[76px] shrink-0" aria-hidden="true"></div>
+        <div
+          class="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]"
+        >
+          <div class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8">
+            <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+              <div class="min-w-0">
+                <p
+                  class="mb-1.5 text-[11px] font-bold tracking-[0.16em] text-(--leaf-600) uppercase"
+                >
+                  Leads &amp; service requests
+                </p>
+                <h1
+                  class="crm-display text-[30px] leading-tight font-semibold text-(--ink) sm:text-[36px]"
+                >
+                  Requests
+                </h1>
+                <p class="mt-1.5 max-w-2xl text-sm text-(--ink-2)">
+                  Review incoming requests for your organization.
+                </p>
+              </div>
+              <sc-if value="{{ showSwitch }}" hint-placeholder-val="{{ true }}"
+                ><label
+                  class="flex min-h-10 items-center gap-2.5 rounded-full border border-(--line-2) bg-(--paper) py-1.5 pr-2 pl-4 text-[13px] font-semibold text-(--ink) cursor-pointer"
+                  ><span class="icon i-mail size-4 text-(--leaf-600)"></span
+                  >Email me new requests<button
+                    type="button"
+                    role="switch"
+                    aria-checked="{{ alertsOn }}"
+                    aria-label="Email me new requests"
+                    disabled="{{ saving }}"
+                    onClick="{{ toggle }}"
+                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 {{ track }}"
+                  >
+                    <span
+                      class="inline-block size-5 rounded-full bg-white shadow transition-transform {{ knob }}"
+                    ></span></button></label
+              ></sc-if>
+              <sc-if value="{{ loadFailed }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  role="alert"
+                  class="flex min-h-10 items-center gap-2.5 rounded-full border border-(--line-2) bg-(--paper) py-1.5 pr-2 pl-4 text-[13px] font-semibold text-(--ink)"
+                >
+                  <span
+                    class="icon i-triangle-alert size-4 text-(--clay)"
+                  ></span
+                  >Couldn’t load email alerts<button
+                    type="button"
+                    onClick="{{ retry }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                  >
+                    Try again
+                  </button>
+                </div></sc-if
+              >
+            </header>
+            <sc-if value="{{ noAccess }}" hint-placeholder-val="{{ false }}"
+              ><div
+                class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] mx-auto mt-10 max-w-lg"
+              >
+                <div
+                  class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                >
+                  <div
+                    class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                  >
+                    <span class="icon i-lock size-6"></span>
+                  </div>
+                  <h3 class="text-base font-bold text-(--ink)">
+                    Requests is limited to managers
+                  </h3>
+                  <p class="mt-1 max-w-sm text-sm text-(--ink-3)">
+                    Contractors see the jobs assigned to their crew. Switch
+                    roles from the header to preview other views.
+                  </p>
+                </div>
+              </div></sc-if
+            >
+            <sc-if value="{{ notMember }}" hint-placeholder-val="{{ false }}"
+              ><div
+                class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] mx-auto mt-10 max-w-lg"
+              >
+                <div
+                  class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                >
+                  <div
+                    class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                  >
+                    <span class="icon i-building-2 size-6"></span>
+                  </div>
+                  <h3 class="text-base font-bold text-(--ink)">
+                    You’re not a member of this company
+                  </h3>
+                  <div class="mt-5">
+                    <button
+                      type="button"
+                      onClick="{{ ownRequests }}"
+                      class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                    >
+                      Go to your requests
+                    </button>
+                  </div>
+                </div>
+              </div></sc-if
+            >
+            <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"
+              ><p
+                role="status"
+                class="py-20 text-center text-sm text-(--ink-3)"
+              >
+                Loading requests…
+              </p></sc-if
+            >
+            <sc-if value="{{ list }}" hint-placeholder-val="{{ true }}">
+              <div class="crm-scroll mb-5 overflow-x-auto">
+                <ol class="flex min-w-[900px] items-stretch gap-2">
+                  <sc-for list="{{ stages }}" as="s" hint-placeholder-count="6"
+                    ><li class="flex flex-1 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick="{{ s.pick }}"
+                        class="flex flex-1 cursor-pointer items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors {{ s.box }}"
+                      >
+                        <span
+                          class="flex size-9 shrink-0 items-center justify-center rounded-xl {{ s.tile }}"
+                          ><span class="icon {{ s.icon }} size-4"></span></span
+                        ><span
+                          ><span
+                            class="crm-display block text-2xl leading-none font-semibold"
+                            >{{ s.count }}</span
+                          ><span
+                            class="mt-1 block text-xs font-semibold {{ s.text }}"
+                            >{{ s.label }}</span
+                          ></span
+                        ></button
+                      ><span
+                        class="icon i-arrow-right size-4 text-(--ink-3) {{ s.arrow }}"
+                      ></span></li
+                  ></sc-for>
+                </ol>
+              </div>
+              <div
+                class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+              >
+                <div
+                  class="flex flex-wrap items-center gap-3 border-b border-(--line) p-4"
+                >
+                  <div class="relative w-full sm:w-80">
+                    <span
+                      class="icon i-search pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-(--ink-3)"
+                    ></span
+                    ><input
+                      id="request-search"
+                      value="{{ query }}"
+                      onChange="{{ search }}"
+                      aria-label="Search name, address, service"
+                      placeholder="Search name, address, service"
+                      class="w-full rounded-full border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10 pl-10"
+                    />
+                  </div>
+                  <div
+                    role="tablist"
+                    class="inline-flex rounded-full border border-(--line) bg-(--paper) p-1"
+                  >
+                    <sc-for
+                      list="{{ filters }}"
+                      as="f"
+                      hint-placeholder-count="3"
+                      ><button
+                        type="button"
+                        role="tab"
+                        aria-selected="{{ f.active }}"
+                        onClick="{{ f.pick }}"
+                        class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap transition-colors {{ f.box }}"
+                      >
+                        {{ f.label }}<span
+                          class="rounded-full px-1.5 text-[11px] leading-4 {{ f.pill }}"
+                          >{{ f.count }}</span
+                        >
+                      </button></sc-for
+                    >
+                  </div>
+                </div>
+                <sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}"
+                  ><div
+                    class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                  >
+                    <div
+                      class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                    >
+                      <span class="icon i-inbox size-6"></span>
+                    </div>
+                    <h3 class="text-base font-bold text-(--ink)">
+                      No matching requests
+                    </h3>
+                    <p class="mt-1 max-w-sm text-sm text-(--ink-3)">
+                      Try another search or status filter.
+                    </p>
+                  </div></sc-if
+                >
+                <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+                  <div class="crm-scroll overflow-x-auto">
+                    <table class="w-full min-w-[760px] text-left text-sm">
+                      <thead>
+                        <tr
+                          class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                        >
+                          <th scope="col" class="px-5 py-3">Customer</th>
+                          <th scope="col" class="px-3 py-3">
+                            Service requested
+                          </th>
+                          <th scope="col" class="px-3 py-3">Submitted</th>
+                          <th scope="col" class="px-3 py-3">Source</th>
+                          <th scope="col" class="px-5 py-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <sc-for
+                          list="{{ rows }}"
+                          as="r"
+                          hint-placeholder-count="5"
+                          ><tr
+                            onClick="{{ r.open }}"
+                            class="cursor-pointer border-t border-(--line) hover:bg-(--cream)"
+                          >
+                            <td class="px-5 py-3">
+                              <button
+                                type="button"
+                                class="block w-full cursor-pointer text-left"
+                              >
+                                <span class="block font-bold">{{ r.name }}</span
+                                ><span
+                                  class="block max-w-[280px] truncate text-xs text-(--ink-3)"
+                                  >{{ r.address }}</span
+                                >
+                              </button>
+                            </td>
+                            <td class="px-3 py-3">
+                              <ul class="space-y-1">
+                                <sc-for
+                                  list="{{ r.services }}"
+                                  as="v"
+                                  hint-placeholder-count="1"
+                                  ><li class="flex items-center gap-2">
+                                    <span
+                                      class="size-2.5 shrink-0 rounded-full"
+                                      style="background: {{ v.color }}"
+                                      aria-hidden="true"
+                                    ></span
+                                    ><span>{{ v.name }}</span>
+                                  </li></sc-for
+                                >
+                              </ul>
+                            </td>
+                            <td
+                              class="px-3 py-3 whitespace-nowrap text-(--ink-2)"
+                            >
+                              {{ r.date }}<span
+                                class="block text-xs text-(--ink-3)"
+                                >{{ r.ago }}</span
+                              >
+                            </td>
+                            <td class="px-3 py-3 text-(--ink-2)">
+                              <span
+                                class="flex items-center gap-1.5 text-[13px]"
+                                ><span
+                                  class="icon {{ r.sourceIcon }} size-3.5 text-(--ink-3)"
+                                ></span
+                                >{{ r.source }}</span
+                              >
+                            </td>
+                            <td class="px-5 py-3">
+                              <span
+                                class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap {{ r.tone }}"
+                                ><span
+                                  class="size-1.5 rounded-full bg-current"
+                                ></span
+                                >{{ r.statusLabel }}</span
+                              >
+                            </td>
+                          </tr></sc-for
+                        >
+                      </tbody>
+                    </table>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-if>
+            <footer
+              class="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-5 text-xs text-(--ink-3)"
+            >
+              <p>© 2026 AbsoluteCRM · Built for landscaping teams</p>
+              <p class="flex gap-4">
+                <span>Support</span><span>Data is isolated per company</span>
+              </p>
+            </footer>
+          </div>
+        </div>
+        <sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+          <div class="fixed inset-0 z-[55] flex justify-end bg-(--leaf-950)/35">
+            <button
+              type="button"
+              aria-label="Close"
+              tabindex="-1"
+              onClick="{{ close }}"
+              class="absolute inset-0"
+            ></button>
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="request-title"
+              class="relative flex h-full w-full max-w-[1040px] flex-col bg-(--cream) text-(--ink) shadow-2xl"
+            >
+              <div class="border-b border-(--line) bg-(--paper) px-6 pt-5 pb-4">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0">
+                    <h2
+                      id="request-title"
+                      class="crm-display truncate text-2xl font-semibold"
+                    >
+                      {{ open.name }}
+                    </h2>
+                    <div
+                      class="mt-1 flex flex-wrap items-center gap-2 text-sm text-(--ink-3)"
+                    >
+                      <span
+                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap {{ open.tone }}"
+                        ><span class="size-1.5 rounded-full bg-current"></span
+                        >{{ open.statusLabel }}</span
+                      ><span>Submitted {{ open.ago }}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick="{{ close }}"
+                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-(--ink-2) transition-colors outline-none hover:bg-(--sage) hover:text-(--ink) focus-visible:ring-[3px] focus-visible:ring-(--lime)"
+                  >
+                    <span class="icon i-x size-4"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="crm-scroll flex-1 overflow-y-auto px-6 py-5">
+                <dl class="grid gap-5 sm:grid-cols-2">
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Email
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.email }}
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Phone
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.phone }}
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Services
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      <ul class="space-y-1">
+                        <sc-for
+                          list="{{ open.services }}"
+                          as="v"
+                          hint-placeholder-count="1"
+                          ><li class="flex items-center gap-2">
+                            <span
+                              class="size-2.5 shrink-0 rounded-full"
+                              style="background: {{ v.color }}"
+                              aria-hidden="true"
+                            ></span
+                            ><span>{{ v.name }}</span>
+                          </li></sc-for
+                        >
+                      </ul>
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Source
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.source }}
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Address
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.address }}
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Submitted
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.submitted }}
+                    </dd>
+                  </div>
+                  <div class="min-w-0">
+                    <dt
+                      class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                    >
+                      Notes
+                    </dt>
+                    <dd class="mt-1 text-sm break-words text-(--ink)">
+                      {{ open.notes }}
+                    </dd>
+                  </div>
+                </dl>
+                <div class="mt-6 flex flex-col gap-5">
+                  <div
+                    class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                  >
+                    <div
+                      class="flex items-start justify-between gap-3 px-5 pt-5"
+                    >
+                      <div class="min-w-0">
+                        <h3 class="text-[15px] font-bold">Quote revisions</h3>
+                        <p class="mt-0.5 text-[13px] text-(--ink-3)">
+                          A new revision replaces the previous one once it is
+                          sent.
+                        </p>
+                      </div>
+                      <span
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                        ><span class="icon i-file-plus-2 size-4"></span>Build
+                        quote</span
+                      >
+                    </div>
+                    <div
+                      class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                    >
+                      <div
+                        class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                      >
+                        <span class="icon i-files size-6"></span>
+                      </div>
+                      <h3 class="text-base font-bold text-(--ink)">
+                        No quote yet
+                      </h3>
+                      <p class="mt-1 max-w-sm text-sm text-(--ink-3)">
+                        Build a draft with an editable line for each requested
+                        service.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </sc-if>
+        <div
+          aria-live="polite"
+          class="pointer-events-none fixed top-20 right-5 z-[80] flex flex-col items-end gap-2 pl-5"
+        >
+          <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl bg-(--leaf-900) px-4 py-3 text-sm font-medium text-(--cream) shadow-xl"
+            >
+              <span class="icon {{ toast.icon }} size-4"></span>{{ toast.text }}
+            </div></sc-if
+          >
+        </div>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
+    >
+      // `start` picks the state: off, on, saving, save-failed, load-failed,
+      // company-off, worker, not-member or switching. `request` opens a request.
+      const COLORS = {
+        'Snow clearing': '#0ea5e9',
+        'Sidewalk sanding': '#38bdf8',
+        'Holiday lighting': '#e11d48',
+        'Gutter cleaning': '#64748b',
+        'Roof raking': '#7c3aed',
+      }
+      const STATUS = {
+        submitted: ['New', 'bg-(--lime-200) text-(--leaf-900)'],
+        reviewing: ['In review', 'bg-(--sky-100) text-(--sky)'],
+        estimated: ['Estimate sent', 'bg-(--violet-100) text-(--violet)'],
+        approved: ['Approved', 'bg-[#dcf0e2] text-[#1d6b3c]'],
+        rejected: ['Rejected', 'bg-(--clay-100) text-(--clay)'],
+        converted: ['Converted', 'bg-(--leaf-900) text-(--lime)'],
+      }
+      const SOURCE = {
+        web: ['Web form', 'i-globe'],
+        phone: ['Phone', 'i-phone'],
+        email: ['Email', 'i-mail'],
+      }
+      const row = (id, name, address, services, date, time, ago, source, status, notes) => ({
+        id,
+        name,
+        address: `${address}, Calgary, AB`,
+        services: services.map((s) => ({ name: s, color: COLORS[s] })),
+        date,
+        submitted: `${date.replace('Dec', 'December')}, 2026 · ${time}`,
+        ago,
+        source: SOURCE[source][0],
+        sourceIcon: SOURCE[source][1],
+        status,
+        statusLabel: STATUS[status][0],
+        tone: STATUS[status][1],
+        email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
+        phone: `(403) 555-01${10 + Number(id)}`,
+        notes: notes ?? 'No notes provided.',
+      })
+      const REQUESTS = {
+        'Evergreen Lawn': [
+          row('1', 'Maya Lindqvist', '18 Sample Ridge Way NW', ['Snow clearing', 'Sidewalk sanding', 'Holiday lighting', 'Gutter cleaning'], 'Dec 21', '2:15 p.m.', '12m ago', 'web', 'submitted', 'Side gate is unlocked.'),
+          row('2', 'Oscar Bellamy', '402 Example Park Dr SE', ['Holiday lighting'], 'Dec 21', '1:52 p.m.', '35m ago', 'web', 'submitted'),
+          row('3', 'Priya Castellan', '77 Placeholder Cres SW', ['Snow clearing'], 'Dec 21', '1:31 p.m.', '56m ago', 'web', 'submitted'),
+          row('4', 'Theo Marchetti', '9 Sample Hill Rd NE', ['Snow clearing', 'Sidewalk sanding'], 'Dec 21', '9:40 a.m.', '4h ago', 'web', 'submitted'),
+          row('5', 'June Okonedo', '251 Example Glen Ct NW', ['Roof raking'], 'Dec 20', '4:05 p.m.', '22h ago', 'phone', 'reviewing'),
+          row('6', 'Felix Aarden', '64 Placeholder Way SE', ['Gutter cleaning'], 'Dec 19', '11:20 a.m.', '2d ago', 'email', 'estimated'),
+          row('7', 'Nadia Verhoeven', '130 Sample Lane SW', ['Snow clearing'], 'Dec 18', '10:02 a.m.', '3d ago', 'web', 'approved'),
+          row('8', 'Rowan Tiller', '5 Example Bay NW', ['Holiday lighting'], 'Dec 16', '3:47 p.m.', '5d ago', 'web', 'rejected'),
+          row('9', 'Ines Farrow', '88 Placeholder Rise NE', ['Snow clearing'], 'Dec 14', '8:33 a.m.', '7d ago', 'phone', 'converted'),
+        ],
+        'Riverbend Yards': [
+          row('21', 'Calla Winslow', '12 Example Meadow Rd SE', ['Snow clearing'], 'Dec 21', '11:08 a.m.', '3h ago', 'web', 'submitted'),
+          row('22', 'Jonas Peverell', '340 Sample Creek Dr SW', ['Roof raking'], 'Dec 19', '2:26 p.m.', '2d ago', 'web', 'reviewing'),
+          row('23', 'Tamsin Oyelaran', '6 Placeholder Close NW', ['Sidewalk sanding'], 'Dec 17', '9:15 a.m.', '4d ago', 'email', 'estimated'),
+        ],
+      }
+      const OPEN = ['submitted', 'reviewing', 'estimated', 'approved']
+      const STAGES = [
+        ['submitted', 'Submitted', 'i-inbox'],
+        ['reviewing', 'Review', 'i-search'],
+        ['estimated', 'Estimate', 'i-file-text'],
+        ['approved', 'Approved', 'i-calendar-check'],
+        ['scheduled', 'Scheduled', 'i-calendar-check'],
+        ['converted', 'Customer', 'i-user-check'],
+      ]
+      const FAILED = {
+        icon: 'i-triangle-alert text-(--sun-100)',
+        text: "Couldn't change your email alerts",
+      }
+
+      class Component extends DCLogic {
+        state = this.begin(this.props.start ?? 'off')
+        begin(start) {
+          return {
+            company:
+              start === 'switching' || start === 'not-member'
+                ? 'Riverbend Yards'
+                : 'Evergreen Lawn',
+            alertsOn: ['on', 'saving', 'switching'].includes(start),
+            saving: start === 'saving',
+            loadFailed: start === 'load-failed',
+            loading: start === 'switching',
+            notMember: start === 'not-member',
+            toast: start === 'save-failed' ? FAILED : null,
+            openId: start === 'switching' ? null : (this.props.request ?? null),
+            filter: 'open',
+            query: '',
+          }
+        }
+        componentDidMount() {
+          if (this.props.start !== 'switching') return
+          this.timer = setTimeout(
+            () =>
+              this.setState({
+                company: 'Evergreen Lawn',
+                loading: false,
+                openId: this.props.request,
+              }),
+            1200,
+          )
+        }
+        componentWillUnmount() {
+          clearTimeout(this.timer)
+          clearTimeout(this.toastTimer)
+        }
+        toggle() {
+          const alertsOn = !this.state.alertsOn
+          clearTimeout(this.toastTimer)
+          this.setState({ alertsOn, saving: true, toast: null })
+          this.timer = setTimeout(() => {
+            if (this.props.start !== 'save-failed') {
+              this.setState({ saving: false })
+              return
+            }
+            this.setState({ saving: false, alertsOn: !alertsOn, toast: FAILED })
+            this.toastTimer = setTimeout(() => this.setState({ toast: null }), 3800)
+          }, 900)
+        }
+        retry() {
+          this.setState({ loadFailed: false, alertsLoading: true })
+          this.timer = setTimeout(() => this.setState({ alertsLoading: false }), 900)
+        }
+        renderVals() {
+          const track = (on) => (on ? 'bg-(--leaf-600)' : 'bg-(--sage-2)')
+          const knob = (on) => (on ? 'translate-x-[22px]' : 'translate-x-0.5')
+          const s = this.state
+          const start = this.props.start ?? 'off'
+          const worker = start === 'worker'
+          const companyOff = start === 'company-off'
+          const all = REQUESTS[s.company]
+          const count = (status) => all.filter((r) => r.status === status).length
+          const matches = (filter, r) =>
+            filter === 'all' ||
+            (filter === 'open' ? OPEN.includes(r.status) : r.status === filter)
+          const query = s.query.trim().toLowerCase()
+          const rows = all
+            .filter(
+              (r) =>
+                matches(s.filter, r) &&
+                `${r.name} ${r.address} ${r.services.map((v) => v.name).join(' ')}`
+                  .toLowerCase()
+                  .includes(query),
+            )
+            .map((r) => ({ ...r, open: () => this.setState({ openId: r.id }) }))
+          const list = !worker && !s.notMember && !s.loading
+          return {
+            theme: this.props.theme ?? 'forest',
+            company: s.company,
+            role: worker ? 'Contractor' : 'Owner',
+            person: worker ? 'SP' : 'DW',
+            newCount: count('submitted'),
+            requestsHref: undefined,
+            settingsHref: companyOff ? 'SettingsOff.dc.html' : 'SettingsOn.dc.html',
+            pickCompany: (company) =>
+              this.setState({ company, openId: null, notMember: false }),
+            showSwitch: list && !companyOff && !s.loadFailed && !s.alertsLoading,
+            loadFailed: s.loadFailed,
+            retry: () => this.retry(),
+            alertsOn: s.alertsOn,
+            saving: s.saving,
+            track: track(s.alertsOn),
+            knob: knob(s.alertsOn),
+            toggle: () => this.toggle(),
+            toast: s.toast,
+            noAccess: worker,
+            notMember: s.notMember,
+            ownRequests: () => this.setState({ notMember: false }),
+            loading: s.loading,
+            list,
+            stages: STAGES.map(([key, label, icon], i) => {
+              const active = s.filter === key
+              return {
+                label,
+                icon,
+                count: count(key),
+                pick: () => this.setState({ filter: active ? 'open' : key }),
+                box: active
+                  ? 'border-(--leaf-900) bg-(--leaf-900) text-(--cream)'
+                  : 'border-(--line) bg-(--paper) hover:border-(--leaf-500)',
+                tile: active
+                  ? 'bg-(--lime) text-(--leaf-950)'
+                  : 'bg-(--lime-100) text-(--leaf-700)',
+                text: active ? 'text-(--cream)/70' : 'text-(--ink-3)',
+                arrow: i === STAGES.length - 1 ? 'invisible' : '',
+              }
+            }),
+            filters: [
+              ['open', 'Open'],
+              ['rejected', 'Rejected'],
+              ['all', 'All'],
+            ].map(([key, label]) => {
+              const active = ['open', 'rejected', 'all'].includes(s.filter)
+                ? s.filter === key
+                : key === 'open'
+              return {
+                label,
+                active,
+                count: all.filter((r) => matches(key, r)).length,
+                pick: () => this.setState({ filter: key }),
+                box: active
+                  ? 'bg-(--leaf-900) text-(--cream)'
+                  : 'text-(--ink-2) hover:text-(--ink)',
+                pill: active
+                  ? 'bg-(--lime) text-(--leaf-950)'
+                  : 'bg-(--sage) text-(--ink-2)',
+              }
+            }),
+            query: s.query,
+            search: (e) => this.setState({ query: e.target.value }),
+            rows,
+            hasRows: rows.length > 0,
+            noMatch: rows.length === 0,
+            open: list && all.find((r) => r.id === s.openId),
+            close: () => this.setState({ openId: null }),
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
