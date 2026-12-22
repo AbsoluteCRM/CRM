@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { useOrgScope } from '#/integrations/organization/org-query'
@@ -46,11 +46,16 @@ function RouteBuilderPage() {
   }>()
   const canPlan = access.can('manageJobs')
   const activeView = canPlan ? view : 'day'
+  const historyMessage = useLocation({
+    select: (location) =>
+      (location.state as { routeFeedback?: typeof message }).routeFeedback,
+  })
+  const currentMessage = message ?? historyMessage
   const feedback =
-    message?.date === date &&
-    message?.routeId === routeId &&
-    message?.organizationId === scope.organizationId
-      ? message?.text
+    currentMessage?.date === date &&
+    currentMessage?.routeId === routeId &&
+    currentMessage?.organizationId === scope.organizationId
+      ? currentMessage?.text
       : undefined
 
   function openDay(next: string, selectedRoute?: string, text?: string) {

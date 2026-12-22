@@ -76,6 +76,8 @@ const definitions: Array<SavedRouteSummary> = [
 ]
 const jobs: Array<SavedJob> = [FIRST, SECOND].map((jobId, index) => ({
   id: jobId,
+  latitude: index === 0 ? 51 : null,
+  longitude: index === 0 ? -114 : null,
   title: index === 0 ? 'Clear driveway' : 'Clear walk',
   number: `J-10${index}`,
   clientName: index === 0 ? 'Avery Hill' : 'Morgan Hill',
@@ -209,6 +211,7 @@ function StoryServer({
                   case 'routes.publishedStops':
                     result = [{ id: FIRST, label: 'Oak Avenue' }]
                     break
+                  case 'routes.setOccurrenceOverride':
                   case 'routes.editPublishedRun':
                   case 'routes.retryRun':
                     onSave?.(input)
@@ -362,6 +365,9 @@ export const OrderedStops: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    expect(await canvas.findByTestId('map-stops')).toHaveTextContent(
+      '1. Clear driveway',
+    )
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Move Clear walk up' }),
     )
@@ -369,6 +375,22 @@ export const OrderedStops: Story = {
       .getByRole('region', { name: 'Route stops' })
       .querySelector('ol')
     expect(stops?.firstElementChild).toHaveTextContent('Clear walk')
+    expect(
+      canvas.getByRole('button', { name: 'Select stop 2 Clear driveway' }),
+    ).toBeVisible()
+    expect(canvas.getByText('No map location')).toBeVisible()
+    expect(canvas.getByTestId('map-stops')).toHaveTextContent(
+      '2. Clear driveway',
+    )
+    expect(canvas.getByTestId('map-stops')).not.toHaveTextContent('Clear walk')
+    expect(
+      canvas.getByRole('region', { name: 'Saved route map' }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Settings' }))
+    await userEvent.click(canvas.getByRole('tab', { name: /Stops/ }))
+    expect(
+      canvas.getByRole('button', { name: 'Select stop 2 Clear driveway' }),
+    ).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Save route' }))
     await waitFor(() =>
       expect(saved).toHaveBeenCalledWith(
@@ -398,6 +420,7 @@ export const BackgroundRefreshPreservesDraftRevision: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('tab', { name: 'Settings' }))
     const name = await canvas.findByRole('textbox', { name: 'Route name' })
     await userEvent.clear(name)
     await userEvent.type(name, 'My draft name')
@@ -617,6 +640,7 @@ export const RollingPublication: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('tab', { name: 'Settings' }))
     await userEvent.selectOptions(
       await canvas.findByLabelText('Schedule'),
       'weekly',
@@ -710,7 +734,9 @@ export const RetryHeldRun: Story = {
     await userEvent.click(
       canvas.getByRole('button', { name: 'Retry publication' }),
     )
-    const dialog = within(await canvas.findByRole('dialog'))
+    const dialog = within(
+      await canvas.findByRole('region', { name: 'Retry publication' }),
+    )
     await userEvent.click(
       dialog.getByRole('button', { name: 'Retry publication' }),
     )
@@ -806,7 +832,9 @@ export const EditCoveredPublishedRun: Story = {
     expect(canvas.getByRole('button', { name: 'Move run' })).toBeEnabled()
     expect(canvas.getByRole('button', { name: 'Remove stops' })).toBeEnabled()
     await userEvent.click(canvas.getByRole('button', { name: 'Skip run' }))
-    const dialog = within(await canvas.findByRole('dialog'))
+    const dialog = within(
+      await canvas.findByRole('region', { name: 'Skip published run' }),
+    )
     await userEvent.click(
       dialog.getByRole('button', { name: 'Skip published run' }),
     )
@@ -820,5 +848,82 @@ export const EditCoveredPublishedRun: Story = {
         }),
       ),
     )
+  },
+}
+
+export const SingleRouteMovedAcrossMonths: Story = {
+  render: () => (
+    <StoryServer
+      monthData={{
+        ...coveredMonth,
+        entries: coveredMonth.entries.map((entry) =>
+          entry.savedRouteId === LAWN
+            ? { ...entry, occurrenceDate: '2026-11-30' }
+            : entry,
+        ),
+      }}
+    >
+      <RouteDeploymentMonth
+        scope={SCOPE}
+        savedRouteId={LAWN}
+        month="2026-12-01"
+        today={DATE}
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText(/Moved from/)
+    expect(canvas.queryByText('Archived snow loop')).not.toBeInTheDocument()
+    expect(
+      canvas.getByRole('button', { name: 'Review deployment' }),
+    ).toBeEnabled()
+  },
+}
+
+const skippedProjection = fn()
+export const DismissRunAction: Story = {
+  render: () => (
+    <StoryServer onSave={skippedProjection}>
+      <RouteDeploymentMonth
+        savedRouteId={LAWN}
+        scope={SCOPE}
+        month="2026-12-01"
+        today={DATE}
+        onDismiss={fn()}
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const skip = () => canvas.findByRole('button', { name: 'Skip' })
+    const panel = () =>
+      canvas.queryByRole('region', { name: 'Skip projected run' })
+    await userEvent.click(await skip())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel' }))
+    expect(panel()).not.toBeInTheDocument()
+    expect(await skip()).toBeEnabled()
+    await userEvent.click(await skip())
+    await userEvent.click(canvas.getByRole('button', { name: /December 14/ }))
+    expect(panel()).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: /December 13/ }))
+    expect(panel()).not.toBeInTheDocument()
+    await userEvent.click(await skip())
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Skip projected run' }),
+    )
+    await waitFor(() =>
+      expect(skippedProjection).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'skip', occurrenceDate: DATE }),
+      ),
+    )
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+    expect(await skip()).toBeEnabled()
   },
 }

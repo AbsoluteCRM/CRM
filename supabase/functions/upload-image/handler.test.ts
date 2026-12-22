@@ -47,6 +47,22 @@ function fixture(overrides: Partial<Dependencies> = {}) {
       equal(signal.aborted, false)
       return new Response(null, { status: 200 })
     },
+    finalize: async (input) => {
+      calls.push('finalize')
+      return {
+        data: {
+          object_key: input.p_object_key,
+          request_id: input.p_request_id,
+          kind: input.p_kind,
+          public_url: input.p_public_url,
+        },
+        error: null,
+      }
+    },
+    remove: async (_config, key) => {
+      calls.push(`remove:${key}`)
+      return new Response(null, { status: 204 })
+    },
     randomUUID: () => `generated-${++id}`,
     log: (event) => calls.push(event),
     ...overrides,
@@ -62,6 +78,8 @@ function request(
     extra?: string
     duplicate?: string
     token?: string
+    kind?: string
+    requestId?: string
   } = {},
 ) {
   const form = new FormData()
@@ -73,6 +91,8 @@ function request(
       type: options.type ?? 'image/png',
     }),
   )
+  if (options.kind) form.append('kind', options.kind)
+  if (options.requestId) form.append('requestId', options.requestId)
   if (options.extra) form.append(options.extra, new File([png], 'extra.png'))
   if (options.duplicate) form.append(options.duplicate, 'duplicate')
   return new Request('https://function.example.com', {
@@ -376,5 +396,137 @@ Deno.test(
     equal((await handler(unauthenticated)).status, 401)
     equal(pulls, 0)
     await body.cancel()
+  },
+)
+
+const photoFolder = `visit_completion_photos/${org}/${other}`
+const photoRequest = { folder: photoFolder, kind: 'after', requestId: org }
+
+Deno.test(
+  'visit metadata is finalized after PUT with the authenticated actor',
+  async () => {
+    const finalized: unknown[] = []
+    const { handler, calls } = fixture({
+      finalize: async (input) => {
+        calls.push('finalize')
+        finalized.push(input)
+        return {
+          data: {
+            object_key: input.p_object_key,
+            request_id: input.p_request_id,
+            kind: input.p_kind,
+            public_url: input.p_public_url,
+          },
+          error: null,
+        }
+      },
+    })
+    const key = `${photoFolder}/generated-1.png`
+    const url = `https://images.example.com/${key}`
+    const res = await handler(request(photoRequest))
+    equal(res.status, 200)
+    equal(await res.json(), { id: org, kind: 'after', url })
+    equal(calls, ['auth', 'authorize', 'config', 'put', 'finalize'])
+    equal(finalized, [
+      {
+        p_actor_id: 'user',
+        p_organization_id: org,
+        p_visit_id: other,
+        p_request_id: org,
+        p_kind: 'after',
+        p_object_key: key,
+        p_public_url: url,
+        p_content_type: 'image/png',
+        p_size_bytes: png.length,
+      },
+    ])
+  },
+)
+
+Deno.test(
+  'visit photo fields are required, single and restricted to the visit target',
+  async () => {
+    const { handler, calls } = fixture()
+    for (const options of [
+      { ...photoRequest, kind: 'invalid' },
+      { ...photoRequest, requestId: 'invalid' },
+      { ...photoRequest, requestId: undefined },
+      { ...photoRequest, duplicate: 'kind' },
+      { ...photoRequest, organizationId: other },
+      { ...photoRequest, folder: `jobs/${other}` },
+    ]) {
+      equal((await handler(request(options))).status, 400)
+    }
+    equal(calls, Array(6).fill('auth'))
+  },
+)
+
+Deno.test(
+  'confirmed retries return the saved row and clean up only the unused object',
+  async () => {
+    const key = `${photoFolder}/first.png`
+    const url = `https://images.example.com/${key}`
+    const { handler, calls } = fixture({
+      finalize: async () => ({
+        data: {
+          request_id: org,
+          kind: 'after',
+          object_key: key,
+          public_url: url,
+        },
+        error: null,
+      }),
+    })
+    const response = await handler(request(photoRequest))
+    equal(await response.json(), { id: org, kind: 'after', url })
+    equal(calls.at(-1), `remove:${photoFolder}/generated-1.png`)
+  },
+)
+
+Deno.test(
+  'finalization cleans up confirmed rollbacks and preserves uncertain attempts',
+  async () => {
+    for (const [code, status, cleanup] of [
+      ['42501', 403, true],
+      ['23505', 409, true],
+      ['40P01', 503, true],
+      ['40001', 503, true],
+      ['', 503, false],
+    ] as const) {
+      const { handler, calls } = fixture({
+        finalize: async () => ({ data: null, error: { code } }),
+      })
+      equal((await handler(request(photoRequest))).status, status)
+      equal(
+        calls.some((call) => call.startsWith('remove:')),
+        cleanup,
+      )
+      equal(calls.includes('visit_photo_finalization_uncertain'), !cleanup)
+    }
+  },
+)
+
+Deno.test(
+  'cleanup and uncertain finalization logs identify the attempt without the URL',
+  async () => {
+    const logs: unknown[] = []
+    const attempt = { key: `${photoFolder}/generated-1.png`, requestId: org }
+    const log: Dependencies['log'] = (event, details) =>
+      logs.push([event, details])
+    const rejected = fixture({
+      finalize: async () => ({ data: null, error: { code: '42501' } }),
+      remove: async () => new Response(null, { status: 502 }),
+      log,
+    })
+    equal((await rejected.handler(request(photoRequest))).status, 403)
+    equal(logs.shift(), ['visit_photo_cleanup_failed', attempt])
+    const uncertain = fixture({
+      finalize: async () => {
+        throw new Error('connection disconnected')
+      },
+      log,
+    })
+    equal((await uncertain.handler(request(photoRequest))).status, 503)
+    equal(logs.shift(), ['visit_photo_finalization_uncertain', attempt])
   },
 )

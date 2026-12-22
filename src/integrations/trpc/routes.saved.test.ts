@@ -133,6 +133,40 @@ describe('saved route reads and authorization', () => {
     },
   )
 
+  it.each(['owner', 'admin', 'dispatcher'])(
+    'returns scoped coordinates for %s',
+    async (role) => {
+      fake.setRole(role)
+      const job = {
+        id: JOB,
+        kind: 'as_needed',
+        title: 'Snow',
+        number: '1',
+        status: 'active',
+        job_line_items: [],
+      }
+      fake.results.jobs = [
+        {
+          data: [
+            { ...job, properties: { latitude: 51, longitude: -114 } },
+            { ...job, id: SERVICE, properties: null },
+          ],
+          error: null,
+        },
+      ]
+      expect(
+        (await caller().routes.savedJobOptions({ organizationId: ORG })).items,
+      ).toMatchObject([
+        { latitude: 51, longitude: -114 },
+        { latitude: null, longitude: null },
+      ])
+      expect(fake.callsTo('jobs.eq')).toContainEqual([
+        'jobs.eq',
+        'organization_id',
+        ORG,
+      ])
+    },
+  )
   it('excludes active assignments before paging jobs', async () => {
     fake.results.jobs = [{ data: [], error: null }]
     await caller().routes.savedJobOptions({ organizationId: ORG })
