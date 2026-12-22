@@ -1,6 +1,8 @@
 import type { Database as GeneratedDatabase } from './database'
+import type { PendingFunctions, PendingTables } from './database-pending'
 
-type Functions = GeneratedDatabase['public']['Functions']
+type GeneratedPublic = GeneratedDatabase['public']
+type Functions = GeneratedPublic['Functions'] & PendingFunctions
 
 // The generator types RPC arguments as non-null, but these SQL arguments
 // accept null (to clear a value or leave it unset). List them here instead of
@@ -39,7 +41,8 @@ type WithNullable<
 }
 
 export type Database = Omit<GeneratedDatabase, 'public'> & {
-  public: Omit<GeneratedDatabase['public'], 'Functions'> & {
+  public: Omit<GeneratedPublic, 'Tables' | 'Functions'> & {
+    Tables: GeneratedPublic['Tables'] & PendingTables
     Functions: Omit<Functions, keyof NullableArgs> & {
       [TFn in keyof NullableArgs]: WithNullable<TFn>
     }

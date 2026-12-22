@@ -41,9 +41,67 @@ prefix, so raw IPs are never stored.
 Rows older than 24 hours are deleted on each submit. RLS is on with no
 policies and no grants to `anon` or `authenticated`.
 
+## `request_alert_opt_ins`
+
+A row means this person's "Email me new requests" switch is on for this company
+([ADR 0022](../decisions/0022-request-alerts.md)). The company also needs
+`settings.request_alerts.enabled` ([tenancy](tenancy.md)). Both are off by
+default.
+
+| Column            | Type          | Null | Default | Notes                                                             |
+| ----------------- | ------------- | ---- | ------- | ----------------------------------------------------------------- |
+| `organization_id` | `uuid`        | no   |         | With `member_id`, composite FK to `organization_members`, cascade |
+| `member_id`       | `uuid`        | no   |         |                                                                   |
+| `user_id`         | `uuid`        | no   |         | FK to `auth.users`, cascade. Indexed                              |
+| `alerted_through` | `timestamptz` | no   | `now()` | How far this person has been told. Only the sender moves it       |
+| `created_at`      | `timestamptz` | no   | `now()` |                                                                   |
+
+The primary key is `(organization_id, member_id, user_id)`. `user_id` keeps the
+opt-in with the person: a deleted login empties
+`organization_members.user_id`, and `accept_invitation` can link a new one.
+
+**RLS**: owners, admins and dispatchers read, add and delete only their own row
+(their `auth.uid()` and their own member id). `authenticated` may insert only
+the three key columns. `service_role` may only select and update
+`alerted_through`. `anon` has nothing.
+
+## `request_alert_attempts`
+
+One row per send attempt, for the limits: one email per person every 10 minutes
+and 24 a day, across all their companies. It is separate from the opt-ins, so
+switching off and on doesn't reset the limits.
+
+| Column         | Type          | Null | Default | Notes                                        |
+| -------------- | ------------- | ---- | ------- | -------------------------------------------- |
+| `id`           | `uuid`        | no   | uuid v7 | PK                                           |
+| `user_id`      | `uuid`        | no   |         | FK to `auth.users`, cascade                  |
+| `attempted_at` | `timestamptz` | no   | `now()` | Indexed with `user_id`                       |
+| `failed`       | `boolean`     | no   | `false` | Set when the email is known not to have gone |
+
+Rows older than 24 hours 30 seconds are deleted by the next claim that records
+one. RLS is on with no policies; `service_role` may only select and update
+`failed`.
+
 ## Functions
 
-Both are `security invoker`, have an empty `search_path`, and are executable by
+`claim_request_alert()` is `security definer`, because `service_role` can't
+read `auth.users`, and only `service_role` may execute it. It returns zero rows
+or one: the next person who is due, with their confirmed login email, the
+company's name and time zone, the number of new requests, the newest one's id,
+time and service names in cart order, and the new `alerted_through`. It records
+an attempt for every row it returns. A person is due when:
+
+- the company switch and their own switch are on;
+- they are an active owner, admin or dispatcher of the company;
+- the company has `submitted` requests from the web form, newer than their
+  `alerted_through` and at least 30 seconds old;
+- their last attempt was more than 10 minutes 30 seconds ago, and fewer than 24
+  attempts not marked `failed` are in the last 24 hours 30 seconds.
+
+The company that has waited longest goes first. A claim that runs while another
+holds the advisory lock returns nothing.
+
+`get_portal` and `submit_request` are `security invoker`, have an empty `search_path`, and are executable by
 `service_role` only. The public portal reaches them through trusted server
 code (`src/server/trusted/portal.ts`).
 

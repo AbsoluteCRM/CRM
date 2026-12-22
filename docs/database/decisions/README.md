@@ -25,3 +25,4 @@ rewrite history.
 | 0017 | [Client-visible database messages: an allowlist built from the migrations](0017-client-visible-database-messages.md) | Accepted           |
 | 0018 | [pgTAP tests run on a disposable local database](0018-local-database-tests.md)                                       | Accepted           |
 | 0019 | [Flatten the migrations a second time, before launch](0019-second-flatten.md)                                        | Accepted           |
+| 0022 | [Request alerts: a polling sender](0022-request-alerts.md)                                                           | Accepted           |
