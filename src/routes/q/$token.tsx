@@ -50,6 +50,11 @@ function CustomerQuote({ token }: { token: string }) {
                 await view.messages.fetchNextPage()
               }}
               onRetry={() => void view.messages.refetch()}
+              readOnlyNote={
+                view.data.viewer_is_staff
+                  ? "You're signed in to this company's team account. Only the customer can post here; reply from the quote in the CRM."
+                  : undefined
+              }
               onSend={view.post}
             />
           )

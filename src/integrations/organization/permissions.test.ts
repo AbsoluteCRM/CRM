@@ -42,6 +42,7 @@ describe('permissionsFor', () => {
       'manageJobs',
       'manageClients',
       'manageRequests',
+      'recordPhoneApproval',
       'manageCrews',
       'viewServiceAreaCoverage',
       'viewTeam',

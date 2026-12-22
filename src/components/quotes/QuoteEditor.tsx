@@ -306,10 +306,17 @@ export default function QuoteEditor({
                 {delivery.last_delivery_error}
               </p>
             )}
-            {emailRecipient && (
+            {delivery.recipient_email ? (
               <p className="mt-2 text-xs break-all text-(--ink-3)">
-                To {emailRecipient}
+                {delivery.delivery_status === 'sent' ? 'Link emailed to' : 'To'}{' '}
+                {delivery.recipient_email}
               </p>
+            ) : (
+              emailRecipient && (
+                <p className="mt-2 text-xs break-all text-(--ink-3)">
+                  To {emailRecipient}
+                </p>
+              )
             )}
           </Card>
         )}

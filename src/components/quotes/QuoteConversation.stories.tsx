@@ -73,3 +73,17 @@ export const Loading: Story = { args: { loading: true } }
 export const Error: Story = {
   args: { error: 'Message limit reached. Please wait before trying again.' },
 }
+export const ReadOnlyForTeamAccount: Story = {
+  args: {
+    readOnlyNote:
+      "You're signed in to this company's team account. Only the customer can post here; reply from the quote in the CRM.",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('note')).toHaveTextContent(/team account/)
+    await expect(canvas.queryByLabelText('Message')).toBeNull()
+    await expect(
+      canvas.queryByRole('button', { name: 'Send message' }),
+    ).toBeNull()
+  },
+}

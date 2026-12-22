@@ -64,6 +64,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
   { sqlstate: '22023', format: 'invalid delivery status' },
   { sqlstate: '22023', format: 'invalid deployment selection' },
   { sqlstate: '22023', format: 'invalid job details' },
+  { sqlstate: '22023', format: 'invalid network hash' },
   { sqlstate: '22023', format: 'invalid occurrence change' },
   { sqlstate: '22023', format: 'invalid saved route' },
   { sqlstate: '22023', format: 'invalid schedule date' },
@@ -131,6 +132,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
     format: 'a visit can only be routed on its scheduled date',
   },
   { sqlstate: '23514', format: 'a void invoice cannot be reopened' },
+  { sqlstate: '23514', format: 'add a note of 1 to 500 characters' },
   { sqlstate: '23514', format: 'an issued invoice cannot return to draft' },
   {
     sqlstate: '23514',
@@ -140,6 +142,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
     sqlstate: '23514',
     format: "only a completed visit for the invoice's client can be billed",
   },
+  { sqlstate: '23514', format: 'this approval needs a signed-in user' },
   { sqlstate: '23514', format: 'this client is tax exempt' },
   { sqlstate: '23514', format: 'this tax rate is archived' },
   { sqlstate: '40001', format: 'Agreement date changed' },
@@ -166,6 +169,10 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
     format: 'Stripe payments are updated by Stripe; refund them in Stripe',
   },
   { sqlstate: '42501', format: 'Upload target is not permitted' },
+  {
+    sqlstate: '42501',
+    format: "a team member can't be a portal customer of their own company",
+  },
   { sqlstate: '42501', format: 'access to route planning denied' },
   { sqlstate: '42501', format: "an invitation can't target an owner" },
   { sqlstate: '42501', format: 'not a member of this organization' },
@@ -188,6 +195,15 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
   { sqlstate: '42501', format: 'someone else has to review your own request' },
   {
     sqlstate: '42501',
+    format: "team accounts can't accept or decline their own company's quotes",
+  },
+  {
+    sqlstate: '42501',
+    format:
+      "team accounts can't post as the customer on their own company's quotes",
+  },
+  {
+    sqlstate: '42501',
     format: 'you are not an active member of this organization',
   },
   { sqlstate: '42501', format: 'you are not on that route' },
@@ -204,6 +220,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
   { sqlstate: '55000', format: 'Shared or changed stops require review' },
   { sqlstate: '55000', format: 'Target day requires review' },
   { sqlstate: '55000', format: 'This request is no longer ready to schedule' },
+  { sqlstate: '55000', format: "a quote's approval record can't change" },
   { sqlstate: '55000', format: "a quote's request and revision can't change" },
   {
     sqlstate: '55000',
@@ -293,6 +310,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
     format: 'this overlaps time off that is already requested or approved',
   },
   { sqlstate: '55000', format: 'this quote has expired' },
+  { sqlstate: '55000', format: 'this quote is no longer waiting for approval' },
   { sqlstate: '55000', format: "this quote's link has expired" },
   { sqlstate: '55000', format: 'this request was already converted' },
   { sqlstate: '55000', format: 'this request was already reviewed' },

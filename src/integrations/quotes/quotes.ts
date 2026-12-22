@@ -99,6 +99,10 @@ export function useQuoteBuilder(organizationId: string, quoteId: string) {
     ),
   )
   const post = useMutation(trpc.quotes.postMessage.mutationOptions())
+  // Kept out of `mutations`: its errors show in the phone approval dialog.
+  const phoneApproval = useMutation(
+    trpc.quotes.recordPhoneApproval.mutationOptions(),
+  )
   const mutations = [
     update,
     upsertLine,
@@ -161,6 +165,17 @@ export function useQuoteBuilder(organizationId: string, quoteId: string) {
     pullBack: () =>
       pullBack
         .mutateAsync({ ...org, quoteId })
+        .then(refresh)
+        .then(ok, failed),
+    phoneApproval: {
+      pending: phoneApproval.isPending,
+      error: phoneApproval.error?.message ?? null,
+      reset: phoneApproval.reset,
+    },
+    // Refreshes quotes and requests, so "Schedule visit" appears.
+    recordPhoneApproval: (note: string) =>
+      phoneApproval
+        .mutateAsync({ ...org, quoteId, note })
         .then(refresh)
         .then(ok, failed),
   }
