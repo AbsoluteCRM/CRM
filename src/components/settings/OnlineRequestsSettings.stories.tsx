@@ -21,6 +21,11 @@ const meta = {
     embedUrl: 'https://app.test/portal/greenline?embed=true',
     saving: false,
     onSave: (patch) => onSave(patch),
+    alerts: {
+      enabled: false,
+      sending: true,
+      onSave: () => Promise.resolve(true),
+    },
   },
 } satisfies Meta<typeof OnlineRequestsSettings>
 
