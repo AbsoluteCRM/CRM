@@ -1,6 +1,7 @@
+import { RoutePanel } from './RoutePanel'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId, useState, useRef, useEffect } from 'react'
 
 import { fmtDate, fmtLongDate, startOfMonth } from '#/components/crm/format'
 import {
@@ -9,7 +10,6 @@ import {
   Btn,
   Field,
   IconBtn,
-  Modal,
   TextInput,
 } from '#/components/crm/ui'
 import type { Tone } from '#/components/crm/ui'
@@ -22,7 +22,16 @@ import { cn } from '#/lib/utils'
 type Projection = DeploymentMonth['entries'][number] & {
   outcome?: { state: string; reason: string | null; attempts: number }
 }
-type RunAction = 'move' | 'skip' | 'restore' | 'remove' | 'retry'
+export type ActionRequest = { action: RunAction; key: string }
+type CalendarControls = {
+  selectedDate?: string
+  onSelectDate?: (date: string) => void
+  onAction?: (request: ActionRequest, id: string, date: string) => void
+  request?: ActionRequest
+  onDismiss?: () => void
+  readOnly?: boolean
+}
+export type RunAction = 'move' | 'skip' | 'restore' | 'remove' | 'retry'
 const runLabels: Record<string, string> = {
   pending: 'Queued',
   held: 'Held',
@@ -31,9 +40,16 @@ const runLabels: Record<string, string> = {
   published: 'Auto-published',
 }
 function runLabel(entry: Projection) {
-  return entry.outcome && entry.status === 'projected'
-    ? runLabels[entry.outcome.state]
-    : labels[entry.status][0]
+  const moved =
+    entry.occurrenceDate && entry.occurrenceDate !== entry.date
+      ? 'Moved · '
+      : ''
+  return (
+    moved +
+    (entry.outcome && entry.status === 'projected'
+      ? runLabels[entry.outcome.state]
+      : labels[entry.status][0])
+  )
 }
 type CalendarStatus =
   Projection['status'] | DeploymentMonth['routes'][number]['status']
@@ -69,13 +85,16 @@ export type DeploymentSelection = {
 }
 
 export function RouteDeploymentMonth({
+  savedRouteId,
   scope,
   month,
   today,
   onMonthChange,
   onDay,
   onDeploy,
-}: {
+  ...controls
+}: CalendarControls & {
+  savedRouteId?: string
   scope: OrgScope
   month: string
   today: string
@@ -104,6 +123,11 @@ export function RouteDeploymentMonth({
     ...trpc.routes.deploymentMonth.queryOptions({ ...scope.input, month }),
     enabled: scope.enabled,
   })
+  const entries =
+    data.data?.entries.filter(
+      (entry) => !savedRouteId || entry.savedRouteId === savedRouteId,
+    ) ?? []
+  const ids = new Set(entries.map((e) => e.routeId))
   return (
     <section aria-label="Route deployment calendar" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -170,12 +194,16 @@ export function RouteDeploymentMonth({
       )}
       {data.data && (
         <MonthGrid
+          singleRoute={!!savedRouteId}
+          {...controls}
           key={`${month}:${todayJump}`}
           month={month}
           today={today}
           data={{
-            ...data.data,
-            entries: data.data.entries.map((entry) => ({
+            routes: data.data.routes.filter(
+              (r) => !savedRouteId || ids.has(r.routeId),
+            ),
+            entries: entries.map((entry) => ({
               ...entry,
               outcome: entry.occurrenceDate
                 ? byRun.get(entry.savedRouteId + entry.occurrenceDate)
@@ -191,14 +219,54 @@ export function RouteDeploymentMonth({
   )
 }
 
+const indicators = {
+  Actual: ['●', 'bg-emerald-100 text-emerald-900'],
+  Projected: ['○', 'bg-violet-100 text-violet-900'],
+  Moved: ['→', 'bg-sky-100 text-sky-900'],
+  Skipped: ['−', 'bg-zinc-200 text-zinc-800'],
+  Problem: ['!', 'bg-amber-100 text-amber-950'],
+} as const
+type Indicator = keyof typeof indicators
+function indicator(entry: Projection): Indicator {
+  if (entry.status === 'skipped') return 'Skipped'
+  if (
+    entry.status === 'changed' ||
+    (entry.status === 'projected' &&
+      entry.outcome &&
+      ['held', 'failed', 'empty'].includes(entry.outcome.state))
+  )
+    return 'Problem'
+  if (entry.occurrenceDate && entry.occurrenceDate !== entry.date)
+    return 'Moved'
+  return entry.status === 'projected' && entry.outcome?.state !== 'published'
+    ? 'Projected'
+    : 'Actual'
+}
+function Marker({ kind }: { kind: Indicator }) {
+  const [symbol, tone] = indicators[kind]
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-flex size-4 items-center justify-center rounded-full text-xs font-bold',
+        tone,
+      )}
+    >
+      {symbol}
+    </span>
+  )
+}
 function MonthGrid({
+  singleRoute,
   month,
   today,
   data,
   scope,
   onDay,
   onDeploy,
-}: {
+  ...controls
+}: CalendarControls & {
+  singleRoute: boolean
   month: string
   today: string
   data: Omit<DeploymentMonth, 'entries'> & { entries: Array<Projection> }
@@ -206,13 +274,23 @@ function MonthGrid({
   onDay: (date: string, routeId?: string) => void
   onDeploy: (selection: DeploymentSelection) => void
 }) {
-  const [selected, setSelected] = useState(
+  const [localDate, setSelected] = useState(
     month === startOfMonth(today) ? today : month,
   )
-  const [override, setOverride] = useState<{
+  const selected = controls.selectedDate ?? localDate
+  const [localRequest, setLocalRequest] = useState<ActionRequest>()
+  function setOverride({
+    entry,
+    action,
+  }: {
     entry: Projection
     action: RunAction
-  }>()
+  }) {
+    const next = { action, key: projectionKey(entry) }
+    if (controls.onAction)
+      controls.onAction(next, entry.savedRouteId, entry.date)
+    else setLocalRequest(next)
+  }
   const first = new Date(`${month}T00:00:00Z`)
   const last = new Date(first)
   last.setUTCMonth(last.getUTCMonth() + 1, 0)
@@ -235,6 +313,40 @@ function MonthGrid({
     routesByDay.set(route.date, routes)
   }
   const selectedEntries = entriesByDay.get(selected) ?? []
+  const request = controls.request ?? localRequest
+  const requested =
+    request &&
+    selectedEntries.find((e) => {
+      if (projectionKey(e) !== request.key) return false
+      if (request.action === 'retry')
+        return (
+          e.date >= today &&
+          e.status === 'projected' &&
+          !!e.outcome &&
+          ['failed', 'empty', 'held'].includes(e.outcome.state)
+        )
+      if (request.action === 'restore')
+        return (
+          !e.deploymentId &&
+          (e.status === 'skipped' ||
+            (e.status === 'projected' &&
+              !!e.occurrenceDate &&
+              e.occurrenceDate !== e.date))
+        )
+      if (!e.occurrenceDate) return false
+      if (e.status === 'projected') return request.action !== 'remove'
+      return (
+        !!e.deploymentId &&
+        e.date > today &&
+        (e.status === 'published' || e.status === 'covered') &&
+        data.routes.some(
+          (r) => r.routeId === e.routeId && r.status === 'published',
+        )
+      )
+    })
+  const override = requested
+    ? { entry: requested, action: request.action }
+    : undefined
   const linked = new Set(selectedEntries.map((entry) => entry.routeId))
   const selectedRoutes = (routesByDay.get(selected) ?? []).filter(
     (route) => !linked.has(route.routeId),
@@ -245,6 +357,16 @@ function MonthGrid({
 
   return (
     <>
+      {singleRoute && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs sm:hidden">
+          {(Object.keys(indicators) as Array<Indicator>).map((kind) => (
+            <span key={kind} className="flex items-center gap-1">
+              <Marker kind={kind} />
+              {kind}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-(--line) bg-(--paper)">
         <div
           className="grid grid-cols-7 border-b border-(--line) bg-(--sage)/45"
@@ -297,10 +419,13 @@ function MonthGrid({
               <button
                 key={day}
                 type="button"
-                aria-label={`${fmtLongDate(day)}${count ? `, ${count} ${count === 1 ? 'route' : 'routes'}` : ''}`}
+                aria-label={`${fmtLongDate(day)}${count ? ', ' + cards.map((c) => c.label).join(', ') : ''}${count ? `, ${count} ${count === 1 ? 'route' : 'routes'}` : ''}`}
                 aria-current={day === today ? 'date' : undefined}
                 aria-pressed={day === selected}
-                onClick={() => setSelected(day)}
+                onClick={() => {
+                  setLocalRequest(undefined)
+                  ;(controls.onSelectDate ?? setSelected)(day)
+                }}
                 className={cn(
                   'min-h-12 min-w-0 cursor-pointer px-1 py-1.5 text-center outline-none hover:bg-(--sage) focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--leaf-600) sm:min-h-24 sm:px-2 sm:text-left',
                   needsReview && 'border-b-2 border-amber-600',
@@ -315,7 +440,14 @@ function MonthGrid({
                 >
                   {dayNumber}
                 </span>
-                {count > 0 && (
+                {singleRoute && count > 0 && (
+                  <span className="mt-1 flex flex-wrap justify-center gap-0.5 sm:hidden">
+                    {[...new Set(entries.map(indicator))].map((kind) => (
+                      <Marker key={kind} kind={kind} />
+                    ))}
+                  </span>
+                )}
+                {!singleRoute && count > 0 && (
                   <span
                     aria-hidden="true"
                     className="block text-[10px] font-semibold text-(--leaf-700) sm:hidden"
@@ -327,15 +459,27 @@ function MonthGrid({
                   aria-hidden="true"
                   className="mt-1 hidden space-y-0.5 sm:block"
                 >
-                  {cards.slice(0, 2).map((card) => (
-                    <span
-                      key={card.key}
-                      className="block truncate rounded-md border border-(--line) px-1 py-0.5 text-[10px] leading-tight"
-                    >
-                      <span className="font-semibold">{card.name}</span> ·{' '}
-                      {card.label}
-                    </span>
-                  ))}
+                  {singleRoute
+                    ? entries.slice(0, 2).map((entry) => (
+                        <span
+                          key={projectionKey(entry)}
+                          className={cn(
+                            'block rounded-md px-1 py-1 text-[11px] font-semibold leading-tight wrap-anywhere',
+                            indicators[indicator(entry)][1],
+                          )}
+                        >
+                          {runLabel(entry)}
+                        </span>
+                      ))
+                    : cards.slice(0, 2).map((card) => (
+                        <span
+                          key={card.key}
+                          className="block truncate rounded-md border border-(--line) px-1 py-0.5 text-[10px] leading-tight"
+                        >
+                          <span className="font-semibold">{card.name}</span> ·{' '}
+                          {card.label}
+                        </span>
+                      ))}
                   {count > 2 && (
                     <span className="block px-1 text-[10px] text-(--ink-3)">
                       +{count - 2} more
@@ -418,7 +562,10 @@ function MonthGrid({
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <fieldset
+                    disabled={controls.readOnly || !!override}
+                    className="flex flex-wrap gap-2"
+                  >
                     {run &&
                       ['failed', 'empty', 'held'].includes(run.state) &&
                       entry.date >= today && (
@@ -559,7 +706,7 @@ function MonthGrid({
                         </Btn>
                       </>
                     )}
-                  </div>
+                  </fieldset>
                 </li>
               )
             })}
@@ -586,11 +733,18 @@ function MonthGrid({
           </ul>
         )}
       </section>
-      {override && (
+      {request && !override && (
+        <p>Run no longer available. Refresh the calendar.</p>
+      )}
+      {override && !controls.readOnly && (
         <OccurrenceDialog
           {...override}
           scope={scope}
-          onClose={() => setOverride(undefined)}
+          key={projectionKey(override.entry) + override.action}
+          onClose={() => {
+            setLocalRequest(undefined)
+            controls.onDismiss?.()
+          }}
         />
       )}
     </>
@@ -616,6 +770,11 @@ function OccurrenceDialog({
   onClose: () => void
 }) {
   const id = useId()
+  const headingRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    headingRef.current?.scrollIntoView({ block: 'center' })
+  }, [])
+
   const trpc = useTRPC()
   const [date, setDate] = useState(entry.date)
   const invalidate = useInvalidateSavedRoutes(scope.input.organizationId)
@@ -650,152 +809,150 @@ function OccurrenceDialog({
   }[action]
   const original = entry.occurrenceDate ?? entry.date
   return (
-    <Modal
-      open
-      title={title}
-      onClose={() => {
-        if (!override.isPending) onClose()
-      }}
-      footer={
-        <>
-          <Btn
-            variant="outline"
-            disabled={override.isPending}
-            onClick={onClose}
-          >
-            Cancel
-          </Btn>
-          <Btn
-            form={id}
-            type="submit"
-            disabled={
-              override.isPending ||
-              (action === 'remove' && (!remove.length || stops.isError)) ||
-              (action === 'move' &&
-                (!date ||
-                  (!published && date === original) ||
-                  date === entry.date))
-            }
-          >
-            {override.isPending ? 'Saving…' : title}
-          </Btn>
-        </>
-      }
-    >
-      <form
-        id={id}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (override.isPending) return
-          const run = {
-            ...scope.input,
-            savedRouteId: entry.savedRouteId,
-            occurrenceDate: original,
-            revision: entry.revision,
-          }
-          if (action === 'retry') retry.mutate(run)
-          else if (published && action !== 'restore')
-            edit.mutate({
-              ...run,
-              action:
-                action === 'move' && approvedDate === date
-                  ? 'move_confirmed'
-                  : action,
-              date: action === 'move' ? date : undefined,
-              remove: action === 'remove' ? remove : undefined,
-            })
-          else if (action !== 'remove')
-            change.mutate({
-              ...run,
-              action,
-              date: action === 'move' ? date : undefined,
-            })
-        }}
-        className="space-y-4"
+    <div ref={headingRef}>
+      <RoutePanel
+        title={title}
+        footer={
+          <>
+            <Btn
+              variant="outline"
+              disabled={override.isPending}
+              onClick={onClose}
+            >
+              Cancel
+            </Btn>
+            <Btn
+              form={id}
+              type="submit"
+              disabled={
+                override.isPending ||
+                (action === 'remove' && (!remove.length || stops.isError)) ||
+                (action === 'move' &&
+                  (!date ||
+                    (!published && date === original) ||
+                    date === entry.date))
+              }
+            >
+              {override.isPending ? 'Saving…' : title}
+            </Btn>
+          </>
+        }
       >
-        <p className="text-sm text-(--ink-2)">
-          {entry.name} · {fmtLongDate(entry.date)}
-          {entry.date !== original
-            ? ' (originally ' + fmtLongDate(original) + ')'
-            : ''}
-          . This applies to this run only.
-        </p>
-        {(published || action === 'retry') && (
-          <Alert tone="info" title="Crew visibility">
-            {published
-              ? 'The crew will see this change immediately. Removed stops are marked skipped.'
-              : 'The crew will see eligible stops as soon as this run publishes.'}
-          </Alert>
-        )}
-        {action === 'remove' && (
-          <fieldset className="space-y-2">
-            <legend>Select stops to skip</legend>
-            {stops.isPending && <p role="status">Loading stops…</p>}
-            {stops.error && (
-              <Alert tone="danger" title="Couldn’t load stops">
-                {stops.error.message}
-              </Alert>
-            )}
-            {stops.data?.length === 0 && <p>No linked stops.</p>}
-            {stops.data?.map((stop) => (
-              <label key={stop.id} className="flex gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={remove.includes(stop.id)}
-                  onChange={(e) =>
-                    setRemove(
-                      e.target.checked
-                        ? [...remove, stop.id]
-                        : remove.filter((visitId) => visitId !== stop.id),
-                    )
-                  }
-                />
-                {stop.label}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {action === 'move' && (
-          <Field label="New date" htmlFor={`${id}-date`}>
-            <TextInput
-              id={`${id}-date`}
-              type="date"
-              required
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </Field>
-        )}
-        {published && action === 'move' && (
-          <label>
-            <input
-              type="checkbox"
-              checked={!!date && approvedDate === date}
-              onChange={(e) => setApprovedDate(e.target.checked ? date : '')}
-            />{' '}
-            Allow services outside agreement dates for this run on {date} only
-          </label>
-        )}
-        {override.isError && (
-          <Alert
-            tone="danger"
-            title="Couldn’t change this run"
-            action={
-              override.error.data?.code === 'CONFLICT' ? (
-                <Btn
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void invalidate().then(onClose)}
-                >
-                  Refresh calendar
-                </Btn>
-              ) : undefined
+        <form
+          id={id}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (override.isPending) return
+            const run = {
+              ...scope.input,
+              savedRouteId: entry.savedRouteId,
+              occurrenceDate: original,
+              revision: entry.revision,
             }
-          >
-            {override.error.message}
-          </Alert>
-        )}
-      </form>
-    </Modal>
+            if (action === 'retry') retry.mutate(run)
+            else if (published && action !== 'restore')
+              edit.mutate({
+                ...run,
+                action:
+                  action === 'move' && approvedDate === date
+                    ? 'move_confirmed'
+                    : action,
+                date: action === 'move' ? date : undefined,
+                remove: action === 'remove' ? remove : undefined,
+              })
+            else if (action !== 'remove')
+              change.mutate({
+                ...run,
+                action,
+                date: action === 'move' ? date : undefined,
+              })
+          }}
+          className="space-y-4"
+        >
+          <p className="text-sm text-(--ink-2)">
+            {entry.name} · {fmtLongDate(entry.date)}
+            {entry.date !== original
+              ? ' (originally ' + fmtLongDate(original) + ')'
+              : ''}
+            . This applies to this run only.
+          </p>
+          {(published || action === 'retry') && (
+            <Alert tone="info" title="Crew visibility">
+              {published
+                ? 'The crew will see this change immediately. Removed stops are marked skipped.'
+                : 'The crew will see eligible stops as soon as this run publishes.'}
+            </Alert>
+          )}
+          {action === 'remove' && (
+            <fieldset className="space-y-2">
+              <legend>Select stops to skip</legend>
+              {stops.isPending && <p role="status">Loading stops…</p>}
+              {stops.error && (
+                <Alert tone="danger" title="Couldn’t load stops">
+                  {stops.error.message}
+                </Alert>
+              )}
+              {stops.data?.length === 0 && <p>No linked stops.</p>}
+              {stops.data?.map((stop) => (
+                <label key={stop.id} className="flex gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={remove.includes(stop.id)}
+                    onChange={(e) =>
+                      setRemove(
+                        e.target.checked
+                          ? [...remove, stop.id]
+                          : remove.filter((visitId) => visitId !== stop.id),
+                      )
+                    }
+                  />
+                  {stop.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {action === 'move' && (
+            <Field label="New date" htmlFor={`${id}-date`}>
+              <TextInput
+                id={`${id}-date`}
+                type="date"
+                required
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            </Field>
+          )}
+          {published && action === 'move' && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!date && approvedDate === date}
+                onChange={(e) => setApprovedDate(e.target.checked ? date : '')}
+              />{' '}
+              Allow services outside agreement dates for this run on {date} only
+            </label>
+          )}
+          {override.isError && (
+            <Alert
+              tone="danger"
+              title="Couldn’t change this run"
+              action={
+                override.error.data?.code === 'CONFLICT' ? (
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void invalidate().then(onClose)}
+                  >
+                    Refresh calendar
+                  </Btn>
+                ) : undefined
+              }
+            >
+              {override.error.message}
+            </Alert>
+          )}
+        </form>
+      </RoutePanel>
+    </div>
   )
 }
