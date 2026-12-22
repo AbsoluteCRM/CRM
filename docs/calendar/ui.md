@@ -48,9 +48,11 @@ states.
 - The map pans and zooms (buttons, drag, wheel); it frames the yard and stops
   whenever the day or crew changes.
 
-**Data**: The route reads the week's visits with `useJobBoard`; each stop
-carries its property's `location` (lon/lat), and the yard is the first crew
-yard on the board. Saving an update reschedules the visit, edits its notes or
+**Data**: The route reads the week's visits with `useJobBoard` and hands the
+calendar each day's visits (`JobRow`) and the board's crews. The calendar shows
+one route per crew, with "Unassigned" for visits on none. Each visit carries its
+property's `location` (lon/lat), the map is the same `RouteMap` the Jobs screen
+uses, and the yard is the first crew yard on the board. Saving an update reschedules the visit, edits its notes or
 starts or completes it through the jobs procedures. Storybook uses
 `getMockWeekRoutes(anchor)` from `src/components/calendar/mock-routes.ts`,
 whose addresses carry approximate Calgary coordinates.
@@ -60,8 +62,9 @@ whose addresses carry approximate Calgary coordinates.
 **Code**: `src/routes/_authed/calendar.tsx`,
 `src/components/calendar/WeekCalendar.tsx`,
 `src/components/calendar/RouteStopsGrid.tsx`,
-`src/components/calendar/RouteStopCard.tsx`, and
-`src/components/calendar/RouteMap.tsx`, and `src/components/map/`.
+`src/components/calendar/RouteStopCard.tsx`,
+`src/components/calendar/visit.ts`, `src/components/crm/RouteMap.tsx`, and
+`src/components/map/`.
 
 **Shots**: pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/calendar-desktop-route-map.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
 

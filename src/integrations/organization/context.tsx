@@ -69,6 +69,22 @@ function saveOrganization(userId: string, id: string) {
   }
 }
 
+/** A user's active memberships, oldest first. Each caller handles the error. */
+function fetchMemberships(
+  supabase: ReturnType<typeof createSupabaseBrowserClient>,
+  userId: string,
+) {
+  return supabase
+    .from('organization_members')
+    .select(
+      'role, organizations!organization_members_organization_id_fkey(id, name)',
+    )
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+}
+
 // Create a context for managing the current organization and its related state.
 const OrganizationContext = createContext<OrganizationContextValue | null>(null)
 
@@ -92,15 +108,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     async function refresh() {
       const version = loadVersion.current
       const supabase = createSupabaseBrowserClient()
-      const { data, error } = await supabase
-        .from('organization_members')
-        .select(
-          'role, organizations!organization_members_organization_id_fkey(id, name)',
-        )
-        .eq('user_id', activeUserId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true })
+      const { data, error } = await fetchMemberships(supabase, activeUserId)
       if (error || version !== loadVersion.current) return
       if (currentUserId.current !== activeUserId) return
       const organizations = membershipOrganizations(data)
@@ -137,15 +145,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     async function loadOrganizations() {
       try {
         const supabase = createSupabaseBrowserClient()
-        const { data, error } = await supabase
-          .from('organization_members')
-          .select(
-            'role, organizations!organization_members_organization_id_fkey(id, name)',
-          )
-          .eq('user_id', userId!)
-          .eq('status', 'active')
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
+        const { data, error } = await fetchMemberships(supabase, userId!)
 
         if (cancelled || version !== loadVersion.current) return
         if (error) throw error
@@ -204,15 +204,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         if (!requestedUser) throw new Error('Sign in to open your team.')
         const version = ++loadVersion.current
         const supabase = createSupabaseBrowserClient()
-        const { data, error } = await supabase
-          .from('organization_members')
-          .select(
-            'role, organizations!organization_members_organization_id_fkey(id, name)',
-          )
-          .eq('user_id', requestedUser)
-          .eq('status', 'active')
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
+        const { data, error } = await fetchMemberships(supabase, requestedUser)
         if (error)
           throw new Error('Could not load your teams. Retry opening the team.')
         const { data: auth } = await supabase.auth.getUser()

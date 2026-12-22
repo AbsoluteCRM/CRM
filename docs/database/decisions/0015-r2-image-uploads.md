@@ -34,9 +34,9 @@ and the caller cannot choose an environment name.
 The legacy `get_r2_upload_config()` service-role-only definer RPC remains
 installed, with its original fixed Vault allowlist and explicit grants, but is
 unused by current uploads. Both database helpers retain an empty search path.
-The Edge entrypoint no longer constructs a service-role client or needs the
-service-role key. Its Supabase clients carry the caller's JWT for Auth and
-authorization; R2 signing stays entirely server-side.
+The Edge entrypoint uses the caller's JWT for authentication and authorization.
+Only the visit-photo branch constructs a service-role client, after a successful
+R2 PUT, to call the dedicated metadata finalizer. R2 signing stays server-side.
 
 ## Consequences
 
@@ -53,3 +53,12 @@ authorization; R2 signing stays entirely server-side.
   company-logo plan for authorized production deployment and verification.
 - There is no image transformation, format normalization, EXIF stripping,
   deletion or orphan cleanup. File signatures validate type, not full decode.
+
+## Appointment completion photos
+
+- Use `visit_completion_photos/{organization_id}/{visit_id}/{uuid}.{extension}`
+  with public R2 URLs. The database stores attachments per visit under staff access rules.
+- The finalizer rechecks active membership, assignment and visit status before
+  inserting. A retry reuses its request ID and returns the original photo.
+- The handler attempts to remove unused objects after confirmed rejection or a
+  duplicate. It keeps objects when it cannot determine whether the write committed.

@@ -258,6 +258,14 @@ erDiagram
         text storage_path
         uuid visit_id FK "one owner FK set"
     }
+    visit_completion_photos {
+        uuid organization_id PK
+        uuid visit_id PK
+        uuid request_id PK
+        text kind
+        text object_key UK
+        uuid uploaded_by_member_id FK
+    }
 
     services ||--o{ quote_line_items : ""
     services ||--o{ job_line_items : ""
@@ -274,6 +282,7 @@ erDiagram
     optimization_runs ||--o{ routes : ""
     visits ||--o{ visit_time_entries : ""
     visits ||--o{ attachments : ""
+    visits ||--o{ visit_completion_photos : ""
     routes ||--o{ shifts : ""
 ```
 

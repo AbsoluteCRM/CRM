@@ -1,0 +1,182 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
+import { expect, mocked, userEvent, waitFor } from 'storybook/test'
+import type { Meta, StoryObj } from '@storybook/tanstack-react'
+
+import { AuthProvider, useAuth } from './context'
+import { createSupabaseBrowserClient } from '#/lib/supabase/client'
+import {
+  createFakeBrowserSupabase,
+  fakeUser,
+} from '#/test/fake-browser-supabase'
+
+let fake = createFakeBrowserSupabase()
+let client: QueryClient
+let seen: Array<ReturnType<typeof useAuth>> = []
+const now = () => seen.at(-1)!
+
+function Probe() {
+  const auth = useAuth()
+  seen.push(auth)
+  return <output>{auth.user?.email ?? 'none'}</output>
+}
+
+function Fixture() {
+  const [qc] = useState(() => (client = new QueryClient()))
+  const [mounted, setMounted] = useState(true)
+  return (
+    <QueryClientProvider client={qc}>
+      {mounted && (
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      )}
+      <button type="button" onClick={() => setMounted(false)}>
+        Unmount
+      </button>
+    </QueryClientProvider>
+  )
+}
+
+const meta = {
+  title: 'Session/useAuth',
+  component: Fixture,
+  tags: ['!dev', '!autodocs'],
+  beforeEach: () => {
+    fake = createFakeBrowserSupabase()
+    seen = []
+    mocked(createSupabaseBrowserClient).mockImplementation(() => fake.client)
+    return () => {
+      mocked(createSupabaseBrowserClient).mockReset()
+    }
+  },
+} satisfies Meta<typeof Fixture>
+export default meta
+type Story = StoryObj<typeof meta>
+
+const signedIn = async (id: string) => {
+  await fake.listening()
+  fake.emit('INITIAL_SESSION', fakeUser(id))
+  await waitFor(() => expect(now().user?.id).toBe(id))
+}
+
+export const StartsLoading: Story = {
+  play: async () => {
+    await fake.listening()
+    await expect(seen.every((v) => v.isLoading && !v.isAuthenticated)).toBe(
+      true,
+    )
+  },
+}
+
+export const SessionFound: Story = {
+  play: async () => {
+    await signedIn('u1')
+    await expect(now()).toMatchObject({
+      isLoading: false,
+      isAuthenticated: true,
+    })
+  },
+}
+
+export const NoSession: Story = {
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await waitFor(() => expect(now().isLoading).toBe(false))
+    await expect(now()).toMatchObject({ user: null, isAuthenticated: false })
+  },
+}
+
+export const SignInThenOut: Story = {
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await waitFor(() => expect(now().isLoading).toBe(false))
+    await expect(now().user).toBeNull()
+    fake.emit('SIGNED_IN', fakeUser('u1'))
+    await waitFor(() => expect(now().user?.id).toBe('u1'))
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().user).toBeNull())
+    await expect(now().isAuthenticated).toBe(false)
+  },
+}
+
+export const SessionRefresh: Story = {
+  play: async () => {
+    await signedIn('u1')
+    client.setQueryData(['cached'], 'kept')
+    fake.emit('TOKEN_REFRESHED', { ...fakeUser('u1'), email: 'a@example.com' })
+    await waitFor(() => expect(now().user?.email).toBe('a@example.com'))
+    await expect(client.getQueryData(['cached'])).toBe('kept')
+    // Sent again when the tab regains focus.
+    fake.emit('SIGNED_IN', { ...fakeUser('u1'), email: 'b@example.com' })
+    await waitFor(() => expect(now().user?.email).toBe('b@example.com'))
+    await expect(client.getQueryData(['cached'])).toBe('kept')
+  },
+}
+
+export const SwitchUserClearsCache: Story = {
+  play: async () => {
+    await signedIn('u1')
+    client.setQueryData(['cached'], 'u1 data')
+    fake.emit('SIGNED_IN', fakeUser('u2'))
+    await waitFor(() => expect(now().user?.id).toBe('u2'))
+    await expect(client.getQueryData(['cached'])).toBeUndefined()
+  },
+}
+
+export const SignOutFails: Story = {
+  play: async () => {
+    await signedIn('u1')
+    fake.failSignOut('Failed to fetch')
+    await expect(now().signOut()).rejects.toThrow(
+      'Could not sign out. Try again.',
+    )
+  },
+}
+
+export const SignInAndUpResults: Story = {
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await waitFor(() => expect(now().isLoading).toBe(false))
+    fake.answerSignInWith({
+      data: { user: null, session: null },
+      error: { message: 'Invalid login credentials' },
+    })
+    await expect(await now().signInWithPassword('a', 'b')).toEqual({
+      error: 'Invalid login credentials',
+    })
+    await expect(await now().signUpWithPassword('a', 'b')).toEqual({
+      error: 'Invalid login credentials',
+      hasSession: false,
+    })
+    fake.answerSignInWith({
+      data: { user: fakeUser('u3'), session: null },
+      error: null,
+    })
+    await expect(await now().signUpWithPassword('a', 'b')).toEqual({
+      error: null,
+      hasSession: false,
+    })
+    await expect(now().isAuthenticated).toBe(false)
+    fake.answerSignInWith({
+      data: { user: fakeUser('u3'), session: { user: fakeUser('u3') } },
+      error: null,
+    })
+    await expect(await now().signUpWithPassword('a', 'b')).toEqual({
+      error: null,
+      hasSession: true,
+    })
+    await waitFor(() => expect(now().user?.id).toBe('u3'))
+  },
+}
+
+export const Unmount: Story = {
+  play: async ({ canvas }) => {
+    await fake.listening()
+    await userEvent.click(canvas.getByRole('button', { name: 'Unmount' }))
+    await waitFor(() => expect(fake.listeners.size).toBe(0))
+  },
+}

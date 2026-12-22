@@ -8,29 +8,6 @@ import { fromMinutes, toMinutes } from './format'
 import type { LonLat } from '#/lib/map/geo'
 import type { JobRow } from '#/integrations/jobs/model'
 
-/** Demo-only bounding boxes that map the mock store's 0-100 grid onto a city. */
-const CITY_FRAMES: Record<
-  string,
-  { west: number; east: number; north: number; south: number } | undefined
-> = {
-  Calgary: { west: -114.25, east: -113.94, north: 51.16, south: 50.92 },
-  Edmonton: { west: -113.64, east: -113.36, north: 53.62, south: 53.45 },
-}
-
-/** Lon/lat for a demo grid position in `city` (mock data only). */
-export function demoLonLat(
-  city: string,
-  p: { x: number; y: number },
-): LonLat | null {
-  const f = CITY_FRAMES[city]
-  if (!f) return null
-  const round = (n: number) => Math.round(n * 1e5) / 1e5
-  return {
-    lon: round(f.west + (p.x / 100) * (f.east - f.west)),
-    lat: round(f.north - (p.y / 100) * (f.north - f.south)),
-  }
-}
-
 /** Kilometres between two points (haversine). */
 function distanceKm(a: LonLat, b: LonLat) {
   const rad = Math.PI / 180
@@ -52,7 +29,7 @@ export function driveMinutes(a: LonLat | null, b: LonLat | null) {
   return Math.round(3 + ((distanceKm(a, b) * 1.3) / 40) * 60)
 }
 
-export interface RouteStop {
+export interface VisitStop {
   job: JobRow
   /** Minutes from the previous stop (or the yard); null when unknown. */
   driveFromPrev: number | null
@@ -64,12 +41,20 @@ export interface RouteStop {
 export function buildRoute(
   rows: Array<JobRow>,
   yard: LonLat | null,
-): Array<RouteStop> {
+): Array<VisitStop> {
   const ordered = [...rows].sort(
     (a, b) =>
       (a.sequence ?? Infinity) - (b.sequence ?? Infinity) ||
       a.start.localeCompare(b.start),
   )
+  return toVisitStops(ordered, yard)
+}
+
+/** Stops for visits already in driving order, keeping that order. */
+export function toVisitStops(
+  ordered: Array<JobRow>,
+  yard: LonLat | null,
+): Array<VisitStop> {
   let prev = yard
   return ordered.map((job) => {
     const stop = {
@@ -128,7 +113,7 @@ export function optimizeOrder(
 }
 
 /** Total estimated driving, including the trip back to the yard. */
-export function totalDrive(stops: Array<RouteStop>, yard: LonLat | null) {
+export function totalDrive(stops: Array<VisitStop>, yard: LonLat | null) {
   if (!stops.length) return 0
   const last = [...stops].reverse().find((s) => s.job.location)
   const back = driveMinutes(last?.job.location ?? null, yard) ?? 0

@@ -155,10 +155,10 @@ export function SavedRoutesList({
                   <Btn
                     variant="outline"
                     size="sm"
-                    aria-label={`Edit ${definition.name}`}
+                    aria-label={`Manage ${definition.name}`}
                     onClick={() => onEdit(definition.id)}
                   >
-                    Edit
+                    Manage
                   </Btn>
                   <Btn
                     size="sm"

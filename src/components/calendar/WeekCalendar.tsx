@@ -13,15 +13,45 @@ import { endTime, fmtDuration, fmtTime } from '#/components/crm/format'
 import { Btn, Card, IconBtn, Segmented } from '#/components/crm/ui'
 import { toast } from '#/lib/toast'
 import { cn } from '#/lib/utils'
+import RouteMap from '#/components/crm/RouteMap'
+import { toVisitStops } from '#/components/crm/route'
+import type { JobCrew, JobRow } from '#/integrations/jobs/model'
 import type { LonLat } from '#/lib/map/geo'
-import { RouteMap } from './RouteMap'
 import { RouteStopsGrid } from './RouteStopsGrid'
 import { STATUS_LABEL, StopUpdateModal } from './StopUpdateModal'
-import type { DayRoute, RouteStop, StopUpdate } from './types'
+import type { CalendarDay, StopUpdate } from './types'
+import { describeVisit, stopStatus } from './visit'
+
+type Crew = Pick<JobCrew, 'id' | 'name' | 'color'>
+
+const UNASSIGNED = { id: 'unassigned', name: 'Unassigned', color: '#a3ab9c' }
+const DEFAULT_CREW_COLOR = '#2f7350'
+
+/** The crew a visit is shown under, "Unassigned" when it has none. */
+function crewOf(job: JobRow, crews: Array<Crew>) {
+  const crew = crews.find((c) => c.id === job.crewId)
+  return crew
+    ? {
+        id: crew.id,
+        name: crew.name,
+        color: crew.color ?? DEFAULT_CREW_COLOR,
+      }
+    : UNASSIGNED
+}
+
+/** The crews with visits, in the order they first appear. */
+function crewsOf(visits: Array<JobRow>, crews: Array<Crew>) {
+  return [
+    ...new Map(
+      visits.map((v) => crewOf(v, crews)).map((c) => [c.id, c]),
+    ).values(),
+  ]
+}
 
 export function WeekCalendar({
   initialDate,
   depot,
+  crews,
   getWeekRoutes,
   onUpdateStop,
   onWeekChange,
@@ -32,12 +62,14 @@ export function WeekCalendar({
   initialDate?: Date
   /** The yard, drawn on the route map as the start and end of each route. */
   depot?: LonLat | null
-  getWeekRoutes: (weekAnchor: Date) => Array<DayRoute>
+  /** Every crew, to name and colour each visit's route. */
+  crews: Array<Crew>
+  getWeekRoutes: (weekAnchor: Date) => Array<CalendarDay>
   /**
    * Persists an "Update" from a stop card. Resolves false when the save
    * failed: the modal then stays open and no success toast shows.
    */
-  onUpdateStop: (stop: RouteStop, update: StopUpdate) => Promise<boolean>
+  onUpdateStop: (job: JobRow, update: StopUpdate) => Promise<boolean>
   /** Called with the new anchor date when the week changes, to load it. */
   onWeekChange?: (weekAnchor: Date) => void
   canReschedule?: boolean
@@ -48,7 +80,7 @@ export function WeekCalendar({
   const [selected, setSelected] = useState<string | null>(null)
   const [crewId, setCrewId] = useState<string | null>(null)
   const [editing, setEditing] = useState<{
-    stop: RouteStop
+    job: JobRow
     date: string
   } | null>(null)
 
@@ -56,7 +88,7 @@ export function WeekCalendar({
     () =>
       getWeekRoutes(anchor).map((d) => ({
         ...d,
-        stops: [...d.stops].sort((a, b) => a.time.localeCompare(b.time)),
+        visits: [...d.visits].sort((a, b) => a.start.localeCompare(b.start)),
       })),
     [anchor, getWeekRoutes],
   )
@@ -65,20 +97,14 @@ export function WeekCalendar({
   const weekEnd = endOfWeek(anchor, { weekStartsOn: 1 })
   const selectedDay = days.find((d) => d.date === selected)
 
-  // One route per crew when stops carry crews; otherwise the whole day is one route.
-  const crews = useMemo(() => {
-    const seen = new Map<string, NonNullable<RouteStop['crew']>>()
-    selectedDay?.stops.forEach((s) => {
-      if (s.crew && !seen.has(s.crew.id)) seen.set(s.crew.id, s.crew)
-    })
-    return [...seen.values()]
-  }, [selectedDay])
-  const activeCrew = crews.find((c) => c.id === crewId) ?? crews.at(0)
-  const routeStops = selectedDay
-    ? activeCrew
-      ? selectedDay.stops.filter((s) => s.crew?.id === activeCrew.id)
-      : selectedDay.stops
-    : []
+  // One route per crew.
+  const selectedCrews = crewsOf(selectedDay?.visits ?? [], crews)
+  const activeCrew =
+    selectedCrews.find((c) => c.id === crewId) ?? selectedCrews.at(0)
+  const routeStops =
+    selectedDay && activeCrew
+      ? selectedDay.visits.filter((v) => crewOf(v, crews).id === activeCrew.id)
+      : []
   const lastStop = routeStops.at(-1)
   const workMinutes = routeStops.reduce((s, x) => s + x.durationMinutes, 0)
   const done = routeStops.filter((s) => s.status === 'completed').length
@@ -90,23 +116,19 @@ export function WeekCalendar({
   }
   const shiftWeek = (n: number) => moveTo(addWeeks(anchor, n))
 
-  const save = async (
-    stop: RouteStop,
-    fromDate: string,
-    update: StopUpdate,
-  ) => {
-    if (!(await onUpdateStop(stop, update))) return
+  const save = async (job: JobRow, fromDate: string, update: StopUpdate) => {
+    if (!(await onUpdateStop(job, update))) return
     setEditing(null)
     if (update.date !== fromDate) {
       toast(
-        `${stop.customer} moved to ${format(parseISO(update.date), 'EEE, MMM d')} at ${fmtTime(update.time)}`,
+        `${job.clientName} moved to ${format(parseISO(update.date), 'EEE, MMM d')} at ${fmtTime(update.time)}`,
       )
-    } else if (update.status !== stop.status) {
+    } else if (update.status !== stopStatus(job.status)) {
       toast(
-        `${stop.customer} marked ${STATUS_LABEL[update.status].toLowerCase()}`,
+        `${job.clientName} marked ${STATUS_LABEL[update.status].toLowerCase()}`,
       )
     } else {
-      toast(`${stop.customer} updated`)
+      toast(`${job.clientName} updated`)
     }
   }
 
@@ -143,13 +165,9 @@ export function WeekCalendar({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {days.map((day) => {
           const date = parseISO(day.date)
-          const count = day.stops.length
+          const count = day.visits.length
           const active = selected === day.date
-          const dayCrews = [
-            ...new Map(
-              day.stops.filter((s) => s.crew).map((s) => [s.crew!.id, s.crew!]),
-            ).values(),
-          ]
+          const dayCrews = crewsOf(day.visits, crews)
           return (
             <button
               key={day.date}
@@ -229,17 +247,17 @@ export function WeekCalendar({
                 <Clock className="size-3.5" />
                 {routeStops.length} stops · {fmtDuration(workMinutes)} on site
                 {lastStop &&
-                  ` · done by ~${fmtTime(endTime(lastStop.time, lastStop.durationMinutes))}`}
+                  ` · done by ~${fmtTime(endTime(lastStop.start, lastStop.durationMinutes))}`}
                 {` · ${done}/${routeStops.length} complete`}
               </p>
             </div>
-            {crews.length > 1 && activeCrew && (
+            {selectedCrews.length > 1 && activeCrew && (
               <div className="crm-scroll max-w-full overflow-x-auto">
                 <Segmented
                   size="sm"
                   value={activeCrew.id}
                   onChange={setCrewId}
-                  options={crews.map((c) => ({
+                  options={selectedCrews.map((c) => ({
                     value: c.id,
                     label: (
                       <span className="flex items-center gap-1.5">
@@ -250,8 +268,9 @@ export function WeekCalendar({
                         {c.name}
                       </span>
                     ),
-                    count: selectedDay.stops.filter((s) => s.crew?.id === c.id)
-                      .length,
+                    count: selectedDay.visits.filter(
+                      (v) => crewOf(v, crews).id === c.id,
+                    ).length,
                   }))}
                 />
               </div>
@@ -259,11 +278,21 @@ export function WeekCalendar({
           </div>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             <div className="xl:sticky xl:top-4 xl:h-[560px] xl:self-start">
-              <RouteMap stops={routeStops} depot={depot} />
+              {activeCrew && (
+                <RouteMap
+                  fill
+                  showLegs={false}
+                  describe={describeVisit}
+                  stops={toVisitStops(routeStops, depot ?? null)}
+                  color={activeCrew.color}
+                  depot={depot}
+                />
+              )}
             </div>
             <RouteStopsGrid
               stops={routeStops}
-              onUpdate={(stop) => setEditing({ stop, date: selectedDay.date })}
+              color={activeCrew?.color ?? DEFAULT_CREW_COLOR}
+              onUpdate={(job) => setEditing({ job, date: selectedDay.date })}
             />
           </div>
         </section>
@@ -284,13 +313,13 @@ export function WeekCalendar({
 
       {editing && (
         <StopUpdateModal
-          stop={editing.stop}
+          job={editing.job}
           date={editing.date}
           canReschedule={canReschedule}
           canEditNotes={canEditNotes}
           completeHint={completeHint}
           onClose={() => setEditing(null)}
-          onSave={(update) => save(editing.stop, editing.date, update)}
+          onSave={(update) => save(editing.job, editing.date, update)}
         />
       )}
     </div>

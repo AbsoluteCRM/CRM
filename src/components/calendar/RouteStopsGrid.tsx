@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { cn } from '#/lib/utils'
 import { RouteStopCard } from './RouteStopCard'
-import type { RouteStop } from './types'
+import type { JobRow } from '#/integrations/jobs/model'
 
 const GAP_REM = 0.75 // matches gap-3
 const ARROW_REM = 1.25 // matches the arrow divider's fixed w-5 width
@@ -31,13 +31,16 @@ function useColumns() {
  */
 export function RouteStopsGrid({
   stops,
+  color,
   onUpdate,
 }: {
-  stops: Array<RouteStop>
-  onUpdate?: (stop: RouteStop) => void
+  stops: Array<JobRow>
+  /** The crew's colour. */
+  color: string
+  onUpdate?: (job: JobRow) => void
 }) {
   const { ref, columns } = useColumns()
-  const rows: Array<Array<RouteStop>> = []
+  const rows: Array<Array<JobRow>> = []
   for (let i = 0; i < stops.length; i += columns) {
     rows.push(stops.slice(i, i + columns))
   }
@@ -60,7 +63,8 @@ export function RouteStopsGrid({
                       style={{ flexBasis: itemBasis }}
                     >
                       <RouteStopCard
-                        stop={stop}
+                        job={stop}
+                        color={color}
                         index={rowIndex * columns + colIndex}
                         onUpdate={onUpdate}
                       />

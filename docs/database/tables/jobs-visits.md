@@ -164,6 +164,40 @@ memberships.
 Check: `num_nonnulls(client_id, property_id, job_id, visit_id, quote_id) = 1`.
 Each owner FK gets an `(organization_id, x_id)` index. `storage_path` must start with `{organization_id}/` (check).
 
+Appointment before and after photos taken in the job drawer are not stored
+here. They live in [`visit_completion_photos`](#visit_completion_photos).
+
+## `visit_completion_photos`
+
+Before and after photos added to a visit from the job drawer, one row per
+stored image. The files are in Cloudflare R2, not Supabase Storage, and are
+served from a public URL. See [ADR 0015](../decisions/0015-r2-image-uploads.md).
+
+This table has no `id` or `updated_at`: rows are inserted once and never
+changed. The primary key is `(organization_id, visit_id, request_id)`, so
+retrying an upload with the same `request_id` can't add a second photo.
+
+| Column                  | Type          | Null | Default | Notes                                                                                |
+| ----------------------- | ------------- | ---- | ------- | ------------------------------------------------------------------------------------ |
+| `organization_id`       | `uuid`        | no   |         | PK                                                                                   |
+| `visit_id`              | `uuid`        | no   |         | PK. Composite FK → `visits`, on delete cascade                                       |
+| `request_id`            | `uuid`        | no   |         | PK. Chosen by the browser for each upload                                            |
+| `kind`                  | `text`        | no   |         | `before` or `after`                                                                  |
+| `object_key`            | `text`        | no   |         | Unique. `visit_completion_photos/{organization_id}/{visit_id}/{uuid}.{jpg,png,webp}` |
+| `public_url`            | `text`        | no   |         | Must start with `https://`                                                           |
+| `uploaded_by_member_id` | `uuid`        | yes  |         | Composite FK → `organization_members`, on delete set null (`uploaded_by_member_id`)  |
+| `content_type`          | `text`        | no   |         | `image/jpeg`, `image/png` or `image/webp`                                            |
+| `size_bytes`            | `integer`     | no   |         | 1 to 10485760 (10 MB)                                                                |
+| `created_at`            | `timestamptz` | no   | `now()` |                                                                                      |
+
+Indexes: `(organization_id, visit_id, created_at, request_id)` for the
+gallery and `(organization_id, uploaded_by_member_id)`.
+
+Only `finalize_visit_completion_photo` inserts rows, called by the upload Edge
+Function after the file is stored. Deleting a visit deletes its rows but not
+the files. Who can read and upload is in
+[rls.md](../rls.md#appointment-completion-photos).
+
 ## Behaviour (as built)
 
 Migration `jobs_visits`.
