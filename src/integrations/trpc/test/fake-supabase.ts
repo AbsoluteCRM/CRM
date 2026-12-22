@@ -7,12 +7,16 @@
 // queued for its table in `fake.results`, else `fake.result`; single() and
 // maybeSingle() unwrap an array to its first row. organization_members
 // lookups answer from `fake.memberships` using the organization_id filter.
+// A table with rows in `fake.tables` answers from those instead, applying the
+// query's gt, first order and limit, and silently cutting to `fake.maxRows`.
 
 export type FakeError = { message: string; code?: string }
 export type FakeResult = { data: unknown; error: FakeError | null }
 export type FakeCall = [string, ...Array<unknown>]
 
 export const ORG = '0198f0a0-0000-7000-8000-000000000001'
+
+type FakeRow = Record<string, unknown>
 
 const CHAIN = [
   'select',
@@ -24,6 +28,7 @@ const CHAIN = [
   'or',
   'gte',
   'lte',
+  'gt',
   'order',
   'range',
   'limit',
@@ -40,6 +45,9 @@ type State = {
   results: Partial<Record<string, Array<FakeResult>>>
   rpc: FakeResult
   calls: Array<FakeCall>
+  tables: Partial<Record<string, Array<FakeRow>>>
+  // The Data API's `max_rows`.
+  maxRows: number
 }
 
 const initial = (): State => ({
@@ -49,6 +57,8 @@ const initial = (): State => ({
   results: {},
   rpc: { data: null, error: null },
   calls: [],
+  tables: {},
+  maxRows: 1000,
 })
 
 export const fake = {
@@ -72,15 +82,35 @@ export const fake = {
 function chain(table: string) {
   const filters: Record<string, unknown> = {}
   const q: Record<string, unknown> = {}
+  const own: Array<FakeCall> = []
   for (const method of CHAIN) {
     q[method] = (...args: Array<unknown>) => {
       fake.calls.push([`${table}.${method}`, ...args])
+      own.push([method, ...args])
       if (method === 'eq') filters[String(args[0])] = args[1]
       return q
     }
   }
-  const next = (): Promise<FakeResult> =>
-    Promise.resolve(fake.results[table]?.shift() ?? fake.result)
+  const read = (rows: Array<FakeRow>): FakeResult => {
+    const argsOf = (method: string) => own.find(([m]) => m === method)?.slice(1)
+    const after = argsOf('gt')
+    const kept = after
+      ? rows.filter((row) => String(row[String(after[0])]) > String(after[1]))
+      : [...rows]
+    const column = argsOf('order')?.[0]
+    if (column !== undefined)
+      kept.sort((a, b) =>
+        String(a[String(column)]).localeCompare(String(b[String(column)])),
+      )
+    const limit = Number(argsOf('limit')?.[0] ?? fake.maxRows)
+    return { data: kept.slice(0, Math.min(limit, fake.maxRows)), error: null }
+  }
+  const next = (): Promise<FakeResult> => {
+    const rows = fake.tables[table]
+    return Promise.resolve(
+      rows ? read(rows) : (fake.results[table]?.shift() ?? fake.result),
+    )
+  }
   const one = (): Promise<FakeResult> => {
     if (table === 'organization_members') {
       const org = String(filters.organization_id)
