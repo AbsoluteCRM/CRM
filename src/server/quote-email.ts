@@ -45,7 +45,7 @@ export function generateQuoteToken() {
   return { token, tokenHash: createHash('sha256').update(token).digest('hex') }
 }
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,
     (character) =>
