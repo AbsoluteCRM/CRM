@@ -48,14 +48,14 @@ let router: ReturnType<typeof buildRouter>
 
 const meta = {
   title: 'Session/SignIn',
-  render: ({ url }) => {
-    router = buildRouter(url)
-    return <RouterProvider router={router as never} />
-  },
+  render: () => <RouterProvider router={router as never} />,
   args: { url: '/sign-in' },
   tags: ['!dev', '!autodocs'],
-  beforeEach: () => {
+  beforeEach: async ({ args }) => {
     fake = createFakeBrowserSupabase()
+    router = buildRouter(args.url)
+    // Loaded before rendering: a cold first load can outlast a query's wait.
+    await router.load()
     mocked(createSupabaseBrowserClient).mockImplementation(() => fake.client)
     return () => {
       mocked(createSupabaseBrowserClient).mockReset()
@@ -63,7 +63,7 @@ const meta = {
   },
 } satisfies Meta<{ url: string }>
 export default meta
-type Story = StoryObj<typeof meta>
+type Story = StoryObj<{ url: string }>
 
 const signIn = async () => {
   await fake.listening()
