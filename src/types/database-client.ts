@@ -1,6 +1,7 @@
 import type { Database as GeneratedDatabase } from './database'
 
-type Functions = GeneratedDatabase['public']['Functions']
+type GeneratedPublic = GeneratedDatabase['public']
+type Functions = GeneratedPublic['Functions']
 
 // The generator types RPC arguments as non-null, but these SQL arguments
 // accept null (to clear a value or leave it unset). List them here instead of
@@ -13,6 +14,12 @@ type NullableArgs = {
   review_time_off: 'p_note'
   submit_request_cart: 'p_phone' | 'p_notes'
   record_quote_delivery: 'p_message_id' | 'p_error'
+  send_quote_as: 'p_issued_ip_hash'
+  rotate_quote_token_as: 'p_issued_ip_hash'
+  portal_token_view_quote: 'p_viewer_user_id'
+  portal_token_accept_quote: 'p_session_user_id' | 'p_ip_hash' | 'p_user_agent'
+  portal_token_decline_quote: 'p_session_user_id' | 'p_reason'
+  portal_token_post_customer_message: 'p_session_user_id'
   save_route_definition: 'p_id' | 'p_revision' | 'p_crew'
   set_saved_route_override: 'p_date'
   preview_saved_route: 'p_occurrence' | 'p_crew'
@@ -39,7 +46,7 @@ type WithNullable<
 }
 
 export type Database = Omit<GeneratedDatabase, 'public'> & {
-  public: Omit<GeneratedDatabase['public'], 'Functions'> & {
+  public: Omit<GeneratedPublic, 'Functions'> & {
     Functions: Omit<Functions, keyof NullableArgs> & {
       [TFn in keyof NullableArgs]: WithNullable<TFn>
     }

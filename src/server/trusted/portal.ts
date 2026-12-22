@@ -169,6 +169,22 @@ export function hashClientIp(headers: Headers) {
 }
 
 /**
+ * Keyed hash of the caller's network for the quote approval audit trail
+ * (issued links and link approvals). Domain-separated from the request-portal
+ * rate limit, so the two hashes of one address don't match. Returns null
+ * instead of throwing when the key or X-Real-IP is missing, so an approval or
+ * send never fails on audit config, and has no local-dev fallback.
+ */
+export function auditIpHash(headers: Headers): string | null {
+  const key = env.PORTAL_IP_HMAC_KEY
+  const ip = headers.get('x-real-ip')?.trim()
+  if (!key || !ip) return null
+  return createHmac('sha256', key)
+    .update(`quote-audit:${rateLimitSubject(ip)}`)
+    .digest('hex')
+}
+
+/**
  * An IPv6 subscriber usually holds a whole /64, so the rate limit counts the
  * /64 prefix as one client. IPv4 and IPv4-mapped addresses count as-is.
  */

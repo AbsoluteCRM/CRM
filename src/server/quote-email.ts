@@ -1,5 +1,4 @@
 import '@tanstack/react-start/server-only'
-import { createHash, randomBytes } from 'node:crypto'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -38,11 +37,6 @@ export function quoteEmailConfig() {
     })
   }
   return { key, sender: sender.data, origin: origin.origin }
-}
-
-export function generateQuoteToken() {
-  const token = randomBytes(32).toString('hex')
-  return { token, tokenHash: createHash('sha256').update(token).digest('hex') }
 }
 
 function escapeHtml(value: string) {

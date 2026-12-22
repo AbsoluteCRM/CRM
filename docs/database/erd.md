@@ -30,6 +30,7 @@ erDiagram
     quotes |o--o| jobs : "converts to"
     quotes ||--o{ quote_share_tokens : "magic links"
     quotes ||--o{ quote_messages : "conversation"
+    quotes ||--o| quote_approval_networks : "approved from"
     properties ||--o{ jobs : "work at"
     jobs ||--o{ visits : materializes
 
@@ -150,6 +151,14 @@ erDiagram
         integer revision
         quote_status status
         bigint total_cents
+        quote_approval_channel approved_via
+        text approval_note
+        boolean approval_staff_session
+        boolean approval_same_network
+    }
+    quote_approval_networks {
+        uuid quote_id PK
+        text ip_hash
     }
     quote_share_tokens {
         uuid id PK
@@ -158,6 +167,9 @@ erDiagram
         timestamptz expires_at
         timestamptz revoked_at
         quote_delivery_status delivery_status
+        uuid issued_by FK
+        text recipient_email
+        text issued_ip_hash
     }
     quote_messages {
         uuid id PK
