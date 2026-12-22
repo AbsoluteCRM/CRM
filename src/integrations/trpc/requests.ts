@@ -1,12 +1,14 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { parseCompanySettings } from '#/integrations/settings/schema'
 import {
   getPortal,
   hashClientIp,
   submitRequest,
   verifyCaptcha,
 } from '#/server/trusted/portal'
+import { requestAlertConfig } from '#/server/trusted/request-alerts'
 import { dbError, notFound } from './errors'
 import { publicProcedure, requireOrgPermission } from './init'
 import { addressInput } from './properties'
@@ -91,6 +93,55 @@ const REQUEST_COLUMNS =
 const minutes = z.number().int().min(1).max(1440)
 
 export const requestsRouter = {
+  /** The company switch, the caller's own switch, and whether this server sends. */
+  alertSettings: manageRequests.query(async ({ ctx }) => {
+    const org = await ctx.supabase
+      .from('organizations')
+      .select('settings')
+      .eq('id', ctx.organizationId)
+      .maybeSingle()
+    if (org.error) throw dbError(org.error)
+    if (!org.data) throw notFound('Organization')
+    const optIn = await ctx.supabase
+      .from('request_alert_opt_ins')
+      .select('member_id')
+      .eq('organization_id', ctx.organizationId)
+      .eq('member_id', ctx.memberId)
+      .maybeSingle()
+    if (optIn.error) throw dbError(optIn.error)
+    return {
+      companyEnabled: parseCompanySettings(org.data.settings).request_alerts
+        .enabled,
+      enabled: optIn.data !== null,
+      sending: requestAlertConfig() !== null,
+    }
+  }),
+
+  setAlerts: manageRequests
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const table = ctx.supabase.from('request_alert_opt_ins')
+      // Turning on twice keeps the first row, and so its alerted_through.
+      const { error } = input.enabled
+        ? await table.upsert(
+            {
+              organization_id: ctx.organizationId,
+              member_id: ctx.memberId,
+              user_id: ctx.user.id,
+            },
+            {
+              onConflict: 'organization_id,member_id,user_id',
+              ignoreDuplicates: true,
+            },
+          )
+        : await table
+            .delete()
+            .eq('organization_id', ctx.organizationId)
+            .eq('member_id', ctx.memberId)
+      if (error) throw dbError(error)
+      return { enabled: input.enabled }
+    }),
+
   linkedJob: manageRequests
     .input(z.object({ quoteId: z.uuid() }))
     .query(async ({ ctx, input }) => {
