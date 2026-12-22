@@ -1,34 +1,7 @@
 import type { Database as GeneratedDatabase } from './database'
-import type {
-  PendingFunctions,
-  PendingQuoteColumns,
-  PendingQuoteShareTokenColumns,
-  QuoteApprovalChannel,
-} from './database-pending'
 
 type GeneratedPublic = GeneratedDatabase['public']
-type GeneratedTables = GeneratedPublic['Tables']
-
-// Adds columns from database-pending.ts to a generated table. Removed with
-// that file once the types are regenerated.
-type WithColumns<
-  TTable extends { Row: object; Insert: object; Update: object },
-  TColumns,
-> = Omit<TTable, 'Row' | 'Insert' | 'Update'> & {
-  Row: TTable['Row'] & TColumns
-  Insert: TTable['Insert'] & Partial<TColumns>
-  Update: TTable['Update'] & Partial<TColumns>
-}
-
-type Tables = Omit<GeneratedTables, 'quotes' | 'quote_share_tokens'> & {
-  quotes: WithColumns<GeneratedTables['quotes'], PendingQuoteColumns>
-  quote_share_tokens: WithColumns<
-    GeneratedTables['quote_share_tokens'],
-    PendingQuoteShareTokenColumns
-  >
-}
-
-type Functions = GeneratedPublic['Functions'] & PendingFunctions
+type Functions = GeneratedPublic['Functions']
 
 // The generator types RPC arguments as non-null, but these SQL arguments
 // accept null (to clear a value or leave it unset). List them here instead of
@@ -73,11 +46,7 @@ type WithNullable<
 }
 
 export type Database = Omit<GeneratedDatabase, 'public'> & {
-  public: Omit<GeneratedPublic, 'Tables' | 'Functions' | 'Enums'> & {
-    Tables: Tables
-    Enums: GeneratedPublic['Enums'] & {
-      quote_approval_channel: QuoteApprovalChannel
-    }
+  public: Omit<GeneratedPublic, 'Functions'> & {
     Functions: Omit<Functions, keyof NullableArgs> & {
       [TFn in keyof NullableArgs]: WithNullable<TFn>
     }

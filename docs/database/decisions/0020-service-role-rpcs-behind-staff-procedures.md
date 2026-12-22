@@ -5,7 +5,7 @@
 - **Date**: 2026-12-11
 - **Amends**: [0009](0009-supabase-js-data-access.md) (its rule that user
   requests go through the per-request client, under RLS)
-- **Plan**: [quote-approval-guard.md](../../plans/quote-approval-guard.md)
+- **Plan**: [quote-approval-guard.md](../../plans/archive/quote-approval-guard.md)
   (security sweep M4)
 
 ## Context

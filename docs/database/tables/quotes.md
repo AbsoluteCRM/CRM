@@ -57,7 +57,7 @@ null for a link approval).
 | `approved_at`            | `timestamptz`            | yes  |              | Set by trigger                                                                                |
 | `approved_by_user_id`    | `uuid`                   | yes  |              | FK → `auth.users`: the staff member who recorded a phone approval; null for a link approval   |
 | `declined_reason`        | `text`                   | yes  |              |                                                                                               |
-| `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261222000000`)      |
+| `approved_via`           | `quote_approval_channel` | yes  |              | How it was approved. Null for approvals made before approval tracking (`20261222031954`)      |
 | `approval_note`          | `text`                   | yes  |              | Phone approvals: staff note (who approved, when), 1 to 500 characters after trimming          |
 | `approval_user_agent`    | `text`                   | yes  |              | Link approvals: the approver's user agent, at most 256 characters                             |
 | `approval_staff_session` | `boolean`                | yes  |              | Link approvals: the browser was signed in to an invited or disabled member of this company    |
@@ -358,7 +358,7 @@ For signed-in portal users. All are `security definer`, limited to
 `approve_quote` and `decline_quote` also sync the linked request's status.
 
 **`approve_quote` and `decline_quote` are disabled until issue #46.** Since
-`20261222000000_quote_approval_guard`, no API role can execute them (bodies
+`20261222031954_quote_approval_guard`, no API role can execute them (bodies
 unchanged): a dispatcher could add a second account they control as a portal
 user and approve as it. Issue #46 must add the staff refusal,
 `approved_via = 'customer_account'` and an audit trail before granting them
