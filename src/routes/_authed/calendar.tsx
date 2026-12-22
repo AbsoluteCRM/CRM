@@ -2,18 +2,10 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { CalendarPlus } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
-import type {
-  DayRoute,
-  RouteStop,
-  StopStatus,
-  StopUpdate,
-} from '#/components/calendar/types'
+import type { CalendarDay, StopUpdate } from '#/components/calendar/types'
+import { stopStatus } from '#/components/calendar/visit'
 import { useRole } from '#/integrations/organization/use-role'
-import {
-  serviceNames,
-  useJobBoard,
-  useJobMutations,
-} from '#/integrations/jobs/jobs'
+import { useJobBoard, useJobMutations } from '#/integrations/jobs/jobs'
 import type { JobBoard, JobRow } from '#/integrations/jobs/jobs'
 import { WeekCalendar } from '#/components/calendar/WeekCalendar'
 import {
@@ -34,15 +26,6 @@ export const Route = createFileRoute('/_authed/calendar')({
   component: RouteComponent,
 })
 
-const UNASSIGNED = { id: 'unassigned', name: 'Unassigned', color: '#a3ab9c' }
-const DEFAULT_CREW_COLOR = '#2f7350'
-
-function toStopStatus(status: JobRow['status']): StopStatus {
-  if (status === 'completed') return 'completed'
-  if (status === 'in_progress') return 'in-progress'
-  return 'scheduled'
-}
-
 /** Visits that belong on a day's routes: not cancelled, skipped or missed. */
 const onRoute = (r: JobRow) =>
   r.status !== 'cancelled' && r.status !== 'skipped' && r.status !== 'no_show'
@@ -52,37 +35,15 @@ function weekRoutes(
   board: JobBoard | undefined,
   loadedWeek: string,
   anchor: Date,
-): Array<DayRoute> {
+): Array<CalendarDay> {
   const monday = startOfWeek(toISODate(anchor))
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i)
-    if (!board || monday !== loadedWeek) return { date, stops: [] }
-    const stops = board.rows
-      .filter((r) => r.date === date && onRoute(r))
-      .map((r): RouteStop => {
-        const crew = board.crews.find((c) => c.id === r.crewId)
-        return {
-          id: r.id,
-          time: r.start,
-          customer: r.clientName,
-          address: [r.address, r.city, r.region, 'Canada']
-            .filter(Boolean)
-            .join(', '),
-          jobType: serviceNames(r),
-          status: toStopStatus(r.status),
-          durationMinutes: r.durationMinutes,
-          notes: r.notes || undefined,
-          location: r.location,
-          crew: crew
-            ? {
-                id: crew.id,
-                name: crew.name,
-                color: crew.color ?? DEFAULT_CREW_COLOR,
-              }
-            : UNASSIGNED,
-        }
-      })
-    return { date, stops }
+    if (!board || monday !== loadedWeek) return { date, visits: [] }
+    return {
+      date,
+      visits: board.rows.filter((r) => r.date === date && onRoute(r)),
+    }
   })
 }
 
@@ -103,8 +64,8 @@ function RouteComponent() {
   )
 
   /** Saves an "Update" from a stop card to the visit. */
-  const updateStop = async (stop: RouteStop, u: StopUpdate) => {
-    const row = data?.rows.find((r) => r.id === stop.id)
+  const updateStop = async (job: JobRow, u: StopUpdate) => {
+    const row = data?.rows.find((r) => r.id === job.id)
     if (!row) return false
     if (manage) {
       const change: {
@@ -124,7 +85,7 @@ function RouteComponent() {
         if (!(await jobs.updateNotes(row.jobId, u.notes))) return false
       }
     }
-    if (u.status !== toStopStatus(row.status)) {
+    if (u.status !== stopStatus(row.status)) {
       // Completing from the calendar never writes or blanks completion notes.
       if (u.status === 'completed') return jobs.complete(row.id)
       if (u.status === 'in-progress') return jobs.start(row.id)
@@ -166,6 +127,7 @@ function RouteComponent() {
       )}
       <WeekCalendar
         depot={data?.crews.find((c) => c.yard)?.yard ?? null}
+        crews={data?.crews ?? []}
         getWeekRoutes={getWeekRoutes}
         onWeekChange={(anchor) => setWeek(startOfWeek(toISODate(anchor)))}
         onUpdateStop={updateStop}
