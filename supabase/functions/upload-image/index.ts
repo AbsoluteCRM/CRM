@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { AwsClient } from 'aws4fetch'
 import { corsHeaders, createUploadHandler } from './handler.ts'
+import type { UploadConfig } from './validation.ts'
 import { readEnvironmentUploadConfig } from './configuration.ts'
 
 const options = {
@@ -16,6 +17,21 @@ const caller = (jwt: string) =>
     Deno.env.get('SUPABASE_ANON_KEY')!,
     { ...options, global: { headers: { Authorization: `Bearer ${jwt}` } } },
   )
+
+async function writeR2(config: UploadConfig, key: string, init: RequestInit) {
+  const client = new AwsClient({
+    accessKeyId: config.r2_access_key_id,
+    secretAccessKey: config.r2_secret_access_key,
+    region: 'auto',
+    service: 's3',
+    retries: 0,
+  })
+  const request = await client.sign(
+    `https://${config.r2_account_id}.r2.cloudflarestorage.com/${config.r2_bucket_name}/${key}`,
+    init,
+  )
+  return await fetch(request, { signal: init.signal, redirect: 'error' })
+}
 
 const handler = createUploadHandler({
   async authenticate(jwt) {
@@ -41,26 +57,26 @@ const handler = createUploadHandler({
     }
   },
   async put(config, key, file, cacheControl, signal) {
-    const client = new AwsClient({
-      accessKeyId: config.r2_access_key_id,
-      secretAccessKey: config.r2_secret_access_key,
-      region: 'auto',
-      service: 's3',
-      retries: 0,
+    return await writeR2(config, key, {
+      method: 'PUT',
+      body: file,
+      signal,
+      headers: { 'Content-Type': file.type, 'Cache-Control': cacheControl },
     })
-    const request = await client.sign(
-      `https://${config.r2_account_id}.r2.cloudflarestorage.com/${config.r2_bucket_name}/${key}`,
-      {
-        method: 'PUT',
-        body: file,
-        signal,
-        headers: { 'Content-Type': file.type, 'Cache-Control': cacheControl },
-      },
+  },
+  async finalize(input) {
+    const client = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      options,
     )
-    return await fetch(request, { signal, redirect: 'error' })
+    return await client.rpc('finalize_visit_completion_photo', input)
+  },
+  async remove(config, key, signal) {
+    return await writeR2(config, key, { method: 'DELETE', signal })
   },
   randomUUID: () => crypto.randomUUID(),
-  log: (event) => console.error(JSON.stringify({ event })),
+  log: (event, attempt) => console.error(JSON.stringify({ event, ...attempt })),
 })
 
 Deno.serve((request) => {

@@ -67,7 +67,7 @@ const routeFields = 'id, name, revision, default_crew_id'
 const scheduleFields =
   'saved_route_schedules(cadence, weekdays, month_day, start_date, end_date, publish_mode, lead_days)'
 const jobFields =
-  'id, route_frequency, rrule, kind, title, number, status, clients(display_name), properties(address_line1, city), job_line_items(position, description, services(name))'
+  'id, route_frequency, rrule, kind, title, number, status, clients(display_name), properties(address_line1, city, latitude, longitude), job_line_items(position, description, services(name))'
 const jobOption = z.object({
   frequency: z.string().nullish(),
   alternate: z.boolean().optional(),
@@ -79,6 +79,8 @@ const jobOption = z.object({
   clientName: z.string().nullable(),
   address: z.string().nullable(),
   city: z.string().nullable(),
+  latitude: z.number().nullish(),
+  longitude: z.number().nullish(),
   serviceNames: z.array(z.string()),
   status: z.enum(['active', 'on_hold', 'completed', 'cancelled']),
 })
@@ -117,7 +119,12 @@ function readJob(row: {
   number: string
   status: JobOption['status']
   clients: { display_name: string } | null
-  properties: { address_line1: string; city: string } | null
+  properties: {
+    address_line1: string
+    city: string
+    latitude: number | null
+    longitude: number | null
+  } | null
   job_line_items: Array<{
     position: number
     description: string
@@ -151,6 +158,8 @@ function readJob(row: {
     clientName: row.clients?.display_name ?? null,
     address: row.properties?.address_line1 ?? null,
     city: row.properties?.city ?? null,
+    latitude: row.properties?.latitude ?? null,
+    longitude: row.properties?.longitude ?? null,
     serviceNames: [...row.job_line_items]
       .sort((a, b) => a.position - b.position)
       .map((line) => line.services?.name ?? line.description),

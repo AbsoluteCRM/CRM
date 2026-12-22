@@ -1,9 +1,12 @@
 See the [design record README](../design/README.md) for the visual system and screen-spec conventions.
 
-| Screen                               | Route                                         | What it shows                                                                        |
-| ------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Route Builder                        | `/route-builder`                              | The day's real routes, the scheduled visits not yet routed, and a map of every route |
-| Automatic publication and run review | `/route-builder?view=saved` and `?view=month` | Publication windows and individual run actions                                       |
+| Screen                               | Route                                                                | What it shows                                                                        |
+| ------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Route Builder                        | `/route-builder`                                                     | The day's real routes, the scheduled visits not yet routed, and a map of every route |
+| Saved routes                         | `/route-builder?view=saved`                                          | Search and manage saved routes                                                       |
+| Saved route management               | `/route-builder/saved/$savedRouteId`                                 | Stops, map, route calendar and settings                                              |
+| Month and deployment review          | `/route-builder?view=month`                                          | All routes and links to deployment review                                            |
+| Automatic publication and run review | `/route-builder/saved/$savedRouteId` and `/route-builder?view=month` | Publication windows and individual run actions                                       |
 
 ## Route Builder
 
@@ -113,27 +116,45 @@ See the [design record README](../design/README.md) for the visual system and sc
 
 ## Saved routes
 
-<img src="shots/saved-routes-desktop.png" alt="Saved Routes with standing snow and recurring lawn definitions and Deploy actions" width="690">
+<img src="shots/saved-routes-desktop.png" alt="Saved routes with recurring and as-needed work and links to Manage and Deploy" width="690">
+<img src="shots/saved-routes-phone.png" alt="Saved routes on a phone" width="300">
 
 - **Route** `/route-builder?view=saved`.
 - **Roles** Owners, admins, and dispatchers.
-- **Layout** The view tabs switch between Day, Saved routes, and Month. Saved routes lists named definitions with All, As needed, and Recurring filters. The editor holds the route name, optional crew hint, optional schedule, and ordered service jobs. Dispatch can create a standing or recurring service job from an existing customer, property, and catalog service while editing.
+- **Layout** The view tabs switch between Day, Saved routes, and Month. Saved routes lists named definitions with All, As needed, and Recurring filters. Manage opens the route page. The editor holds the route name, optional crew hint, optional schedule, and ordered service jobs. Dispatch can create a standing or recurring service job from an existing customer, property, and catalog service while editing.
 - **Interactions** Reorder or remove selected jobs in the editor, then save. An as-needed route can be deployed from the list. Recurring definitions also appear as projections in Month. Archiving removes the definition from the active list and keeps past deployments.
 - **States** Loading, no definitions, no matching job, validation error, stale edit, and pending save.
 - **Data** Office-scoped saved-route queries and mutations on `routes`, plus `jobs.createServiceJob`.
 - **Origin** [Reusable route deployment plan](../plans/archive/reusable-route-deployments.md).
 
+## Saved route management
+
+<img src="shots/manage-stops-desktop.png" alt="Ordered stops beside the route map" width="690">
+<img src="shots/manage-stops-phone.png" alt="Route stops on a phone" width="300">
+<img src="shots/manage-calendar-desktop.png" alt="One route's December calendar with populated and projected dates" width="690">
+<img src="shots/manage-calendar-phone.png" alt="Single route calendar and day selection on a phone" width="300">
+
+- **Route** `/route-builder/saved/$savedRouteId`. Use `new` to start a route.
+- **Roles** Owners, admins and dispatchers can manage routes.
+- **Layout** Stops pairs an ordered job list with a numbered map. Calendar shows one route at a time. Settings holds the route name, default crew, schedule and publication options.
+- **States** The draft survives tab changes. A new route needs a first save before it can have runs. Stops without coordinates keep their numbers in the list. Loading, unavailable routes, failed reads and conflicting updates have separate feedback.
+- **Interactions** Select a stop to find it on the map. Reordering updates the numbers before save. In Calendar, select a day to inspect runs and available actions. A moved run appears on its service day with its original date. Review deployment on the page before opening the daily board.
+- **Data** `routes.savedDetail` and `routes.savedJobOptions` include property coordinates. The editor uses `routes.saveDefinition`, `routes.archiveDefinition`, `jobs.createServiceJob`, `routes.conversionPreview` and `routes.deploymentOutlook`. Calendar and deployment use the procedures below.
+- **Origin** Built without a mock. Populated examples use browser fixtures in the signed-in app because the seeded workspace had no saved routes.
+- **Code** `src/routes/_authed/route-builder_.saved.$savedRouteId.tsx` and `src/components/route-builder/`.
+
 ## Month and deployment review
 
-<img src="shots/route-month-desktop.png" alt="Route Builder month view with projected lawn work and a published snow route" width="690">
+<img src="shots/route-month-desktop.png" alt="Route Builder month view with projected and published runs" width="690">
 
 <img src="shots/route-month-phone.png" alt="Route calendar and selected day agenda on a phone" width="300">
 
-<img src="shots/deploy-saved-route-desktop.png" alt="Deployment preview for a snow route showing the date, crew and visit to create" width="690">
+<img src="shots/deploy-saved-route-desktop.png" alt="Deployment preview for a snow route showing the date, crew and visits to create" width="690">
+<img src="shots/deploy-saved-route-phone.png" alt="Deployment review on a phone" width="300">
 
 - **Route** `/route-builder?view=month`. The daily board still opens from date and visit links.
 - **Roles** Owners, admins, and dispatchers.
-- **Layout** Month navigation opens calendar cells with projected runs and existing daily routes. A projected run can be deployed, skipped, or moved once. A deployment review shows the date, crew, regional coverage, and the status of each stop.
+- **Layout** Month navigation opens calendar cells with projected runs and existing daily routes. A projected run can be deployed, skipped, or moved once. Deployment review opens on the management page and shows the date, crew, regional coverage, and the status of each stop.
 - **Interactions** Choose a suggested crew or select another one. Review which visits will be created, moved, reused, or already attached. Deploy adds the reviewed stops to the crew's daily route. If the route is already published, confirm that the crew will see the additions immediately. New daily routes open as drafts for review and publication.
 - **States** Projections, skipped, already covered, draft, published, in progress, completed, changed assignments, unresolved stops, and stale previews.
 - **Data** `routes.deploymentMonth`, `routes.setOccurrenceOverride`, `routes.previewDeployment`, and `routes.deployDefinition`.
@@ -142,11 +163,11 @@ See the [design record README](../design/README.md) for the visual system and sc
 ## Automatic publication and run review
 
 <img src="shots/automatic-publication-desktop.png" alt="Saved route schedule showing the publication options and affected dates" width="620">
-<img src="shots/automatic-publication-phone.png" alt="Publication settings and crew notice in the narrow saved route editor" width="240">
+<img src="shots/automatic-publication-phone.png" alt="Saved route settings on a phone" width="240">
 
-- **Route** `/route-builder?view=saved` and `/route-builder?view=month`.
+- **Route** `/route-builder/saved/$savedRouteId` and `/route-builder?view=month`.
 - **Roles** Owners, admins and dispatchers.
-- **Layout** Saved route cards show the publication mode. Recurring schedules add a Publication selector below the cadence controls. The editor shows the assigned crew and inclusive publication window above the ordered stops.
+- **Layout** Saved route cards show the publication mode. Recurring schedules add a Publication selector below the cadence controls. Settings shows the assigned crew and publication window.
 - **States** Manual by default. Full publication requires an end date. Rolling publication accepts 0–365 days ahead. Both automatic options require an active default crew. Month refreshes while open and shows queued, held, failed, empty and published runs. A failed progress request has its own retry action.
 - **Interactions** Saving queues eligible runs. Crews see published stops immediately. The agenda flags days that need review. Resolve a conflict on the daily board and retry publication, or deploy manually. Select a scheduled run for recurring service. Use Move projected run to change the service day. Add one-time work through the Jobs backlog. For a future published run, confirm a move, skip or removal of selected stops. Removed visits are skipped. Shared or edited stops require review.
 - **Data** `routes.savedDetail`, `routes.saveDefinition`, `routes.runOutcomes`, `routes.retryRun`, `routes.publishedStops`, `routes.editPublishedRun`, `routes.previewDeployment`, `routes.deployDefinition` and `jobs.createServiceJob`.
@@ -165,6 +186,8 @@ to each month independently.
 Unassigned jobs show frequency and compatibility. Biweekly jobs on weekly routes can start on the alternate week. Removing a job or archiving releases its assignment and leaves published days intact.
 
 Review schedule lists automatic runs and dates outside each agreement. Confirm each job’s listed exceptions before saving. A manual deployment requests consent for that day only. For a standalone recurring job the review lists visits to reuse or retire. Resolve protected visits before confirming conversion.
+
+Earlier editor examples for reference
 
 [Editor](shots/recurring-editor.png) · [Deployment outlook](shots/recurring-outlook.png) · [Agreement warning](shots/recurring-warning.png) · [Phone](shots/recurring-outlook-phone.png)
 
