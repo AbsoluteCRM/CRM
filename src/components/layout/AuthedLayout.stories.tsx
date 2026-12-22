@@ -134,6 +134,9 @@ export const SignedOutRedirects: Story = {
     fake.emit('INITIAL_SESSION', null)
     await screen.findByText('Public page /sign-in')
     await expect(router.state.location.pathname).toBe('/sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
     await expect(privatePage).not.toHaveBeenCalled()
     await expect(operations).not.toHaveBeenCalled()
   },
