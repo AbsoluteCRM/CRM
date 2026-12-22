@@ -1,0 +1,196 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { createTRPCClient } from '@trpc/client'
+import { observable } from '@trpc/server/observable'
+import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
+import type { Meta, StoryObj } from '@storybook/tanstack-react'
+
+import { AuthProvider } from '#/integrations/auth/context'
+import { OrganizationProvider } from '#/integrations/organization/context'
+import { TRPCProvider } from '#/integrations/trpc/react'
+import { createSupabaseBrowserClient } from '#/lib/supabase/client'
+import { Route as AuthedRoute } from '#/routes/_authed'
+import {
+  createFakeBrowserSupabase,
+  fakeUser,
+  membership,
+} from '#/test/fake-browser-supabase'
+import type { TRPCRouter } from '#/integrations/trpc/router'
+
+let fake = createFakeBrowserSupabase()
+const operations = fn()
+const privatePage = fn()
+
+/** The real guard around one private page, on a router in memory. */
+function buildRouter() {
+  const root = createRootRoute({ component: Outlet })
+  const authed = createRoute({
+    id: '_authed',
+    getParentRoute: () => root,
+    component: AuthedRoute.options.component,
+  })
+  const clients = createRoute({
+    path: '/clients',
+    getParentRoute: () => authed,
+    component: () => {
+      privatePage()
+      return <p>Private clients</p>
+    },
+  })
+  const publicPage = (path: string) =>
+    createRoute({
+      path,
+      getParentRoute: () => root,
+      component: () => <p>Public page {path}</p>,
+    })
+  authed.addChildren([clients])
+  root.addChildren([authed, publicPage('/sign-in'), publicPage('/')])
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  // Records each call and never answers.
+  const trpc = createTRPCClient<TRPCRouter>({
+    links: [
+      () =>
+        ({ op }) =>
+          observable(() => {
+            operations(op.path)
+          }),
+    ],
+  })
+  return createRouter({
+    routeTree: root,
+    history: createMemoryHistory({ initialEntries: ['/clients?id=7'] }),
+    Wrap: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <TRPCProvider trpcClient={trpc} queryClient={queryClient}>
+          <AuthProvider>
+            <OrganizationProvider>{children}</OrganizationProvider>
+          </AuthProvider>
+        </TRPCProvider>
+      </QueryClientProvider>
+    ),
+  })
+}
+let router: ReturnType<typeof buildRouter>
+
+const meta = {
+  title: 'Session/AuthedLayout',
+  render: () => <RouterProvider router={router as never} />,
+  tags: ['!dev', '!autodocs'],
+  beforeEach: async () => {
+    fake = createFakeBrowserSupabase()
+    operations.mockClear()
+    privatePage.mockClear()
+    window.localStorage.clear()
+    router = buildRouter()
+    await router.load()
+    mocked(createSupabaseBrowserClient).mockImplementation(() => fake.client)
+    return () => {
+      mocked(createSupabaseBrowserClient).mockReset()
+    }
+  },
+} satisfies Meta
+export default meta
+type Story = StoryObj<typeof meta>
+
+const navigation = () => screen.queryByRole('navigation', { name: 'Main' })
+
+const signedIn = async () => {
+  await fake.listening()
+  fake.emit('INITIAL_SESSION', fakeUser('u1'))
+  await screen.findByText('Private clients')
+  await waitFor(() => expect(fake.loads).toHaveLength(1))
+  fake.loads[0].resolve({ data: [membership('a')], error: null })
+  await waitFor(() =>
+    expect(screen.getByRole('banner')).toHaveTextContent('Org a'),
+  )
+}
+
+export const LoadingShowsNothingPrivate: Story = {
+  play: async () => {
+    await fake.listening()
+    await expect(await screen.findByRole('status')).toHaveTextContent(
+      'Loading…',
+    )
+    await expect(screen.queryByRole('banner')).toBeNull()
+    await expect(navigation()).toBeNull()
+    await expect(privatePage).not.toHaveBeenCalled()
+    await expect(operations).not.toHaveBeenCalled()
+    await expect(router.state.location.pathname).toBe('/clients')
+  },
+}
+
+export const SignedOutRedirects: Story = {
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.pathname).toBe('/sign-in')
+    await expect(privatePage).not.toHaveBeenCalled()
+    await expect(operations).not.toHaveBeenCalled()
+  },
+}
+
+export const SignedInRenders: Story = {
+  play: async () => {
+    await signedIn()
+    await expect(screen.getByRole('banner')).toBeInTheDocument()
+    await expect(navigation()).toBeInTheDocument()
+    await expect(screen.getByText('Private clients')).toBeInTheDocument()
+    await expect(router.state.location.href).toBe('/clients?id=7')
+  },
+}
+
+export const SessionEndsWhileMounted: Story = {
+  play: async () => {
+    await signedIn()
+    // As sent when another tab signs out.
+    fake.emit('SIGNED_OUT', null)
+    await screen.findByText('Public page /sign-in')
+    await expect(screen.queryByText('Private clients')).toBeNull()
+    await expect(router.state.location.pathname).toBe('/sign-in')
+  },
+}
+
+export const SignOutFromMenu: Story = {
+  play: async () => {
+    await signedIn()
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: /sign out/i }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByText('Private clients')).toBeNull(),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).not.toBe('/clients'),
+    )
+    await expect(screen.queryByRole('banner')).toBeNull()
+    await expect(navigation()).toBeNull()
+  },
+}
+
+export const SessionRefreshKeepsPage: Story = {
+  play: async () => {
+    await signedIn()
+    const page = screen.getByText('Private clients')
+    fake.emit('TOKEN_REFRESHED', {
+      ...fakeUser('u1'),
+      email: 'new@example.com',
+    })
+    // The menu shows the new email once the refresh has rendered.
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    await screen.findAllByText('new@example.com')
+    await expect(screen.getByText('Private clients')).toBe(page)
+    await expect(fake.loads).toHaveLength(1)
+    await expect(router.state.location.href).toBe('/clients?id=7')
+  },
+}
