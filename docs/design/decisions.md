@@ -286,3 +286,36 @@ Agent defaults, which Eric may veto on the boards:
   appears. The header shows the switch, so there is no message.
 - **D7**: a link to a company the person isn't in says "You're not a member of
   this company", with a button to their own requests.
+
+## 2026-12-21 — Bulk address upload
+
+Eric's answers for [bulk routes, part 1](../plans/bulk-routing.md):
+
+- The app detects what each column is, shows a preview, and lets the user fix
+  it before anything is saved.
+- The separator is a "better guess plus a picker", because no guess is right
+  for every file.
+- Duplicates are kept and flagged, and a list holds up to 1,000 stops.
+
+Agent defaults, which Eric may veto on the boards
+([Bulk routes](../bulk-routes/ui.md)):
+
+- **D1**: an exception to [principle 4](principles.md): **Import** stays in view
+  but disabled, with its reason beside it. Hiding it would leave the user with
+  a preview and no way to see what is missing.
+- **D2**: Import sits in a bar that stays at the bottom, because the preview is
+  longer than the screen.
+- **D3**: Separator, Sheet and "First row is a header" sit with the file and not
+  with the list's details, because they change what the table shows.
+- **D4**: Result comes right after the row number in the preview, and Status in
+  the saved list. At the far right, a wide file or a phone would hide why a row
+  can't be used.
+- **D5**: until there is an Address column, and for a file over a limit, there
+  are no results or counts, because they would be wrong or say nothing.
+- **D6**: changing the sheet detects the columns again. Turning the header row
+  off keeps them, because the columns still line up.
+- **D7**: everything on the page is disabled while the import starts, so what is
+  on screen is what gets saved.
+- **D8**: choosing another file keeps a typed name, the date, the country and
+  the defaults, because it is usually a corrected copy of the same list.
+- **D9**: an unfinished list shows "200 of 300" under Stops.

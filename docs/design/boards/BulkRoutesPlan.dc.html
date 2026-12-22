@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>One bulk route</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <sc-if value="{{ gone }}" hint-placeholder-val="{{ false }}"
+        ><dc-import
+          name="BulkRoutes"
+          theme="{{ theme }}"
+          phone="{{ phone }}"
+          deleted="{{ planId }}"
+          hint-size="1440px,900px"
+        ></dc-import></sc-if
+      ><sc-if value="{{ here }}" hint-placeholder-val="{{ true }}"
+        ><div data-theme="{{ theme }}" class="flex h-screen font-sans">
+          <dc-import
+            name="AppHeader"
+            theme="{{ theme }}"
+            role="{{ role }}"
+            person="{{ person }}"
+            hint-size="100%,64px"
+          ></dc-import>
+          <dc-import
+            name="AppRail"
+            theme="{{ theme }}"
+            role="{{ role }}"
+            active="bulk-routes"
+            hint-size="76px,100%"
+          ></dc-import>
+          <div class="w-[76px] shrink-0" aria-hidden="true"></div>
+          <div
+            class="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]"
+          >
+            <div
+              class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8"
+            >
+              <header
+                class="mb-6 flex flex-wrap items-end justify-between gap-4"
+              >
+                <div class="min-w-0">
+                  <p
+                    class="mb-1.5 text-[11px] font-bold tracking-[0.16em] text-(--leaf-600) uppercase"
+                  >
+                    Operations
+                  </p>
+                  <h1
+                    class="crm-display text-[30px] leading-tight font-semibold text-(--ink) sm:text-[36px]"
+                  >
+                    {{ planTitle }}
+                  </h1>
+                  <p class="mt-1.5 max-w-2xl text-sm text-(--ink-2)">
+                    {{ date }}
+                  </p>
+                </div>
+                <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"
+                  ><div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick="{{ askDelete }}"
+                      class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--clay-100) text-(--clay) hover:bg-[#f6d6c8] h-10 px-4 text-sm gap-2"
+                    >
+                      <span
+                        class="icon i-trash-2 size-4"
+                        aria-hidden="true"
+                      ></span
+                      >Delete
+                    </button>
+                  </div></sc-if
+                >
+              </header>
+              <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"
+                ><p
+                  role="status"
+                  class="py-20 text-center text-sm text-(--ink-3)"
+                >
+                  Loading list…
+                </p></sc-if
+              ><sc-if
+                value="{{ loadFailed }}"
+                hint-placeholder-val="{{ false }}"
+                ><div
+                  role="alert"
+                  class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100)"
+                >
+                  <span
+                    class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                    aria-hidden="true"
+                  ></span>
+                  <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                    <div class="font-semibold">Couldn’t load this list</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick="{{ retry }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                  >
+                    Retry
+                  </button>
+                </div></sc-if
+              ><sc-if value="{{ notFound }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                >
+                  <div
+                    class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                  >
+                    <div
+                      class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                    >
+                      <span
+                        class="icon i-truck size-6"
+                        aria-hidden="true"
+                      ></span>
+                    </div>
+                    <h3 class="text-base font-bold text-(--ink)">
+                      List not found
+                    </h3>
+                    <div class="mt-5">
+                      <a
+                        href="{{ listHref }}"
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                        >Go to bulk routes</a
+                      >
+                    </div>
+                  </div>
+                </div></sc-if
+              ><sc-if
+                value="{{ incomplete }}"
+                hint-placeholder-val="{{ false }}"
+                ><div
+                  role="alert"
+                  class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#efd9a1] bg-(--sun-100) mb-5"
+                >
+                  <span
+                    class="icon i-triangle-alert mt-0.5 size-4 text-(--sun)"
+                    aria-hidden="true"
+                  ></span>
+                  <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                    <div class="font-semibold">
+                      Import incomplete: {{ total }} of {{ rowTotal }} rows were
+                      saved. Delete this list and upload the file again.
+                    </div>
+                  </div>
+                </div></sc-if
+              ><sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"
+                ><div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                >
+                  <div class="border-b border-(--line) p-4">
+                    <div class="crm-scroll max-w-full overflow-x-auto">
+                      <div
+                        role="tablist"
+                        class="inline-flex rounded-full border border-(--line) bg-(--paper) p-1"
+                      >
+                        <sc-for
+                          list="{{ filters }}"
+                          as="f"
+                          hint-placeholder-count="3"
+                          ><button
+                            type="button"
+                            role="tab"
+                            aria-selected="{{ f.active }}"
+                            onClick="{{ f.pick }}"
+                            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors sm:px-4 {{ f.box }}"
+                          >
+                            {{ f.label }}<sc-if
+                              value="{{ f.counted }}"
+                              hint-placeholder-val="{{ true }}"
+                              ><span
+                                class="rounded-full px-1.5 text-[11px] leading-4 {{ f.pill }}"
+                                >{{ f.count }}</span
+                              ></sc-if
+                            >
+                          </button></sc-for
+                        >
+                      </div>
+                    </div>
+                  </div>
+                  <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}"
+                    ><div class="crm-scroll overflow-x-auto">
+                      <table class="w-full min-w-[1080px] text-left text-sm">
+                        <thead>
+                          <tr
+                            class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                          >
+                            <th scope="col" class="px-5 py-3">Row</th>
+                            <th scope="col" class="px-3 py-3">Status</th>
+                            <th scope="col" class="px-3 py-3">Address</th>
+                            <th scope="col" class="px-3 py-3">City</th>
+                            <th scope="col" class="px-3 py-3">Province</th>
+                            <th scope="col" class="px-3 py-3">Postal code</th>
+                            <th scope="col" class="px-3 py-3 text-right">
+                              Packages
+                            </th>
+                            <th scope="col" class="px-3 py-3 text-right">
+                              Minutes
+                            </th>
+                            <th scope="col" class="px-5 py-3">Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <sc-for
+                            list="{{ rows }}"
+                            as="r"
+                            hint-placeholder-count="3"
+                            ><tr class="border-t border-(--line)">
+                              <td class="px-5 py-3 tabular-nums text-(--ink-3)">
+                                {{ r.sourceRow }}
+                              </td>
+                              <td class="px-3 py-3">
+                                <span
+                                  class="block w-32 text-[13px] font-semibold sm:w-44 {{ r.tone }}"
+                                  >{{ r.status }}</span
+                                >
+                              </td>
+                              <sc-if
+                                value="{{ r.good }}"
+                                hint-placeholder-val="{{ true }}"
+                                ><td class="px-3 py-3 font-semibold">
+                                  {{ r.address }}
+                                </td>
+                                <td class="px-3 py-3">{{ r.city }}</td>
+                                <td class="px-3 py-3">{{ r.region }}</td>
+                                <td class="px-3 py-3 whitespace-nowrap">
+                                  {{ r.postal }}
+                                </td>
+                                <td class="px-3 py-3 text-right tabular-nums">
+                                  {{ r.packages }}
+                                </td>
+                                <td class="px-3 py-3 text-right tabular-nums">
+                                  {{ r.minutes }}
+                                </td>
+                                <td
+                                  class="px-3 py-3 max-w-[220px] truncate text-(--ink-2)"
+                                >
+                                  {{ r.notes }}
+                                </td></sc-if
+                              ><sc-if
+                                value="{{ r.bad }}"
+                                hint-placeholder-val="{{ false }}"
+                                ><td
+                                  colspan="7"
+                                  class="px-3 py-3 text-(--ink-3)"
+                                >
+                                  {{ r.original }}
+                                </td></sc-if
+                              >
+                            </tr></sc-for
+                          >
+                        </tbody>
+                      </table>
+                    </div></sc-if
+                  ><sc-if
+                    value="{{ noRows }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                    >
+                      <div
+                        class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                      >
+                        <span
+                          class="icon i-circle-check size-6"
+                          aria-hidden="true"
+                        ></span>
+                      </div>
+                      <h3 class="text-base font-bold text-(--ink)">
+                        {{ noRowsTitle }}
+                      </h3>
+                    </div></sc-if
+                  ><sc-if value="{{ more }}" hint-placeholder-val="{{ false }}"
+                    ><div class="border-t border-(--line) px-5 py-4">
+                      <div
+                        class="flex items-center justify-between gap-3 text-sm text-(--ink-3)"
+                      >
+                        <span>Showing {{ shown }} of {{ matching }}</span
+                        ><button
+                          type="button"
+                          onClick="{{ showMore }}"
+                          class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                        >
+                          Show more
+                        </button>
+                      </div>
+                    </div></sc-if
+                  >
+                </div></sc-if
+              >
+              <footer
+                class="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-5 text-xs text-(--ink-3)"
+              >
+                <p>© 2026 AbsoluteCRM · Built for landscaping teams</p>
+                <p class="flex gap-4">
+                  <span>Support</span><span>Data is isolated per company</span>
+                </p>
+              </footer>
+            </div>
+          </div>
+          <sc-if value="{{ deleteOpen }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="crm-fade fixed inset-0 z-[60] flex items-end justify-center bg-(--leaf-950)/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Delete {{ deleteName }}?"
+                class="crm-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[26px] bg-(--paper) shadow-2xl sm:rounded-[26px]"
+                style="max-width: 440px"
+              >
+                <div
+                  class="flex items-start justify-between gap-4 border-b border-(--line) px-6 py-5"
+                >
+                  <h2 class="crm-display text-xl font-semibold text-(--ink)">
+                    Delete {{ deleteName }}?
+                  </h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick="{{ cancelDelete }}"
+                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                  >
+                    <span class="icon i-x size-4" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div class="px-6 py-5">
+                  <sc-if
+                    value="{{ deleteFailed }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="alert"
+                      class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-4"
+                    >
+                      <span
+                        class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                        aria-hidden="true"
+                      ></span>
+                      <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                        <div class="font-semibold">
+                          Couldn’t delete the list
+                        </div>
+                      </div>
+                    </div></sc-if
+                  >
+                  <p class="text-sm text-(--ink-2)">
+                    Its {{ deleteStops }} stops are deleted too.
+                  </p>
+                </div>
+                <div
+                  class="flex items-center justify-end gap-2 border-t border-(--line) bg-(--cream)/60 px-6 py-4"
+                >
+                  <button
+                    type="button"
+                    onClick="{{ cancelDelete }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink) h-10 px-4 text-sm gap-2"
+                  >
+                    Cancel</button
+                  ><button
+                    type="button"
+                    onClick="{{ confirmDelete }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--clay-100) text-(--clay) hover:bg-[#f6d6c8] h-10 px-4 text-sm gap-2"
+                    disabled="{{ deleting }}"
+                  >
+                    {{ deleteLabel }}
+                  </button>
+                </div>
+              </div>
+            </div></sc-if
+          >
+        </div></sc-if
+      >
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
+    >
+      // `start` picks the state: loading, load-failed, not-found, incomplete, clean
+      // or delete. `filter` picks the rows. An import passes `rows` and its details.
+      // `phone` keeps the links on the phone boards.
+      const STREETS = [
+        'Sample Ridge Way',
+        'Example Park Dr',
+        'Placeholder Cres',
+        'Made-Up Hill Rd',
+        'Pretend Glen Ct',
+        'Fictional Lane',
+        'Invented Bay',
+        'Imaginary Rise',
+      ]
+      const QUADRANTS = ['NW', 'NE', 'SW', 'SE']
+      const NOTES = { 1: 'Side door, ring twice', 3: 'Leave at the front desk' }
+      /** The stored rows of deliveries.csv: heading on row 1, three blank rows. */
+      function deliveries(total) {
+        const rows = []
+        for (let i = 0; i < total; i++) {
+          const same = { 17: 11, 183: 90 }[i] ?? i
+          const row = {
+            sourceRow: i + 2 + (i > 50 ? 1 : 0) + (i > 150 ? 2 : 0),
+            address: `${101 + same * 3} ${STREETS[same % 8]} ${QUADRANTS[(same >> 3) % 4]}`,
+            unit: same % 9 === 4 ? `${1 + (same % 40)}` : '',
+            city: 'Calgary',
+            region: 'AB',
+            postal: `T9Z ${same % 10}A${(same * 3) % 10}`,
+            packages: 1 + (i % 4),
+            minutes: i % 5 === 0 ? 5 : null,
+            notes: NOTES[i % 6] ?? '',
+          }
+          const broken = {
+            6: [
+              'packages',
+              'two',
+              'Packages must be a whole number from 0 to 10,000',
+            ],
+            14: ['address', '', 'Address is missing'],
+            133: ['city', '', 'City is missing'],
+            240: ['minutes', '10-15', 'Minutes must be a number from 0 to 480'],
+          }[i]
+          if (broken) {
+            row[broken[0]] = broken[1]
+            row.reason = broken[2]
+            row.cells = [
+              row.address,
+              row.unit,
+              row.city,
+              row.region,
+              row.postal,
+              row.packages,
+              row.minutes,
+              `Van ${1 + (i % 3)}`,
+              row.notes,
+            ]
+          }
+          if (same !== i) row.duplicateOf = rows[same].sourceRow
+          rows.push(row)
+        }
+        return rows
+      }
+      const PAGE = 100
+
+      class Component extends DCLogic {
+        state = {
+          loading: this.props.start === 'loading',
+          loadFailed: this.props.start === 'load-failed',
+          filter: this.props.filter ?? 'all',
+          shown: PAGE,
+          deleteOpen: this.props.start === 'delete',
+        }
+        plan = this.load()
+        load() {
+          const { start, rows } = this.props
+          if (rows)
+            return {
+              id: 'imported',
+              name: this.props.planName,
+              date: this.props.date,
+              rows,
+              rowTotal: this.props.rowTotal,
+            }
+          if (start === 'incomplete')
+            return {
+              id: 'flyers',
+              name: 'North side flyers',
+              date: 'December 21, 2026',
+              rows: deliveries(200),
+              rowTotal: 300,
+            }
+          if (start === 'clean') {
+            const clean = deliveries(152).filter((r) => !r.reason && !r.duplicateOf)
+            return {
+              id: 'hampers',
+              name: 'Holiday hampers',
+              date: 'December 18, 2026',
+              rows: clean,
+              rowTotal: clean.length,
+            }
+          }
+          return {
+            id: 'deliveries',
+            name: 'deliveries',
+            date: 'December 22, 2026',
+            rows: deliveries(300),
+            rowTotal: 300,
+          }
+        }
+        componentWillUnmount() {
+          clearTimeout(this.timer)
+        }
+        retry() {
+          this.setState({ loadFailed: false, loading: true })
+          this.timer = setTimeout(() => this.setState({ loading: false }), 900)
+        }
+        remove() {
+          this.setState({ deleting: true })
+          this.timer = setTimeout(() => this.setState({ gone: true }), 900)
+        }
+        renderVals() {
+          const s = this.state
+          const { rows, name, date, id, rowTotal } = this.plan
+          const notFound = this.props.start === 'not-found'
+          const ready = !s.loading && !s.loadFailed && !notFound
+          const sets = {
+            all: rows,
+            problems: rows.filter((r) => r.reason),
+            duplicates: rows.filter((r) => r.duplicateOf),
+          }
+          const matching = sets[s.filter]
+          return {
+            theme: this.props.theme ?? 'forest',
+            phone: this.props.phone,
+            role: 'Owner',
+            person: 'DW',
+            planId: id,
+            gone: s.gone,
+            here: !s.gone,
+            planTitle: ready ? name : 'Bulk routes',
+            date: ready ? date : '',
+            listHref: this.props.phone
+              ? 'BulkRoutesPhone.dc.html'
+              : 'BulkRoutes.dc.html',
+            loading: s.loading,
+            loadFailed: s.loadFailed,
+            retry: () => this.retry(),
+            notFound,
+            ready,
+            incomplete: ready && rows.length < rowTotal,
+            total: rows.length,
+            rowTotal: rowTotal.toLocaleString('en-CA'),
+            filters: [
+              ['all', 'All'],
+              ['problems', 'Problems'],
+              ['duplicates', 'Duplicates'],
+            ].map(([key, label]) => {
+              const active = s.filter === key
+              return {
+                label,
+                active,
+                counted: true,
+                count: sets[key].length,
+                pick: () => this.setState({ filter: key, shown: PAGE }),
+                box: active
+                  ? 'bg-(--leaf-900) text-(--cream)'
+                  : 'text-(--ink-2) hover:text-(--ink)',
+                pill: active
+                  ? 'bg-(--lime) text-(--leaf-950)'
+                  : 'bg-(--sage) text-(--ink-2)',
+              }
+            }),
+            rows: matching.slice(0, s.shown).map((r) => ({
+              ...r,
+              good: !r.reason,
+              bad: Boolean(r.reason),
+              address: r.unit ? `${r.address}, unit ${r.unit}` : r.address,
+              minutes: r.minutes ?? '—',
+              original:
+                r.reason && r.cells.filter((c) => c !== '' && c !== null).join(' · '),
+              tone: r.reason
+                ? 'text-(--clay)'
+                : r.duplicateOf
+                  ? 'text-(--sun)'
+                  : 'text-(--ink-3)',
+              status:
+                r.reason ??
+                (r.duplicateOf
+                  ? `Same address as row ${r.duplicateOf}`
+                  : 'Not located yet'),
+            })),
+            hasRows: matching.length > 0,
+            noRows: matching.length === 0,
+            noRowsTitle: s.filter === 'problems' ? 'No problems' : 'No duplicates',
+            more: matching.length > s.shown,
+            shown: Math.min(s.shown, matching.length),
+            matching: matching.length,
+            showMore: () => this.setState({ shown: s.shown + PAGE }),
+            askDelete: () => this.setState({ deleteOpen: true }),
+            deleteOpen: s.deleteOpen,
+            deleteName: name,
+            deleteStops: rows.length,
+            deleteFailed: false,
+            deleting: s.deleting,
+            deleteLabel: s.deleting ? 'Deleting…' : 'Delete',
+            cancelDelete: () => this.setState({ deleteOpen: false }),
+            confirmDelete: () => this.remove(),
+          }
+        }
+      }
+    </script>
+  </body>
+</html>

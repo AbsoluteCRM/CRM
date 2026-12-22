@@ -1,0 +1,1507 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>New bulk route from a file</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <sc-if value="{{ done }}" hint-placeholder-val="{{ false }}"
+        ><dc-import
+          name="BulkRoutesPlan"
+          theme="{{ theme }}"
+          phone="{{ phone }}"
+          plan-name="{{ name }}"
+          date="{{ longDate }}"
+          rows="{{ savedRows }}"
+          row-total="{{ rowCount }}"
+          hint-size="1440px,900px"
+        ></dc-import></sc-if
+      ><sc-if value="{{ here }}" hint-placeholder-val="{{ true }}"
+        ><div data-theme="{{ theme }}" class="flex h-screen font-sans">
+          <dc-import
+            name="AppHeader"
+            theme="{{ theme }}"
+            role="{{ role }}"
+            person="{{ person }}"
+            hint-size="100%,64px"
+          ></dc-import>
+          <dc-import
+            name="AppRail"
+            theme="{{ theme }}"
+            role="{{ role }}"
+            active="bulk-routes"
+            hint-size="76px,100%"
+          ></dc-import>
+          <div class="w-[76px] shrink-0" aria-hidden="true"></div>
+          <div
+            class="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]"
+          >
+            <div
+              class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8"
+            >
+              <header
+                class="mb-6 flex flex-wrap items-end justify-between gap-4"
+              >
+                <div class="min-w-0">
+                  <p
+                    class="mb-1.5 text-[11px] font-bold tracking-[0.16em] text-(--leaf-600) uppercase"
+                  >
+                    Operations
+                  </p>
+                  <h1
+                    class="crm-display text-[30px] leading-tight font-semibold text-(--ink) sm:text-[36px]"
+                  >
+                    New from a file
+                  </h1>
+                </div>
+              </header>
+              <sc-if value="{{ atFile }}" hint-placeholder-val="{{ true }}"
+                ><sc-if value="{{ refused }}" hint-placeholder-val="{{ false }}"
+                  ><div
+                    role="alert"
+                    class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-4"
+                  >
+                    <span
+                      class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                      aria-hidden="true"
+                    ></span>
+                    <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                      <div class="font-semibold">{{ refused }}</div>
+                    </div>
+                  </div></sc-if
+                >
+                <div
+                  onDragOver="{{ dragOver }}"
+                  onDragLeave="{{ dragLeave }}"
+                  onDrop="{{ drop }}"
+                  class="flex flex-col items-center justify-center rounded-[22px] border-2 border-dashed px-6 py-16 text-center transition-colors {{ dropTone }}"
+                >
+                  <div
+                    class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                  >
+                    <span
+                      class="icon i-file-up size-6"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick="{{ openPicker }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                  >
+                    Choose file
+                  </button>
+                  <p class="mt-3 text-sm text-(--ink-3)">
+                    CSV or Excel (.xlsx), up to 1,000 rows
+                  </p>
+                </div></sc-if
+              ><sc-if value="{{ reading }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] flex flex-col items-center gap-5 px-6 py-16"
+                >
+                  <p
+                    role="status"
+                    class="flex items-center gap-2 text-sm font-semibold text-(--ink-2)"
+                  >
+                    <span
+                      class="icon i-loader-circle size-4 animate-spin"
+                      aria-hidden="true"
+                    ></span
+                    >Reading {{ fileName }}…
+                  </p>
+                  <button
+                    type="button"
+                    onClick="{{ openPicker }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-10 px-4 text-sm gap-2"
+                  >
+                    Choose another file
+                  </button>
+                </div></sc-if
+              ><sc-if value="{{ atColumns }}" hint-placeholder-val="{{ false }}"
+                ><fieldset
+                  disabled="{{ starting }}"
+                  class="m-0 min-w-0 border-0 p-0"
+                >
+                  <div
+                    class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] p-5"
+                  >
+                    <div
+                      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]"
+                    >
+                      <div
+                        class="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-1"
+                      >
+                        <label
+                          for="plan-name"
+                          class="text-[13px] font-semibold text-(--ink-2)"
+                          >Name</label
+                        ><input
+                          id="plan-name"
+                          value="{{ name }}"
+                          onChange="{{ setName }}"
+                          class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                          maxlength="120"
+                        />
+                      </div>
+                      <div class="flex flex-col gap-1.5">
+                        <label
+                          for="plan-date"
+                          class="text-[13px] font-semibold text-(--ink-2)"
+                          >Date</label
+                        ><input
+                          id="plan-date"
+                          value="{{ date }}"
+                          onChange="{{ setDate }}"
+                          class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                          type="date"
+                        />
+                      </div>
+                      <div class="flex flex-col gap-1.5">
+                        <label
+                          for="plan-country"
+                          class="text-[13px] font-semibold text-(--ink-2)"
+                          >Country</label
+                        >
+                        <div class="relative">
+                          <select
+                            id="plan-country"
+                            value="{{ country }}"
+                            onChange="{{ setCountry }}"
+                            class="w-full rounded-xl border border-(--line-2) bg-(--paper) pl-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10 cursor-pointer appearance-none pr-9"
+                          >
+                            <option value="CA">Canada</option>
+                            <option value="US">United States</option></select
+                          ><span
+                            class="icon i-chevron-down pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-(--ink-3)"
+                            aria-hidden="true"
+                          ></span>
+                        </div>
+                      </div>
+                      <div class="flex flex-col gap-1.5">
+                        <label
+                          for="plan-city"
+                          class="text-[13px] font-semibold text-(--ink-2)"
+                          >Default city</label
+                        ><input
+                          id="plan-city"
+                          value="{{ city }}"
+                          onChange="{{ setCity }}"
+                          class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                          maxlength="100"
+                        />
+                      </div>
+                      <div class="flex flex-col gap-1.5">
+                        <label
+                          for="plan-region"
+                          class="text-[13px] font-semibold text-(--ink-2)"
+                          >Default province</label
+                        ><input
+                          id="plan-region"
+                          value="{{ region }}"
+                          onChange="{{ setRegion }}"
+                          class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                          maxlength="60"
+                        />
+                      </div>
+                    </div>
+                    <sc-if
+                      value="{{ noCity }}"
+                      hint-placeholder-val="{{ false }}"
+                      ><div
+                        role="alert"
+                        class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#efd9a1] bg-(--sun-100) mt-4"
+                      >
+                        <span
+                          class="icon i-triangle-alert mt-0.5 size-4 text-(--sun)"
+                          aria-hidden="true"
+                        ></span>
+                        <div
+                          class="min-w-0 flex-1 basis-40 text-sm text-(--ink)"
+                        >
+                          <div class="font-semibold">
+                            No city column. Each address needs its city, or set
+                            a default city.
+                          </div>
+                        </div>
+                      </div></sc-if
+                    >
+                  </div>
+                  <div
+                    class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] mt-5"
+                  >
+                    <div
+                      class="flex flex-wrap items-center justify-between gap-3 border-b border-(--line) px-5 py-4"
+                    >
+                      <p
+                        class="flex min-w-0 items-center gap-2 text-[15px] font-bold"
+                      >
+                        <span
+                          class="icon i-file-spreadsheet size-4 text-(--leaf-600)"
+                          aria-hidden="true"
+                        ></span
+                        ><span class="truncate">{{ fileName }}</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick="{{ openPicker }}"
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                      >
+                        Choose another file
+                      </button>
+                    </div>
+                    <div
+                      class="flex flex-wrap items-end gap-x-5 gap-y-3 px-5 pt-4"
+                    >
+                      <sc-if
+                        value="{{ isBook }}"
+                        hint-placeholder-val="{{ false }}"
+                        ><div class="flex flex-col gap-1.5 w-44">
+                          <label
+                            for="plan-sheet"
+                            class="text-[13px] font-semibold text-(--ink-2)"
+                            >Sheet</label
+                          >
+                          <div class="relative">
+                            <select
+                              id="plan-sheet"
+                              value="{{ sheet }}"
+                              onChange="{{ setSheet }}"
+                              class="w-full rounded-xl border border-(--line-2) bg-(--paper) pl-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10 cursor-pointer appearance-none pr-9"
+                            >
+                              <sc-for
+                                list="{{ sheets }}"
+                                as="n"
+                                hint-placeholder-count="2"
+                                ><option value="{{ n.value }}">
+                                  {{ n.name }}
+                                </option></sc-for
+                              ></select
+                            ><span
+                              class="icon i-chevron-down pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-(--ink-3)"
+                              aria-hidden="true"
+                            ></span>
+                          </div></div></sc-if
+                      ><sc-if
+                        value="{{ isCsv }}"
+                        hint-placeholder-val="{{ true }}"
+                        ><div class="flex w-44 flex-col gap-1.5">
+                          <label
+                            for="plan-separator"
+                            class="text-[13px] font-semibold text-(--ink-2)"
+                            >Separator</label
+                          >
+                          <div class="relative">
+                            <select
+                              id="plan-separator"
+                              value="{{ separator }}"
+                              onChange="{{ setSeparator }}"
+                              class="w-full rounded-xl border border-(--line-2) bg-(--paper) pl-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10 cursor-pointer appearance-none pr-9"
+                              disabled="{{ rereading }}"
+                            >
+                              <option value="comma">Comma</option>
+                              <option value="semicolon">Semicolon</option>
+                              <option value="tab">Tab</option>
+                              <option value="bar">Vertical bar</option>
+                              <sc-if
+                                value="{{ other }}"
+                                hint-placeholder-val="{{ false }}"
+                                ><option value="other">
+                                  Other ({{ other }})
+                                </option></sc-if
+                              >
+                              <option value="none">
+                                None (one column)
+                              </option></select
+                            ><span
+                              class="icon i-chevron-down pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-(--ink-3)"
+                              aria-hidden="true"
+                            ></span>
+                          </div></div></sc-if
+                      ><label
+                        class="flex h-10 cursor-pointer items-center gap-2.5 text-[13px] font-semibold text-(--ink-2)"
+                        ><button
+                          type="button"
+                          role="switch"
+                          aria-checked="{{ header }}"
+                          aria-label="First row is a header"
+                          disabled="{{ rereading }}"
+                          onClick="{{ toggleHeader }}"
+                          class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 {{ headerTrack }}"
+                        >
+                          <span
+                            class="inline-block size-5 rounded-full bg-white shadow transition-transform {{ headerKnob }}"
+                          ></span></button
+                        >First row is a header</label
+                      >
+                    </div>
+                    <sc-if
+                      value="{{ sepFailed }}"
+                      hint-placeholder-val="{{ false }}"
+                      ><div class="px-5 pt-4">
+                        <div
+                          role="alert"
+                          class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100)"
+                        >
+                          <span
+                            class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                            aria-hidden="true"
+                          ></span>
+                          <div
+                            class="min-w-0 flex-1 basis-40 text-sm text-(--ink)"
+                          >
+                            <div class="font-semibold">
+                              The file could not be read with that separator
+                            </div>
+                          </div>
+                        </div>
+                      </div></sc-if
+                    ><sc-if
+                      value="{{ rereading }}"
+                      hint-placeholder-val="{{ false }}"
+                      ><p
+                        role="status"
+                        class="flex items-center justify-center gap-2 px-5 py-20 text-sm font-semibold text-(--ink-2)"
+                      >
+                        <span
+                          class="icon i-loader-circle size-4 animate-spin"
+                          aria-hidden="true"
+                        ></span
+                        >Reading {{ fileName }}…
+                      </p></sc-if
+                    ><sc-if
+                      value="{{ settled }}"
+                      hint-placeholder-val="{{ true }}"
+                      ><sc-if
+                        value="{{ judged }}"
+                        hint-placeholder-val="{{ true }}"
+                        ><div
+                          class="flex flex-wrap items-center justify-between gap-3 px-5 pt-4"
+                        >
+                          <div class="crm-scroll max-w-full overflow-x-auto">
+                            <div
+                              role="tablist"
+                              class="inline-flex rounded-full border border-(--line) bg-(--paper) p-1"
+                            >
+                              <sc-for
+                                list="{{ filters }}"
+                                as="f"
+                                hint-placeholder-count="3"
+                                ><button
+                                  type="button"
+                                  role="tab"
+                                  aria-selected="{{ f.active }}"
+                                  onClick="{{ f.pick }}"
+                                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors sm:px-4 {{ f.box }}"
+                                >
+                                  {{ f.label }}<sc-if
+                                    value="{{ f.counted }}"
+                                    hint-placeholder-val="{{ true }}"
+                                    ><span
+                                      class="rounded-full px-1.5 text-[11px] leading-4 {{ f.pill }}"
+                                      >{{ f.count }}</span
+                                    ></sc-if
+                                  >
+                                </button></sc-for
+                              >
+                            </div>
+                          </div>
+                          <p
+                            role="status"
+                            class="text-[13px] font-semibold text-(--ink-2)"
+                          >
+                            {{ counts }}
+                          </p>
+                        </div></sc-if
+                      >
+                      <div class="mt-4 border-t border-(--line)">
+                        <sc-if
+                          value="{{ hasRows }}"
+                          hint-placeholder-val="{{ true }}"
+                          ><div class="crm-scroll overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                              <thead>
+                                <tr class="align-bottom">
+                                  <th
+                                    scope="col"
+                                    class="py-3 pr-3 pl-5 text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                                  >
+                                    Row
+                                  </th>
+                                  <sc-if
+                                    value="{{ judged }}"
+                                    hint-placeholder-val="{{ true }}"
+                                    ><th
+                                      scope="col"
+                                      class="px-3 py-3 text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
+                                    >
+                                      Result
+                                    </th></sc-if
+                                  ><sc-for
+                                    list="{{ columns }}"
+                                    as="c"
+                                    hint-placeholder-count="5"
+                                    ><th
+                                      scope="col"
+                                      class="px-2 py-3 font-normal"
+                                    >
+                                      <div class="w-36">
+                                        <div class="relative">
+                                          <select
+                                            id="role-{{ $index }}"
+                                            value="{{ c.role }}"
+                                            onChange="{{ c.pick }}"
+                                            class="w-full rounded-xl border border-(--line-2) bg-(--paper) pl-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 cursor-pointer appearance-none pr-9 h-9 text-[13px] font-semibold"
+                                            aria-label="{{ c.label }}"
+                                          >
+                                            <option value="address">
+                                              Address
+                                            </option>
+                                            <option value="unit">Unit</option>
+                                            <option value="city">City</option>
+                                            <option value="region">
+                                              Province
+                                            </option>
+                                            <option value="postal_code">
+                                              Postal code
+                                            </option>
+                                            <option value="quantity">
+                                              Packages
+                                            </option>
+                                            <option value="service_minutes">
+                                              Minutes
+                                            </option>
+                                            <option value="notes">Notes</option>
+                                            <option value="ignore">
+                                              Ignore
+                                            </option></select
+                                          ><span
+                                            class="icon i-chevron-down pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-(--ink-3)"
+                                            aria-hidden="true"
+                                          ></span>
+                                        </div>
+                                        <span
+                                          class="mt-1.5 block truncate px-1 text-xs font-semibold {{ c.tone }}"
+                                          >{{ c.header }}</span
+                                        >
+                                      </div>
+                                    </th></sc-for
+                                  >
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <sc-for
+                                  list="{{ rows }}"
+                                  as="r"
+                                  hint-placeholder-count="8"
+                                  ><tr class="border-t border-(--line)">
+                                    <td
+                                      class="py-2.5 pr-3 pl-5 tabular-nums text-(--ink-3)"
+                                    >
+                                      {{ r.sourceRow }}
+                                    </td>
+                                    <sc-if
+                                      value="{{ judged }}"
+                                      hint-placeholder-val="{{ true }}"
+                                      ><td class="px-3 py-2.5">
+                                        <span
+                                          class="block w-32 text-[13px] font-semibold sm:w-44 {{ r.tone }}"
+                                          >{{ r.result }}</span
+                                        >
+                                      </td></sc-if
+                                    ><sc-for
+                                      list="{{ r.cells }}"
+                                      as="v"
+                                      hint-placeholder-count="5"
+                                      ><td class="px-3 py-2.5">
+                                        <span
+                                          class="block max-w-[360px] truncate {{ v.tone }}"
+                                          >{{ v.text }}</span
+                                        >
+                                      </td></sc-for
+                                    >
+                                  </tr></sc-for
+                                >
+                              </tbody>
+                            </table>
+                          </div></sc-if
+                        ><sc-if
+                          value="{{ noRows }}"
+                          hint-placeholder-val="{{ false }}"
+                          ><div
+                            class="flex flex-col items-center justify-center px-6 py-14 text-center"
+                          >
+                            <div
+                              class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-(--lime-100) text-(--leaf-700)"
+                            >
+                              <span
+                                class="icon i-circle-check size-6"
+                                aria-hidden="true"
+                              ></span>
+                            </div>
+                            <h3 class="text-base font-bold text-(--ink)">
+                              {{ noRowsTitle }}
+                            </h3>
+                          </div></sc-if
+                        >
+                      </div>
+                      <sc-if
+                        value="{{ more }}"
+                        hint-placeholder-val="{{ false }}"
+                        ><div
+                          class="flex items-center justify-between gap-3 border-t border-(--line) px-5 py-4 text-sm text-(--ink-3)"
+                        >
+                          <span>Showing {{ shown }} of {{ matching }}</span
+                          ><button
+                            type="button"
+                            onClick="{{ showMore }}"
+                            class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                          >
+                            Show more
+                          </button>
+                        </div></sc-if
+                      ></sc-if
+                    >
+                  </div>
+                </fieldset>
+                <div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] sticky bottom-0 z-10 mt-5 rounded-b-none p-4 shadow-xl"
+                >
+                  <sc-if
+                    value="{{ startError }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="alert"
+                      class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-3"
+                    >
+                      <span
+                        class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                        aria-hidden="true"
+                      ></span>
+                      <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                        <div class="font-semibold">
+                          The import could not start
+                        </div>
+                        <div class="mt-0.5 text-(--ink-2)">
+                          {{ startError }}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick="{{ startImport }}"
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                      >
+                        Retry
+                      </button>
+                    </div></sc-if
+                  ><sc-if
+                    value="{{ starting }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="progressbar"
+                      aria-label="Starting the import"
+                      class="mb-3 h-2 overflow-hidden rounded-full bg-(--sage)"
+                    >
+                      <div
+                        class="h-full w-1/3 animate-pulse rounded-full bg-(--leaf-600)"
+                      ></div></div
+                  ></sc-if>
+                  <div class="flex flex-wrap items-center justify-end gap-3">
+                    <sc-if
+                      value="{{ reason }}"
+                      hint-placeholder-val="{{ false }}"
+                      ><p
+                        id="import-reason"
+                        class="text-sm font-semibold text-(--clay)"
+                      >
+                        {{ reason }}
+                      </p></sc-if
+                    ><button
+                      type="button"
+                      onClick="{{ startImport }}"
+                      class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                      disabled="{{ importOff }}"
+                      aria-describedby="import-reason"
+                    >
+                      {{ importLabel }}
+                    </button>
+                  </div>
+                </div></sc-if
+              ><sc-if value="{{ atSaving }}" hint-placeholder-val="{{ false }}"
+                ><sc-if
+                  value="{{ saveDeleted }}"
+                  hint-placeholder-val="{{ false }}"
+                  ><div
+                    role="alert"
+                    class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100)"
+                  >
+                    <span
+                      class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                      aria-hidden="true"
+                    ></span>
+                    <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                      <div class="font-semibold">This list was deleted</div>
+                    </div>
+                    <a
+                      href="{{ listHref }}"
+                      class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                      >Go to bulk routes</a
+                    >
+                  </div></sc-if
+                ><sc-if
+                  value="{{ saveStopped }}"
+                  hint-placeholder-val="{{ false }}"
+                  ><div
+                    role="alert"
+                    class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100)"
+                  >
+                    <span
+                      class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                      aria-hidden="true"
+                    ></span>
+                    <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                      <div class="font-semibold">
+                        Saving stopped after {{ saved }} of {{ rowTotal }} rows
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick="{{ retrySave }}"
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                      >
+                        Retry</button
+                      ><button
+                        type="button"
+                        onClick="{{ openPlan }}"
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                      >
+                        Open the list as it is
+                      </button>
+                    </div>
+                  </div></sc-if
+                ><sc-if
+                  value="{{ saveRunning }}"
+                  hint-placeholder-val="{{ false }}"
+                  ><div
+                    class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] p-6"
+                  >
+                    <h2 class="truncate text-[15px] font-bold">{{ name }}</h2>
+                    <div
+                      role="progressbar"
+                      aria-label="Saving"
+                      aria-valuenow="{{ percent }}"
+                      class="mt-4 h-2 overflow-hidden rounded-full bg-(--sage)"
+                    >
+                      <div
+                        class="h-full rounded-full bg-(--leaf-600) transition-[width]"
+                        style="width: {{ percent }}%"
+                      ></div>
+                    </div>
+                    <p role="status" class="mt-2 text-sm text-(--ink-2)">
+                      Saved {{ saved }} of {{ rowTotal }} rows
+                    </p>
+                  </div></sc-if
+                ></sc-if
+              >
+              <footer
+                class="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-5 text-xs text-(--ink-3)"
+              >
+                <p>© 2026 AbsoluteCRM · Built for landscaping teams</p>
+                <p class="flex gap-4">
+                  <span>Support</span><span>Data is isolated per company</span>
+                </p>
+              </footer>
+            </div>
+          </div>
+          <sc-if value="{{ picker }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Open"
+                class="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[#c9ccd1] bg-white text-[#1f2328] shadow-2xl"
+                style="font-family: system-ui, sans-serif"
+              >
+                <div
+                  class="flex items-center justify-between border-b border-[#d8dbe0] bg-[#f1f2f4] px-4 py-2.5 text-sm font-semibold"
+                >
+                  Open<button
+                    type="button"
+                    onClick="{{ closePicker }}"
+                    class="cursor-pointer rounded-md border border-[#c9ccd1] bg-white px-3 py-1 text-[13px] font-normal"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <ul class="overflow-y-auto py-1">
+                  <sc-for list="{{ files }}" as="f" hint-placeholder-count="8"
+                    ><li>
+                      <button
+                        type="button"
+                        onClick="{{ f.open }}"
+                        class="flex w-full cursor-pointer items-baseline justify-between gap-4 px-4 py-2 text-left text-sm hover:bg-[#e8f0fe]"
+                      >
+                        <span class="min-w-0"
+                          ><span class="block truncate">{{ f.name }}</span
+                          ><span class="block text-xs text-[#656d76]"
+                            >{{ f.about }}</span
+                          ></span
+                        ><span class="shrink-0 text-xs text-[#656d76]"
+                          >{{ f.size }}</span
+                        >
+                      </button>
+                    </li></sc-for
+                  >
+                </ul>
+              </div>
+            </div></sc-if
+          >
+        </div></sc-if
+      >
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
+    >
+      // `start` picks the state: over, reading, refused, columns, rereading,
+      // separator-changed, separator-failed, starting, start-failed, list-limit,
+      // saving, save-failed or save-deleted. `file` picks one of FILES, `filter` the
+      // rows, and `phone` keeps the links on the phone boards. The file window
+      // stands in for the device's own.
+      const SEPARATORS = {
+        comma: ',',
+        semicolon: ';',
+        tab: '\t',
+        bar: '|',
+        none: '\u001e',
+      }
+      const STREETS = [
+        'Sample Ridge Way',
+        'Example Park Dr',
+        'Placeholder Cres',
+        'Made-Up Hill Rd',
+        'Pretend Glen Ct',
+        'Fictional Lane',
+        'Invented Bay',
+        'Imaginary Rise',
+      ]
+      const QUADRANTS = ['NW', 'NE', 'SW', 'SE']
+      const NOTES = { 1: '"Side door, ring twice"', 3: 'Leave at the front desk' }
+      const street = (i) =>
+        `${101 + i * 3} ${STREETS[i % 8]} ${QUADRANTS[(i >> 3) % 4]}`
+      const lines = (head, count, line) =>
+        [head, ...Array.from({ length: count }, (_, i) => line(i))].join('\n')
+
+      function deliveries() {
+        const text = lines(
+          'Address,Unit,City,Province,Postal code,Packages,Minutes,Van,Delivery notes',
+          300,
+          (i) => {
+            const same = { 17: 11, 183: 90 }[i] ?? i
+            const cells = [
+              i === 14 ? '' : street(same),
+              same % 9 === 4 ? 1 + (same % 40) : '',
+              i === 133 ? '' : 'Calgary',
+              'AB',
+              `T9Z ${same % 10}A${(same * 3) % 10}`,
+              i === 6 ? 'two' : 1 + (i % 4),
+              i === 240 ? '10-15' : i % 5 === 0 ? 5 : '',
+              `Van ${1 + (i % 3)}`,
+              NOTES[i % 6] ?? '',
+            ]
+            return cells.join(',') + (i === 50 ? '\n' : i === 150 ? '\n\n' : '')
+          },
+        )
+        return text
+      }
+      const book = (from, count) => [
+        ['Street', 'Suite', 'City', 'Qty'],
+        ...Array.from({ length: count }, (_, i) => [
+          street(from + i),
+          i % 7 === 3 ? `${i + 1}` : '',
+          'Calgary',
+          `${1 + (i % 3)}`,
+        ]),
+      ]
+      const FILES = [
+        {
+          id: 'deliveries',
+          name: 'deliveries.csv',
+          size: '21 KB',
+          about: 'Commas, 300 rows',
+          text: deliveries,
+        },
+        {
+          id: 'semicolons',
+          name: 'stops-semicolon.csv',
+          size: '3 KB',
+          about: 'Semicolons, no city column',
+          text: () =>
+            lines(
+              'Address;Packages',
+              60,
+              (i) => `${street(i)}, Calgary, AB;${1 + (i % 3)}`,
+            ),
+        },
+        {
+          id: 'flyers',
+          name: 'flyers.csv',
+          size: '5 KB',
+          about: 'Commas, but the guess is semicolons',
+          text: () =>
+            lines(
+              'Address,City,Packages,Notes; access',
+              80,
+              (i) =>
+                `${street(i)},Calgary,${1 + (i % 2)},${i % 5 === 4 ? '' : 'Side door; ring twice'}`,
+            ),
+        },
+        {
+          id: 'other',
+          name: 'route-b.csv',
+          size: '2 KB',
+          about: 'Starts with sep=:',
+          text: () =>
+            lines(
+              'sep=:\nAddress:City:Packages',
+              40,
+              (i) => `${street(i)}:Calgary:${1 + (i % 3)}`,
+            ),
+        },
+        {
+          id: 'one-column',
+          name: 'addresses.csv',
+          size: '2 KB',
+          about: 'One column',
+          text: () => lines('Address', 45, (i) => `${street(i)}, Calgary, AB`),
+        },
+        {
+          id: 'workbook',
+          name: 'deliveries.xlsx',
+          size: '18 KB',
+          about: 'Excel, two sheets',
+          sheets: [
+            { name: 'Monday', rows: book(0, 120) },
+            { name: 'Tuesday', rows: book(200, 46) },
+          ],
+        },
+        {
+          id: 'unknown',
+          name: 'drop-offs.csv',
+          size: '2 KB',
+          about: 'Headings the app doesn’t know',
+          text: () =>
+            lines(
+              'Location,Town name,Boxes out',
+              30,
+              (i) => `${street(i)},Calgary,${1 + (i % 3)}`,
+            ),
+        },
+        {
+          id: 'no-heading',
+          name: 'no-heading.csv',
+          size: '1 KB',
+          about: 'No header row',
+          text: () =>
+            lines(
+              `${street(0)},Calgary,2`,
+              24,
+              (i) => `${street(i + 1)},Calgary,${1 + (i % 3)}`,
+            ),
+        },
+        {
+          id: 'blank-cities',
+          name: 'blank-cities.csv',
+          size: '1 KB',
+          about: 'Every city is blank',
+          text: () =>
+            lines('Address,City,Packages', 25, (i) => `${street(i)},,${1 + (i % 3)}`),
+        },
+        {
+          id: 'rows',
+          name: 'all-stops.csv',
+          size: '61 KB',
+          about: '1,240 rows',
+          text: () =>
+            lines('Address,City,Packages', 1240, (i) => `${street(i)},Calgary,1`),
+        },
+        {
+          id: 'columns',
+          name: 'wide-export.csv',
+          size: '34 KB',
+          about: '104 columns',
+          text: () =>
+            lines(
+              [
+                'Address',
+                'City',
+                ...Array.from({ length: 102 }, (_, i) => `Field ${i + 3}`),
+              ].join(','),
+              40,
+              (i) =>
+                [
+                  street(i),
+                  'Calgary',
+                  ...Array.from({ length: 102 }, (_, j) =>
+                    j % 6 ? '' : `${(i * j) % 90}`,
+                  ),
+                  'x',
+                ]
+                  .slice(0, 104)
+                  .join(','),
+            ),
+        },
+        {
+          id: 'pdf',
+          name: 'orders.pdf',
+          size: '88 KB',
+          about: 'Not a CSV or Excel file',
+          refused: 'Choose a .csv or .xlsx file',
+        },
+        {
+          id: 'large',
+          name: 'all-customers.xlsx',
+          size: '6.2 MB',
+          about: 'Over 5 MB',
+          refused: 'This file is larger than 5 MB',
+        },
+        {
+          id: 'unpacked',
+          name: 'archive.xlsx',
+          size: '4.1 MB',
+          about: 'Over 25 MB unpacked',
+          refused: 'This file is too large once unpacked',
+        },
+        {
+          id: 'encoding',
+          name: 'old-export.csv',
+          size: '9 KB',
+          about: 'Not UTF-8',
+          refused: 'Save the file as CSV UTF-8 and try again',
+        },
+        {
+          id: 'empty',
+          name: 'empty.csv',
+          size: '0 KB',
+          about: 'Empty',
+          refused: 'This file is empty',
+        },
+        {
+          id: 'damaged',
+          name: 'damaged.xlsx',
+          size: '12 KB',
+          about: 'Can’t be read',
+          refused: 'This file could not be read',
+        },
+      ]
+
+      function split(line, separator) {
+        const cells = []
+        let at = 0
+        while (at <= line.length) {
+          const quoted =
+            line[at] === '"' ? /^"((?:[^"]|"")*)"/.exec(line.slice(at)) : null
+          const from = at + (quoted?.[0].length ?? 0)
+          const next = line.indexOf(separator, from)
+          const end = next < 0 ? line.length : next
+          cells.push(
+            (quoted ? quoted[1].replaceAll('""', '"') : line.slice(at, end)).trim(),
+          )
+          at = end + 1
+        }
+        return cells
+      }
+      const said = (text) => /^"?sep=([^\r\n"])"?(?=\n)/i.exec(text)?.[1]
+      function guess(text) {
+        if (said(text)) return said(text)
+        const rows = text
+          .split('\n')
+          .filter((l) => l.trim())
+          .slice(0, 10)
+        const parts = (row, c) => split(row, c).length
+        const best = [';', '\t', '|'].reduce((a, c) =>
+          parts(rows[0], c) > parts(rows[0], a) ? c : a,
+        )
+        if (
+          parts(rows[0], best) > 1 &&
+          rows.filter((r) => parts(r, best) > 1).length > rows.length / 2
+        )
+          return best
+        return parts(rows[0], ',') > 1 ? ',' : SEPARATORS.none
+      }
+      function read(file, separator, sheet) {
+        const table = file.sheets
+          ? file.sheets[sheet].rows
+          : file
+              .text()
+              .split('\n')
+              .map((line, i) =>
+                i === 0 && said(`${line}\n`) ? null : split(line, separator),
+              )
+        const rows = []
+        let blank = 0
+        for (const [i, cells] of table.entries()) {
+          if (!cells) continue
+          if (cells.some(Boolean)) rows.push({ sourceRow: i + 1, cells })
+          else blank++
+        }
+        return { rows, blank, width: Math.max(...rows.map((r) => r.cells.length)) }
+      }
+
+      const HEADINGS = {
+        address: [
+          'address',
+          'addresses',
+          'fulladdress',
+          'streetaddress',
+          'deliveryaddress',
+          'mailingaddress',
+          'siteaddress',
+          'addr',
+          'street',
+          'address1',
+          'addressline1',
+          'line1',
+        ],
+        unit: ['unit', 'apt', 'apartment', 'suite', 'address2', 'addressline2'],
+        city: ['city', 'town', 'municipality'],
+        region: ['province', 'prov', 'state', 'region'],
+        postal_code: ['postalcode', 'postal', 'postcode', 'zip', 'zipcode'],
+        quantity: [
+          'quantity',
+          'qty',
+          'packages',
+          'parcels',
+          'pieces',
+          'boxes',
+          'count',
+        ],
+        service_minutes: [
+          'serviceminutes',
+          'minutes',
+          'servicetime',
+          'stopminutes',
+          'duration',
+          'timeonsite',
+        ],
+        notes: ['notes', 'note', 'comments', 'instructions', 'deliverynotes'],
+      }
+      const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      const letter = (i) =>
+        (i < 26 ? '' : LETTERS[Math.floor(i / 26) - 1]) + LETTERS[i % 26]
+      const headersOf = (table, header) =>
+        Array.from(
+          { length: table.width },
+          (_, i) => (header && table.rows[0].cells[i]) || `Column ${letter(i)}`,
+        )
+      function detect(headers) {
+        const roles = headers.map(() => 'ignore')
+        for (const [role, names] of Object.entries(HEADINGS)) {
+          const i = headers.findIndex((h) =>
+            names.includes(h.toLowerCase().replaceAll(/[^a-z0-9]/g, '')),
+          )
+          if (i >= 0) roles[i] = role
+        }
+        return roles
+      }
+      function mapRow(row, roles, width, city, region) {
+        const get = (role) => row.cells[roles.indexOf(role)] ?? ''
+        const packages = get('quantity')
+        const minutes = get('service_minutes')
+        const stop = {
+          ...row,
+          address: get('address'),
+          unit: get('unit'),
+          city: get('city') || city.trim(),
+          region: get('region') || region.trim(),
+          postal: get('postal_code'),
+          packages: packages === '' ? 1 : Number(packages),
+          minutes: minutes === '' ? null : Math.round(Number(minutes)),
+          notes: get('notes'),
+        }
+        if (row.cells.slice(width).some(Boolean))
+          stop.reason = 'This row has more columns than the header'
+        else if (!stop.address) stop.reason = 'Address is missing'
+        else if (roles.includes('city') && !stop.city) stop.reason = 'City is missing'
+        else if (!/^\d*$/.test(packages) || stop.packages > 10000)
+          stop.reason = 'Packages must be a whole number from 0 to 10,000'
+        else if (minutes !== '' && !(Number(minutes) >= 0 && Number(minutes) <= 480))
+          stop.reason = 'Minutes must be a number from 0 to 480'
+        return stop
+      }
+      const PAGE = 100
+      const CHUNK = 200
+      const WAIT = 900
+
+      class Component extends DCLogic {
+        state = this.begin()
+        begin() {
+          const { start, file: id } = this.props
+          const file = FILES.find((f) => f.id === (id ?? 'deliveries'))
+          const base = {
+            step: 'file',
+            over: start === 'over',
+            file,
+            date: '2026-12-22',
+            country: 'CA',
+            city: '',
+            region: '',
+            filter: this.props.filter ?? 'first',
+            shown: PAGE,
+            saved: 0,
+          }
+          if (!start || start === 'over') return base
+          if (start === 'refused') return { ...base, refused: file.refused }
+          if (start === 'reading') return { ...base, step: 'reading' }
+          const separator = start === 'separator-changed' ? ',' : undefined
+          const loaded = { ...base, ...this.open(file, separator) }
+          if (this.props.noHeader) loaded.header = false
+          const saves = start.startsWith('sav')
+          return {
+            ...loaded,
+            step: saves ? 'saving' : 'columns',
+            wanted: start === 'rereading' ? 'semicolon' : undefined,
+            sepFailed: start === 'separator-failed',
+            starting: start === 'starting',
+            startError: this.startError(),
+            saved: saves ? CHUNK : 0,
+            saveError: { 'save-failed': 'stopped', 'save-deleted': 'deleted' }[start],
+          }
+        }
+        startError() {
+          return {
+            'start-failed': 'Check your connection and try again.',
+            'list-limit': 'You have 100 lists. Delete an old one first.',
+          }[this.props.start]
+        }
+        /** What a file starts with once it has been read. */
+        open(file, given) {
+          const separator = file.sheets ? undefined : (given ?? guess(file.text()))
+          const table = read(file, separator, 0)
+          return {
+            step: 'columns',
+            file,
+            name: file.name.replace(/\.[^.]+$/, ''),
+            separator,
+            sheet: 0,
+            header: true,
+            table,
+            roles: detect(headersOf(table, true)),
+            filter: this.props.filter ?? 'first',
+            shown: PAGE,
+          }
+        }
+        wait(then) {
+          clearTimeout(this.timer)
+          this.timer = setTimeout(then, WAIT)
+        }
+        componentWillUnmount() {
+          clearTimeout(this.timer)
+        }
+        choose(file) {
+          const { name, named } = this.state
+          this.setState({
+            picker: false,
+            over: false,
+            step: 'reading',
+            file,
+            refused: null,
+            wanted: undefined,
+            sepFailed: false,
+            startError: null,
+          })
+          this.wait(() =>
+            this.setState(
+              file.refused
+                ? { step: 'file', refused: file.refused }
+                : { ...this.open(file), ...(named ? { name } : {}) },
+            ),
+          )
+        }
+        changeSeparator(wanted) {
+          const { file } = this.state
+          this.setState({ wanted, sepFailed: false })
+          this.wait(() => {
+            if (this.props.start === 'separator-failed') {
+              this.setState({ wanted: undefined, sepFailed: true })
+              return
+            }
+            const separator =
+              wanted === 'other' ? said(file.text()) : SEPARATORS[wanted]
+            const table = read(file, separator, 0)
+            this.setState({
+              wanted: undefined,
+              separator,
+              table,
+              roles: detect(headersOf(table, this.state.header)),
+              filter: 'first',
+              shown: PAGE,
+            })
+          })
+        }
+        changeSheet(sheet) {
+          const table = read(this.state.file, undefined, sheet)
+          this.setState({
+            sheet,
+            table,
+            roles: detect(headersOf(table, this.state.header)),
+            filter: 'first',
+            shown: PAGE,
+          })
+        }
+        pickRole(i, role) {
+          const roles = this.state.roles.map((r, j) =>
+            j !== i && r === role ? 'ignore' : r,
+          )
+          roles[i] = role
+          this.setState({ roles })
+        }
+        startImport() {
+          const again =
+            this.props.start === 'list-limit' ||
+            (this.props.start === 'start-failed' && !this.state.startError)
+          this.setState({ starting: true, startError: null })
+          this.wait(() => {
+            if (again)
+              this.setState({ starting: false, startError: this.startError() })
+            else {
+              this.setState({ starting: false, step: 'saving', saved: 0 })
+              this.save()
+            }
+          })
+        }
+        save() {
+          this.setState({ saveError: null })
+          this.wait(() => {
+            const total = this.stops().length
+            const saved = Math.min(this.state.saved + CHUNK, total)
+            this.setState({ saved })
+            if (saved < total) this.save()
+            else this.wait(() => this.setState({ done: true }))
+          })
+        }
+        stops() {
+          const { table, header, roles, city, region, file } = this.state
+          const width =
+            header && !file.sheets ? table.rows[0].cells.length : table.width
+          const first = new Map()
+          return table.rows.slice(header ? 1 : 0).map((row) => {
+            const stop = mapRow(row, roles, width, city, region)
+            if (stop.reason) return stop
+            const key = [stop.address, stop.unit, stop.city, stop.region, stop.postal]
+              .join('|')
+              .toLowerCase()
+            if (first.has(key)) stop.duplicateOf = first.get(key)
+            else first.set(key, stop.sourceRow)
+            return stop
+          })
+        }
+        renderVals() {
+          const s = this.state
+          const page = (name) => `${name}${this.props.phone ? 'Phone' : ''}.dc.html`
+          const shared = {
+            theme: this.props.theme ?? 'forest',
+            phone: this.props.phone,
+            role: 'Owner',
+            person: 'DW',
+            here: !s.done,
+            done: s.done,
+            fileName: s.file.name,
+            atFile: s.step === 'file',
+            reading: s.step === 'reading',
+            refused: s.refused,
+            dropTone: s.over
+              ? 'border-(--leaf-500) bg-(--lime-100)'
+              : 'border-(--line-2) bg-(--paper)',
+            dragOver: (e) => {
+              e.preventDefault()
+              if (!s.over) this.setState({ over: true })
+            },
+            dragLeave: () => this.setState({ over: false }),
+            drop: (e) => {
+              e.preventDefault()
+              this.choose(FILES[0])
+            },
+            picker: s.picker,
+            openPicker: () => this.setState({ picker: true }),
+            closePicker: () => this.setState({ picker: false }),
+            files: FILES.map((f) => ({
+              name: f.name,
+              size: f.size,
+              about: f.about,
+              open: () => this.choose(f),
+            })),
+            listHref: page('BulkRoutes'),
+          }
+          if (!s.table) return shared
+
+          const headers = headersOf(s.table, s.header).slice(0, 100)
+          const rowCount = s.table.rows.length - (s.header ? 1 : 0)
+          const stops = this.stops()
+          const problems = stops.filter((r) => r.reason)
+          const duplicates = stops.filter((r) => r.duplicateOf)
+          const ready = stops.length - problems.length
+          const limit =
+            rowCount > 1000
+              ? `This sheet has ${rowCount.toLocaleString('en-CA')} rows. The limit is 1,000.`
+              : s.table.width > 100
+                ? `This sheet has ${s.table.width} columns. The limit is 100.`
+                : null
+          const judged = !limit && s.roles.includes('address')
+          const reason =
+            limit ??
+            (!judged
+              ? 'Pick the Address column'
+              : ready === 0
+                ? 'No rows can be used'
+                : s.name.trim() === ''
+                  ? 'Enter a name'
+                  : null)
+          const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+          const sets = { first: stops.slice(0, 20), problems, duplicates }
+          const filter = judged ? s.filter : 'first'
+          const matching = sets[filter]
+          const rereading = Boolean(s.wanted)
+          const other = s.file.text && said(s.file.text())
+          const separator =
+            Object.keys(SEPARATORS).find((key) => SEPARATORS[key] === s.separator) ??
+            'other'
+          return {
+            ...shared,
+            atColumns: s.step === 'columns',
+            name: s.name,
+            setName: (e) => this.setState({ name: e.target.value, named: true }),
+            date: s.date,
+            longDate: new Date(
+              `${s.date || '2026-12-22'}T12:00:00`,
+            ).toLocaleDateString('en-US', {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+            setDate: (e) => this.setState({ date: e.target.value }),
+            country: s.country,
+            setCountry: (e) => this.setState({ country: e.target.value }),
+            city: s.city,
+            setCity: (e) => this.setState({ city: e.target.value }),
+            region: s.region,
+            setRegion: (e) => this.setState({ region: e.target.value }),
+            noCity:
+              judged &&
+              !rereading &&
+              !s.roles.includes('city') &&
+              s.city.trim() === '',
+            isBook: s.file.sheets?.length > 1,
+            sheets: s.file.sheets?.map((v, i) => ({ value: `${i}`, name: v.name })),
+            sheet: `${s.sheet}`,
+            setSheet: (e) => this.changeSheet(Number(e.target.value)),
+            isCsv: !s.file.sheets,
+            other: other && !Object.values(SEPARATORS).includes(other) ? other : null,
+            separator: s.wanted ?? separator,
+            setSeparator: (e) => this.changeSeparator(e.target.value),
+            sepFailed: s.sepFailed,
+            header: s.header,
+            headerTrack: s.header ? 'bg-(--leaf-600)' : 'bg-(--sage-2)',
+            headerKnob: s.header ? 'translate-x-[22px]' : 'translate-x-0.5',
+            toggleHeader: () => this.setState({ header: !s.header }),
+            rereading,
+            settled: !rereading,
+            judged,
+            counts: [
+              `${ready} ready`,
+              plural(problems.length, 'problem'),
+              plural(duplicates.length, 'duplicate'),
+              ...(s.table.blank
+                ? [`${plural(s.table.blank, 'blank row')} skipped`]
+                : []),
+            ].join(', '),
+            filters: [
+              ['first', 'First 20'],
+              ['problems', 'Problems'],
+              ['duplicates', 'Duplicates'],
+            ].map(([key, label]) => {
+              const active = filter === key
+              return {
+                label,
+                active,
+                counted: key !== 'first',
+                count: sets[key].length,
+                pick: () => this.setState({ filter: key, shown: PAGE }),
+                box: active
+                  ? 'bg-(--leaf-900) text-(--cream)'
+                  : 'text-(--ink-2) hover:text-(--ink)',
+                pill: active
+                  ? 'bg-(--lime) text-(--leaf-950)'
+                  : 'bg-(--sage) text-(--ink-2)',
+              }
+            }),
+            columns: headers.map((header, i) => ({
+              header,
+              role: s.roles[i],
+              label: `Use for ${header}`,
+              tone: s.roles[i] === 'ignore' ? 'text-(--ink-3)' : 'text-(--ink-2)',
+              pick: (e) => this.pickRole(i, e.target.value),
+            })),
+            rows: matching.slice(0, s.shown).map((r) => ({
+              sourceRow: r.sourceRow,
+              result:
+                r.reason ??
+                (r.duplicateOf ? `Same address as row ${r.duplicateOf}` : 'Ready'),
+              tone: r.reason
+                ? 'text-(--clay)'
+                : r.duplicateOf
+                  ? 'text-(--sun)'
+                  : 'text-(--ink-3)',
+              cells: headers.map((_, i) => ({
+                text: r.cells[i] ?? '',
+                tone: s.roles[i] === 'ignore' ? 'text-(--ink-3)' : 'text-(--ink)',
+              })),
+            })),
+            hasRows: matching.length > 0,
+            noRows: matching.length === 0,
+            noRowsTitle: filter === 'problems' ? 'No problems' : 'No duplicates',
+            more: matching.length > s.shown,
+            shown: Math.min(s.shown, matching.length),
+            matching: matching.length,
+            showMore: () => this.setState({ shown: s.shown + PAGE }),
+            reason: rereading ? null : reason,
+            importLabel: s.starting
+              ? 'Starting…'
+              : limit || rereading
+                ? 'Import'
+                : `Import ${plural(rowCount, 'row')}`,
+            importOff: Boolean(reason) || rereading || s.starting,
+            starting: s.starting,
+            startError: s.startError,
+            startImport: () => this.startImport(),
+            atSaving: s.step === 'saving',
+            saveRunning: !s.saveError,
+            saveStopped: s.saveError === 'stopped',
+            saveDeleted: s.saveError === 'deleted',
+            retrySave: () => this.save(),
+            openPlan: () => this.setState({ done: true }),
+            saved: s.saved,
+            percent: Math.round((s.saved / rowCount) * 100),
+            rowTotal: rowCount.toLocaleString('en-CA'),
+            rowCount,
+            savedRows: stops.slice(0, s.saved),
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
