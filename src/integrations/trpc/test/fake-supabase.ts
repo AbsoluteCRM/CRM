@@ -91,12 +91,16 @@ function chain(table: string) {
       return q
     }
   }
-  const read = (rows: Array<FakeRow>): FakeResult => {
-    const argsOf = (method: string) => own.find(([m]) => m === method)?.slice(1)
+  const argsOf = (method: string) => own.find(([m]) => m === method)?.slice(1)
+  // Applied to fixed results too, so a paged read of one comes to an end.
+  const past = (rows: Array<FakeRow>) => {
     const after = argsOf('gt')
-    const kept = after
+    return after
       ? rows.filter((row) => String(row[String(after[0])]) > String(after[1]))
       : [...rows]
+  }
+  const read = (rows: Array<FakeRow>): FakeResult => {
+    const kept = past(rows)
     const column = argsOf('order')?.[0]
     if (column !== undefined)
       kept.sort((a, b) =>
@@ -107,8 +111,12 @@ function chain(table: string) {
   }
   const next = (): Promise<FakeResult> => {
     const rows = fake.tables[table]
+    if (rows) return Promise.resolve(read(rows))
+    const result = fake.results[table]?.shift() ?? fake.result
     return Promise.resolve(
-      rows ? read(rows) : (fake.results[table]?.shift() ?? fake.result),
+      Array.isArray(result.data)
+        ? { ...result, data: past(result.data as Array<FakeRow>) }
+        : result,
     )
   }
   const one = (): Promise<FakeResult> => {

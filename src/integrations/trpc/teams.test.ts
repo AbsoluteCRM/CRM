@@ -453,6 +453,23 @@ describe('team performance', () => {
     ])
   })
 
+  it('counts every completed visit past the row cap', async () => {
+    fake.tables.visits = Array.from({ length: 1204 }, (_, n) => ({
+      id: `0198f0a0-0000-7000-8000-${String(n).padStart(12, '0')}`,
+      actual_start: null,
+      actual_end: null,
+      duration_minutes: 60,
+      jobs: { preferred_crew_id: CREW },
+    }))
+    const result = await caller().performance({ organizationId: ORG })
+    expect(result.members[0]).toMatchObject({ jobs: 1204, hours: 1204 })
+    expect(
+      fake
+        .callsTo('visits.eq')
+        .filter(([, column]) => column === 'organization_id'),
+    ).toHaveLength(fake.callsTo('visits.gt').length)
+  })
+
   it('reads completed visits in the window for the active org', async () => {
     await caller().performance({ organizationId: ORG })
     expect(fake.calls).toContainEqual(['visits.eq', 'organization_id', ORG])
