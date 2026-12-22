@@ -96,6 +96,10 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
     sqlstate: '23503',
     format: 'unassigned_visit_ids names a visit outside this organization',
   },
+  {
+    sqlstate: '23505',
+    format: 'Upload request conflicts with an existing photo',
+  },
   { sqlstate: '23505', format: 'message retry conflicts with the original' },
   { sqlstate: '23505', format: 'that crew already has a route on this date' },
   { sqlstate: '23505', format: 'that visit is already on a route' },
@@ -315,6 +319,7 @@ export const DB_MESSAGES: ReadonlyArray<DbMessage> = [
   { sqlstate: 'P0002', format: 'Quote not found for this request' },
   { sqlstate: 'P0002', format: 'Request not found' },
   { sqlstate: 'P0002', format: 'Route not found' },
+  { sqlstate: 'P0002', format: 'Visit not found' },
   { sqlstate: 'P0002', format: 'client not found' },
   { sqlstate: 'P0002', format: 'crew not found' },
   { sqlstate: 'P0002', format: 'customer property not found' },

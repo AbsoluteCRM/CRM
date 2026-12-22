@@ -1,4 +1,11 @@
 /** Formatting and date helpers. Dates are plain 'YYYY-MM-DD' strings in the org's local time. */
+import {
+  addDays as shiftDays,
+  differenceInCalendarDays,
+  startOfMonth as firstOfMonth,
+  startOfWeek as firstOfWeek,
+  subMonths,
+} from 'date-fns'
 
 const moneyFmt = new Intl.NumberFormat('en-CA', {
   style: 'currency',
@@ -45,23 +52,16 @@ export function todayISO() {
 }
 
 export function addDays(iso: string, days: number) {
-  const d = parseDate(iso)
-  d.setDate(d.getDate() + days)
-  return toISODate(d)
+  return toISODate(shiftDays(parseDate(iso), days))
 }
 
 export function diffDays(a: string, b: string) {
-  return Math.round(
-    (parseDate(a).getTime() - parseDate(b).getTime()) / 86_400_000,
-  )
+  return differenceInCalendarDays(parseDate(a), parseDate(b))
 }
 
 /** Monday-based week start. */
 export function startOfWeek(iso: string) {
-  const d = parseDate(iso)
-  const dow = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - dow)
-  return toISODate(d)
+  return toISODate(firstOfWeek(parseDate(iso), { weekStartsOn: 1 }))
 }
 
 export function startOfMonth(iso: string) {
@@ -74,10 +74,8 @@ export function startOfMonth(iso: string) {
  * 31st, "to date" in a 30-day month is the whole month, not into this one).
  */
 export function previousMonthToDate(today: string) {
-  const from = startOfMonth(addDays(startOfMonth(today), -1))
-  const lastDay = addDays(startOfMonth(today), -1)
-  const matching = addDays(from, Number(today.slice(8, 10)) - 1)
-  return { from, to: matching < lastDay ? matching : lastDay }
+  const to = subMonths(parseDate(today), 1)
+  return { from: toISODate(firstOfMonth(to)), to: toISODate(to) }
 }
 
 export function fmtDate(

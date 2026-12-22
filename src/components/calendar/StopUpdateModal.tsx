@@ -11,7 +11,10 @@ import {
   TextInput,
 } from '#/components/crm/ui'
 import { fmtDuration } from '#/components/crm/format'
-import type { RouteStop, StopStatus, StopUpdate } from './types'
+import { serviceNames } from '#/integrations/jobs/model'
+import type { JobRow } from '#/integrations/jobs/model'
+import type { StopStatus, StopUpdate } from './types'
+import { stopStatus, visitAddress } from './visit'
 
 const DURATIONS = [30, 45, 60, 75, 90, 120, 150, 180, 240]
 
@@ -23,7 +26,7 @@ export const STATUS_LABEL: Record<StopStatus, string> = {
 
 /** Edit a route stop: status, reschedule (date/time/duration), and crew notes. */
 export function StopUpdateModal({
-  stop,
+  job,
   date,
   canReschedule = true,
   canEditNotes = true,
@@ -31,7 +34,7 @@ export function StopUpdateModal({
   onClose,
   onSave,
 }: {
-  stop: RouteStop
+  job: JobRow
   date: string
   canReschedule?: boolean
   /** False shows the crew notes read-only (workers can't write them yet). */
@@ -44,17 +47,17 @@ export function StopUpdateModal({
 }) {
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<StopUpdate>({
-    status: stop.status,
+    status: stopStatus(job.status),
     date,
-    time: stop.time,
-    durationMinutes: stop.durationMinutes,
-    notes: stop.notes ?? '',
+    time: job.start,
+    durationMinutes: job.durationMinutes,
+    notes: job.notes,
   })
   const set = <TKey extends keyof StopUpdate>(
     key: TKey,
     value: StopUpdate[TKey],
   ) => setForm((f) => ({ ...f, [key]: value }))
-  const completing = form.status === 'completed' && stop.status !== 'completed'
+  const completing = form.status === 'completed' && job.status !== 'completed'
   const valid = form.date && form.time && form.durationMinutes > 0
 
   return (
@@ -62,8 +65,8 @@ export function StopUpdateModal({
       open
       onClose={onClose}
       width={520}
-      title={`Update stop · ${stop.customer}`}
-      subtitle={`${stop.jobType} · ${stop.address}`}
+      title={`Update stop · ${job.clientName}`}
+      subtitle={`${serviceNames(job)} · ${visitAddress(job)}`}
       footer={
         <>
           <Btn variant="ghost" onClick={onClose}>
