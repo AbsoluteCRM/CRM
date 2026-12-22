@@ -1,55 +1,41 @@
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
+import { getMockWeekRoutes, MOCK_CREWS } from '../calendar/mock-routes'
+import { describeVisit } from '../calendar/visit'
 import RouteMap from './RouteMap'
-import { demoLonLat } from './route'
-import type { RouteStop } from './route'
+import { toVisitStops } from './route'
+import type { VisitStop } from './route'
 import type { JobRow } from '#/integrations/jobs/model'
+import { jobRow } from '#/test/job-row'
 import '#/styles.css'
 
 function stop(
   n: number,
-  grid: { x: number; y: number } | null,
+  location: JobRow['location'],
   status: JobRow['status'] = 'assigned',
-): RouteStop {
-  const job: JobRow = {
+): VisitStop {
+  const job = jobRow({
     id: `job_${n}`,
     jobId: `j_${n}`,
     number: `J-${1000 + n}`,
-    title: 'Lawn Mowing',
-    kind: 'one_off',
     clientId: `cli_${n}`,
     clientName: `Client ${n}`,
-    clientPhone: null,
     propertyId: `prop_${n}`,
     address: `${100 + n * 11} Elbow Dr SW`,
-    city: 'Calgary',
-    region: 'AB',
-    location: grid ? demoLonLat('Calgary', grid) : null,
-    accessNotes: null,
-    lotSizeSqft: null,
-    date: '2026-11-02',
+    location,
     start: `${String(7 + n).padStart(2, '0')}:00`,
-    durationMinutes: 45,
     status,
-    crewId: 'crew_1',
-    routeId: 'route_1',
     sequence: n,
-    eta: null,
-    services: [],
-    priceCents: 6500,
-    notes: '',
-    completionNotes: '',
-    invoice: null,
-  }
+  })
   return { job, driveFromPrev: 10, eta: job.start }
 }
 
 const STOPS = [
-  stop(1, { x: 30, y: 30 }, 'completed'),
-  stop(2, { x: 70, y: 25 }),
-  stop(3, { x: 75, y: 80 }),
-  stop(4, { x: 20, y: 70 }),
+  stop(1, { lon: -114.157, lat: 51.088 }, 'completed'),
+  stop(2, { lon: -114.033, lat: 51.1 }),
+  stop(3, { lon: -114.0175, lat: 50.968 }),
+  stop(4, { lon: -114.188, lat: 50.992 }),
 ]
 
 const meta = {
@@ -136,7 +122,7 @@ export const SelectFromMap: Story = {
   },
 }
 
-const OTHER = demoLonLat('Calgary', { x: 50, y: 50 })!
+const OTHER = { lon: -114.095, lat: 51.04 }
 
 /** Another crew's day drawn faded; a click on it picks that crew. */
 export const OtherCrewsWhenThisOneIsEmpty: Story = {
@@ -179,5 +165,66 @@ export const OtherCrewsWhenThisOneIsEmpty: Story = {
     await waitFor(() =>
       expect(args.onSelectRoute).toHaveBeenCalledWith('crew_2'),
     )
+  },
+}
+
+const DEPOT = { lon: -114.0362, lat: 51.0108 }
+const DAY_STOPS = toVisitStops(
+  getMockWeekRoutes(new Date(2026, 9, 7))[0].visits.slice(0, 5),
+  DEPOT,
+)
+
+/** How the calendar draws a day: filling its column, with no leg minutes. */
+export const CalendarDay: Story = {
+  args: {
+    stops: DAY_STOPS,
+    depot: DEPOT,
+    color: MOCK_CREWS[0].color,
+    describe: describeVisit,
+    fill: true,
+    showLegs: false,
+  },
+  decorators: [
+    (Story) => (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: 560,
+          height: 480,
+        }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const region = await mapReady(canvasElement)
+    // The map fills the 560 by 480 frame.
+    await expect(region.offsetWidth).toBe(560)
+    await expect(region.offsetHeight).toBe(480)
+    await expect(within(region).getByTestId('map-stops').textContent).toContain(
+      `1. ${DAY_STOPS[0].job.clientName}`,
+    )
+  },
+}
+
+export const CalendarUnplacedStop: Story = {
+  ...CalendarDay,
+  args: {
+    ...CalendarDay.args,
+    stops: DAY_STOPS.map((s, i) =>
+      i === 2 ? { ...s, job: { ...s.job, location: null } } : s,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const unplaced = within(
+      await canvas.findByRole('region', { name: 'Stops not on the map' }),
+    )
+    await expect(
+      unplaced.getByText(DAY_STOPS[2].job.clientName),
+    ).toBeInTheDocument()
+    await expect(unplaced.getByText('3')).toBeInTheDocument()
   },
 }

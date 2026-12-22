@@ -1,15 +1,19 @@
 import { MapView } from '#/components/map/MapView'
-import type {
-  BasemapChoice,
-  MapRouteSummary,
-  MapStop,
-} from '#/components/map/MapView'
+import type { MapRouteSummary, MapStop } from '#/components/map/MapView'
 import { UnplacedStops } from '#/components/map/UnplacedStops'
-import { cn } from '#/lib/utils'
 import type { LonLat } from '#/lib/map/geo'
 import { fmtTime } from './format'
 import { driveMinutes } from './route'
-import type { RouteStop } from './route'
+import type { VisitStop } from './route'
+
+function streetAndEta(stop: VisitStop) {
+  const eta = `ETA ${fmtTime(stop.eta)}`
+  return {
+    pin: `${stop.job.address}, ${eta}`,
+    title: stop.job.address,
+    detail: eta,
+  }
+}
 
 /**
  * A crew's day on the map: the yard (when the crew has one), numbered stops
@@ -24,24 +28,30 @@ export default function RouteMap({
   color = '#2f7350',
   activeJobId,
   onSelect,
-  className,
   showLegs = true,
   depot = null,
-  basemap,
+  describe = streetAndEta,
+  fill = false,
   otherRoutes,
   onSelectRoute,
   frameBounds,
   notice,
 }: {
-  stops: Array<RouteStop>
+  stops: Array<VisitStop>
   color?: string
   activeJobId?: string | null
   onSelect?: (jobId: string) => void
-  className?: string
   showLegs?: boolean
   /** The crew's yard, drawn as the start and end of the route. */
   depot?: LonLat | null
-  basemap?: BasemapChoice
+  /** Text for a stop. The default is the street and its ETA. */
+  describe?: (stop: VisitStop) => {
+    pin: string
+    title: string
+    detail: string
+  }
+  /** Fill the parent's height (min 320px) instead of 16:10. */
+  fill?: boolean
   otherRoutes?: Array<MapRouteSummary>
   onSelectRoute?: (id: string) => void
   /** A fixed frame, `[west, south, east, north]`, e.g. every crew's day. */
@@ -57,7 +67,7 @@ export default function RouteMap({
     id: s.job.id,
     position: s.job.location!,
     label: String(n),
-    title: `${n}. ${s.job.address}, ETA ${fmtTime(s.eta)}`,
+    title: `${n}. ${describe(s).pin}`,
     color,
     muted: s.job.status === 'completed',
   }))
@@ -77,12 +87,18 @@ export default function RouteMap({
     : undefined
 
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
-      <div className="relative">
+    <div
+      className={fill ? 'flex h-full flex-col gap-3' : 'flex flex-col gap-3'}
+    >
+      <div className={fill ? 'relative flex flex-1 flex-col' : 'relative'}>
         <MapView
           label="Route map"
-          className="w-full"
-          style={{ aspectRatio: '16 / 10' }}
+          className={
+            fill
+              ? 'w-full flex-1 rounded-[22px] border border-(--line)'
+              : 'w-full'
+          }
+          style={fill ? { minHeight: 320 } : { aspectRatio: '16 / 10' }}
           stops={mapStops}
           route={{ path, color, legLabels }}
           depot={depot ? { position: depot, title: 'Yard' } : undefined}
@@ -91,7 +107,6 @@ export default function RouteMap({
           otherRoutes={otherRoutes}
           onSelectRoute={onSelectRoute}
           frameBounds={frameBounds}
-          basemap={basemap}
         />
         {notice && (
           <p
@@ -106,8 +121,8 @@ export default function RouteMap({
         stops={unplaced.map(({ s, n }) => ({
           id: s.job.id,
           label: String(n),
-          title: s.job.address,
-          detail: `ETA ${fmtTime(s.eta)}`,
+          title: describe(s).title,
+          detail: describe(s).detail,
         }))}
       />
     </div>
