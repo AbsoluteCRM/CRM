@@ -35,6 +35,11 @@ export const can = {
   manageJobs: (r: OrgRole) => r !== 'worker',
   manageClients: (r: OrgRole) => r !== 'worker',
   manageRequests: (r: OrgRole) => r !== 'worker',
+  // Record that a customer approved a sent quote by phone or in person.
+  // Becomes `quotes.record_phone_approval` in the configurable permission
+  // catalog (PR #142); the database's record_phone_approval checks the same
+  // roles.
+  recordPhoneApproval: (r: OrgRole) => r !== 'worker',
   manageCrews: (r: OrgRole) => r !== 'worker',
   manageServices: (r: OrgRole) => r === 'owner' || r === 'admin',
   manageServiceAreas: (r: OrgRole) => r === 'owner' || r === 'admin',

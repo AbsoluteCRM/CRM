@@ -11,6 +11,8 @@ export type QuoteConversationProps = {
   loadingOlder?: boolean
   onLoadOlder?: () => Promise<void>
   onRetry?: () => void
+  /** Replaces the composer with this note (e.g. a team account on /q). */
+  readOnlyNote?: string
   onSend: (input: { body: string; clientMessageId: string }) => Promise<boolean>
 }
 
@@ -24,6 +26,7 @@ export default function QuoteConversation({
   loadingOlder,
   onLoadOlder,
   onRetry,
+  readOnlyNote,
   onSend,
 }: QuoteConversationProps) {
   const composeId = useId()
@@ -34,7 +37,7 @@ export default function QuoteConversation({
   const history = useRef<HTMLDivElement>(null)
   async function send() {
     const text = body.trim()
-    if (!text || pending || disabled) return
+    if (!text || pending || disabled || readOnlyNote) return
     if (attempt.current?.body !== text)
       attempt.current = { body: text, clientMessageId: crypto.randomUUID() }
     setPending(true)
@@ -127,31 +130,37 @@ export default function QuoteConversation({
             again.
           </p>
         )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void send()
-          }}
-          className="space-y-3"
-        >
-          <label className="block text-sm font-semibold" htmlFor={composeId}>
-            Message
-          </label>
-          <TextArea
-            id={composeId}
-            value={body}
-            maxLength={4000}
-            disabled={disabled || loading || pending}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder="Write a message…"
-          />
-          <Btn
-            type="submit"
-            disabled={disabled || loading || pending || !body.trim()}
+        {readOnlyNote ? (
+          <p role="note" className="text-sm text-(--ink-3)">
+            {readOnlyNote}
+          </p>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void send()
+            }}
+            className="space-y-3"
           >
-            {pending ? 'Sending…' : failed ? 'Retry send' : 'Send message'}
-          </Btn>
-        </form>
+            <label className="block text-sm font-semibold" htmlFor={composeId}>
+              Message
+            </label>
+            <TextArea
+              id={composeId}
+              value={body}
+              maxLength={4000}
+              disabled={disabled || loading || pending}
+              onChange={(event) => setBody(event.target.value)}
+              placeholder="Write a message…"
+            />
+            <Btn
+              type="submit"
+              disabled={disabled || loading || pending || !body.trim()}
+            >
+              {pending ? 'Sending…' : failed ? 'Retry send' : 'Send message'}
+            </Btn>
+          </form>
+        )}
       </div>
     </Card>
   )

@@ -54,6 +54,28 @@ before capture. The actual email and application state were unchanged.
 - **Code**: `src/components/quotes/PublicQuote.tsx`, `QuoteConversation.tsx`; `src/routes/q/$token.tsx`, `src/integrations/quotes/public.ts` and `public.functions.ts`.
 - **Shots**: live quote, conversation, accepted, declined and unavailable states above.
 
+<img src="shots/quote-team-account.png" alt="Quote link opened by a signed-in team member: no decision buttons or message field" width="620">
+<img src="shots/quote-approved-by-phone.png" alt="Customer quote saying the company recorded the approval by phone" width="620">
+
+- **Team accounts**: a signed-in active member of the company sees a notice in place of Accept and Decline and can't post in the conversation. One who signs in after loading the page is refused with the same explanation when confirming.
+- **Phone approval**: the customer's link says the company recorded the approval, and on what date.
+
+## Approval source and phone approval
+
+<img src="shots/quote-phone-approval-dialog.png" alt="Dialog recording a phone approval with who approved and when" width="620">
+<img src="shots/quote-approval-phone.png" alt="Approved quote marked Staff-recorded with the recorder, time and note" width="620">
+<img src="shots/quote-approval-customer-link.png" alt="Approved quote showing the customer approved from their emailed link" width="620">
+<img src="shots/quote-approval-same-network.png" alt="Approval warning that it came from the network the quote was sent from" width="620">
+<img src="shots/quote-delivery-failed.png" alt="Sent quote with a failed delivery, showing the address without saying it was emailed" width="620">
+
+- **Route**: request drawer on `/requests`.
+- **Roles**: owner, admin and dispatcher see the source and can record a phone approval; workers have no quote screens.
+- **Layout**: **Mark approved by phone** beside **Back to quotes** on a sent quote; the approval source panel under the header of an approved or converted quote; the recipient on the Delivery card.
+- **States**: dialog idle, pending and error. Source: customer link (with same-network and former or invited team account warnings), staff-recorded phone approval, portal account (nothing produces it yet), not recorded. Delivery card: "Link emailed to" once the email provider accepted it, otherwise "To".
+- **Interactions**: a note of 1 to 500 characters is required; recording can't be undone, and **Schedule visit** appears.
+- **Data**: `quotes.recordPhoneApproval` sends the note; `quotes.get` returns `approval` and `delivery.recipient_email`, the address recorded on the link and the one emailed.
+- **Code**: `src/components/quotes/PhoneApprovalDialog.tsx`, `ApprovalSource.tsx`, `QuoteEditor.tsx` and `src/components/requests/RequestWorkspace.tsx`.
+
 ## Verification procedure
 
 Use an isolated QA organization and controlled recipient mailbox. In `/requests`,

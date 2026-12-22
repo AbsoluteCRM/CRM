@@ -57,6 +57,12 @@ const quote = {
   total_cents: 26250,
   sent_at: null,
   approved_at: null,
+  approved_by_user_id: null,
+  approved_via: null,
+  approval_note: null,
+  approval_user_agent: null,
+  approval_staff_session: null,
+  approval_same_network: null,
   declined_reason: null,
   created_at: '2026-10-15T12:00:00.000Z',
   updated_at: '2026-10-15T12:00:00.000Z',
@@ -89,7 +95,13 @@ const recipient = {
   isClient: false,
 }
 
-const draft = { quote, lines, delivery: null, recipient } satisfies QuoteData
+const draft = {
+  quote,
+  lines,
+  delivery: null,
+  approval: null,
+  recipient,
+} satisfies QuoteData
 
 const meta = {
   title: 'Quotes/QuoteEditor',
@@ -266,6 +278,7 @@ export const Empty: Story = {
       quote: { ...quote, subtotal_cents: 0, tax_cents: 0, total_cents: 0 },
       lines: [],
       delivery: null,
+      approval: null,
       recipient,
     },
   },
@@ -288,8 +301,10 @@ export const SentReadOnly: Story = {
         expires_at: '2099-12-01T00:00:00.000Z',
         revoked_at: null,
         viewed_at: null,
+        recipient_email: 'pat@example.com',
         created_at: '2026-10-16T12:00:00.000Z',
       },
+      approval: null,
       recipient,
     },
   },
@@ -302,6 +317,8 @@ export const SentReadOnly: Story = {
     ).toBeNull()
     await expect(canvas.getByText('Email failed')).toBeVisible()
     await expect(canvas.getByText('Mailbox unavailable')).toBeVisible()
+    await expect(canvas.getByText('To pat@example.com')).toBeVisible()
+    await expect(canvas.queryByText(/Link emailed to/)).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: 'Pull back to draft' }),
     )
@@ -338,6 +355,7 @@ export const CantSendWithoutLines: Story = {
       quote: { ...quote, subtotal_cents: 0, tax_cents: 0, total_cents: 0 },
       lines: [],
       delivery: null,
+      approval: null,
       recipient,
     },
   },

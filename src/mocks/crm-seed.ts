@@ -14,7 +14,7 @@ import {
   toMinutes,
   todayISO,
 } from '#/components/crm/format'
-import { demoLonLat } from '#/components/crm/route'
+import type { LonLat } from '#/lib/map/geo'
 import type {
   Activity,
   Client,
@@ -339,6 +339,26 @@ interface OrgSeedConfig {
   daysForward: number
   jobsPerCrewPerDay: number
   jobPrefixStart: number
+}
+
+/** Demo-only bounding boxes that map the mock store's 0-100 grid onto a city. */
+const CITY_FRAMES: Record<
+  string,
+  { west: number; east: number; north: number; south: number } | undefined
+> = {
+  Calgary: { west: -114.25, east: -113.94, north: 51.16, south: 50.92 },
+  Edmonton: { west: -113.64, east: -113.36, north: 53.62, south: 53.45 },
+}
+
+/** Lon/lat for a demo grid position in `city` (mock data only). */
+function demoLonLat(city: string, p: { x: number; y: number }): LonLat | null {
+  const f = CITY_FRAMES[city]
+  if (!f) return null
+  const round = (n: number) => Math.round(n * 1e5) / 1e5
+  return {
+    lon: round(f.west + (p.x / 100) * (f.east - f.west)),
+    lat: round(f.north - (p.y / 100) * (f.north - f.south)),
+  }
 }
 
 /** Grid position plus real lon/lat in the org's city (ADR 0014 demo data). */

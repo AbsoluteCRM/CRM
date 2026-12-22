@@ -257,3 +257,15 @@ stop list with a live numbered map so dispatchers can check the sequence as
 they work. Settings groups the scheduling controls. Calendar distinguishes
 populated days from projections, moves, skips and issues, and exposes the
 available actions for the selected day. See the [management plan](../plans/archive/saved-route-management.md).
+
+## 2026-12-21 · Show how each quote was approved
+
+Staff could record a quote as approved by the customer. The user chose to
+block staff from accepting on the customer's link and to keep an audit trail,
+instead of only blocking them. A quote now shows whether it was approved on
+the customer's link or by phone. Staff record a phone approval through a
+separate action with a required note, and the customer's link says "Approved
+by phone" so a false entry is visible to them. An approval from the network
+the link was sent from is worded as worth checking, not as proof. See the
+[quote screens](../quotes/ui.md) and the
+[plan](../plans/archive/quote-approval-guard.md).

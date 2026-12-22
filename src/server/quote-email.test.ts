@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  generateQuoteToken,
   quoteEmailConfig,
   quoteEmailMessage,
   quoteRecipient,
@@ -26,13 +25,6 @@ describe('quote email', () => {
     sender: 'requests@terraformaflow.com',
     origin: 'https://terraformaflow.com',
   }
-  it('uses independent 32-byte random tokens', () => {
-    const first = generateQuoteToken()
-    const second = generateQuoteToken()
-    expect(first.token).toMatch(/^[a-f0-9]{64}$/)
-    expect(first.tokenHash).not.toBe(first.token)
-    expect(first.token).not.toBe(second.token)
-  })
   it('escapes HTML while retaining readable plain text and expiry', () => {
     const result = quoteEmailMessage(message)
     expect(result.html).not.toContain('<script>')

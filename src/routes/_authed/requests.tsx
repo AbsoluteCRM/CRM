@@ -90,6 +90,9 @@ function RequestsPage() {
               key={`${organization.id}:${request.id}`}
               request={request}
               organizationId={organization.id}
+              canRecordPhoneApproval={permissions.includes(
+                'recordPhoneApproval',
+              )}
             />
           )}
         />

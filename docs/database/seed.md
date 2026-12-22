@@ -130,13 +130,15 @@ between users, sign in as someone who is in neither demo org.
 The seed runs as the database owner, so RLS doesn't apply. Inside each block
 it sets `request.jwt.claims` to the owner (transaction-local), so the app's
 own functions run as they do for a signed-in owner: `create_quote_draft`,
-`send_quote`, `record_quote_delivery`, `generate_visits`,
-`create_invoice_for_visits`, `move_crew_member` and `set_crew_lead`. Quote
-approval and decline go through `portal_token_approve` and
-`portal_token_decline` with the claims cleared, as the service role calls
-them from the public quote page. So `approved_by_user_id` is null, as it is
-for a real client approval, and a new contact's client is created at
-approval, as in the app (until then the quote has no client and no tax).
+`record_quote_delivery`, `generate_visits`, `create_invoice_for_visits`,
+`move_crew_member` and `set_crew_lead`. Quote links are minted with
+`send_quote_as` for the owner, as trusted code does behind `quotes.send`.
+Quote approval and decline go through `portal_token_accept_quote` (user
+agent `seed`) and `portal_token_decline_quote` with the claims cleared and
+no session user, as the service role calls them from the public quote page.
+So `approved_by_user_id` is null and `approved_via` is `customer_link`, as for
+a real client approval, and a new contact's client is created at approval,
+as in the app (until then the quote has no client and no tax).
 
 No derived column is written directly. Document numbers, line amounts, tax
 snapshots, totals, amount paid, invoice status, visit windows, route rosters

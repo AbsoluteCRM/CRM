@@ -1503,6 +1503,36 @@ export type Database = {
           },
         ]
       }
+      quote_approval_networks: {
+        Row: {
+          created_at: string
+          ip_hash: string
+          organization_id: string
+          quote_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ip_hash: string
+          organization_id: string
+          quote_id: string
+        }
+        Update: {
+          created_at?: string
+          ip_hash?: string
+          organization_id?: string
+          quote_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_approval_networks_organization_id_quote_id_fkey'
+            columns: ['organization_id', 'quote_id']
+            isOneToOne: true
+            referencedRelation: 'quotes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       quote_line_item_taxes: {
         Row: {
           amount_cents: number
@@ -1689,9 +1719,12 @@ export type Database = {
           delivery_status: Database['public']['Enums']['quote_delivery_status']
           expires_at: string
           id: string
+          issued_by: string | null
+          issued_ip_hash: string | null
           last_delivery_error: string | null
           organization_id: string
           quote_id: string
+          recipient_email: string | null
           resend_message_id: string | null
           revoked_at: string | null
           token_hash: string
@@ -1704,9 +1737,12 @@ export type Database = {
           delivery_status?: Database['public']['Enums']['quote_delivery_status']
           expires_at: string
           id?: string
+          issued_by?: string | null
+          issued_ip_hash?: string | null
           last_delivery_error?: string | null
           organization_id: string
           quote_id: string
+          recipient_email?: string | null
           resend_message_id?: string | null
           revoked_at?: string | null
           token_hash: string
@@ -1718,9 +1754,12 @@ export type Database = {
           delivery_status?: Database['public']['Enums']['quote_delivery_status']
           expires_at?: string
           id?: string
+          issued_by?: string | null
+          issued_ip_hash?: string | null
           last_delivery_error?: string | null
           organization_id?: string
           quote_id?: string
+          recipient_email?: string | null
           resend_message_id?: string | null
           revoked_at?: string | null
           token_hash?: string
@@ -1745,8 +1784,14 @@ export type Database = {
       }
       quotes: {
         Row: {
+          approval_note: string | null
+          approval_same_network: boolean | null
+          approval_staff_session: boolean | null
+          approval_user_agent: string | null
           approved_at: string | null
           approved_by_user_id: string | null
+          approved_via:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id: string | null
           conditions: string | null
           created_at: string
@@ -1771,8 +1816,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval_note?: string | null
+          approval_same_network?: boolean | null
+          approval_staff_session?: boolean | null
+          approval_user_agent?: string | null
           approved_at?: string | null
           approved_by_user_id?: string | null
+          approved_via?:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id?: string | null
           conditions?: string | null
           created_at?: string
@@ -1796,8 +1847,14 @@ export type Database = {
           valid_until?: string | null
         }
         Update: {
+          approval_note?: string | null
+          approval_same_network?: boolean | null
+          approval_staff_session?: boolean | null
+          approval_user_agent?: string | null
           approved_at?: string | null
           approved_by_user_id?: string | null
+          approved_via?:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id?: string | null
           conditions?: string | null
           created_at?: string
@@ -3702,6 +3759,16 @@ export type Database = {
           unit_price_cents: number
         }[]
       }
+      portal_token_accept_quote: {
+        Args: {
+          p_ip_hash?: string
+          p_selected_optional_line_ids: string[]
+          p_session_user_id: string
+          p_token_hash: string
+          p_user_agent?: string
+        }
+        Returns: undefined
+      }
       portal_token_approve: {
         Args: { p_selected_optional_line_ids?: string[]; p_token_hash: string }
         Returns: undefined
@@ -3710,11 +3777,33 @@ export type Database = {
         Args: { p_reason?: string; p_token_hash: string }
         Returns: undefined
       }
+      portal_token_decline_quote: {
+        Args: {
+          p_reason: string
+          p_session_user_id: string
+          p_token_hash: string
+        }
+        Returns: undefined
+      }
       portal_token_get_quote: { Args: { p_token_hash: string }; Returns: Json }
       portal_token_list_messages: {
         Args: {
           p_before_created_at?: string
           p_before_id?: string
+          p_token_hash: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          sender_kind: string
+        }[]
+      }
+      portal_token_post_customer_message: {
+        Args: {
+          p_body: string
+          p_client_message_id: string
+          p_session_user_id: string
           p_token_hash: string
         }
         Returns: {
@@ -3736,6 +3825,10 @@ export type Database = {
           id: string
           sender_kind: string
         }[]
+      }
+      portal_token_view_quote: {
+        Args: { p_token_hash: string; p_viewer_user_id: string }
+        Returns: Json
       }
       post_quote_message: {
         Args: {
@@ -3780,6 +3873,10 @@ export type Database = {
         Returns: string
       }
       pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
+      record_phone_approval: {
+        Args: { p_note: string; p_organization_id: string; p_quote_id: string }
+        Returns: string
+      }
       record_quote_delivery: {
         Args: {
           p_error: string
@@ -3842,6 +3939,19 @@ export type Database = {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
       }
+      rotate_quote_token_as: {
+        Args: {
+          p_actor_user_id: string
+          p_issued_ip_hash?: string
+          p_organization_id: string
+          p_quote_id: string
+        }
+        Returns: {
+          recipient_email: string
+          token: string
+          token_id: string
+        }[]
+      }
       route_conversion: {
         Args: {
           p_alternate: boolean
@@ -3903,6 +4013,19 @@ export type Database = {
       send_quote: {
         Args: { p_quote_id: string; p_token_hash: string }
         Returns: string
+      }
+      send_quote_as: {
+        Args: {
+          p_actor_user_id: string
+          p_issued_ip_hash?: string
+          p_organization_id: string
+          p_quote_id: string
+        }
+        Returns: {
+          recipient_email: string
+          token: string
+          token_id: string
+        }[]
       }
       service_area_coverage: {
         Args: { p_organization_id: string }
@@ -4106,6 +4229,8 @@ export type Database = {
       payment_method: 'cash' | 'cheque' | 'etransfer' | 'card' | 'ach' | 'other'
       payment_status:
         'pending' | 'succeeded' | 'failed' | 'refunded' | 'partially_refunded'
+      quote_approval_channel:
+        'customer_link' | 'customer_account' | 'staff_phone'
       quote_delivery_status: 'pending' | 'sent' | 'failed'
       quote_status:
         'draft' | 'sent' | 'approved' | 'declined' | 'expired' | 'converted'
@@ -4279,6 +4404,11 @@ export const Constants = {
         'failed',
         'refunded',
         'partially_refunded',
+      ],
+      quote_approval_channel: [
+        'customer_link',
+        'customer_account',
+        'staff_phone',
       ],
       quote_delivery_status: ['pending', 'sent', 'failed'],
       quote_status: [

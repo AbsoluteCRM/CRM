@@ -23,6 +23,7 @@ describe('membershipOrganization', () => {
         'manageJobs',
         'manageClients',
         'manageRequests',
+        'recordPhoneApproval',
         'manageCrews',
         'viewServiceAreaCoverage',
         'viewTeam',
