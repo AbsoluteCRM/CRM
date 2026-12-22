@@ -180,6 +180,14 @@ earlier catalog design that allowed several frequency badges on one service.
 
 See the [single service frequency plan](../plans/archive/single-service-frequency.md).
 
+## 2026-12-10 — Appointment completion photos
+
+The user chose the job drawer as the entry point and made photos optional.
+Staff can select an image from a device or take a photo. The feature reuses
+the company-logo upload handler and its configured R2 bucket, with public
+image URLs for this release. See [Jobs UI](../jobs/ui.md#job-drawer-photos--completion-tab)
+and the [approved plan](../plans/archive/appointment-completion-photos.md).
+
 ## 2026-12-10 — Lost-edit fixes: agent defaults D1 to D6
 
 These small choices were made by the implementing agent in the lost-edit fixes
