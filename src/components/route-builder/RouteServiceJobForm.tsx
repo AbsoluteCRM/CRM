@@ -17,6 +17,8 @@ import { useTRPC } from '#/integrations/trpc/react'
 import type { TRPCRouter } from '#/integrations/trpc/router'
 
 export type RouteJob = {
+  latitude?: number | null
+  longitude?: number | null
   frequency?: string | null
   needsConversion?: boolean
   alternate?: boolean
@@ -103,6 +105,8 @@ export function RouteServiceJobForm({
           title: selected.name,
           clientName: client.display_name,
           address: property.address_line1,
+          latitude: property.latitude,
+          longitude: property.longitude,
         })
       })
       .catch(() => {

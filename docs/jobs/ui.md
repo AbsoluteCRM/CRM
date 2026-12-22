@@ -1,11 +1,13 @@
 See the [design record README](../design/README.md) for the visual system and
-screen-spec conventions.
+screen-spec conventions. This file covers route maps, the backlog and
+appointment completion photos.
 
-| Screen                | Route                | What it shows                                                |
-| --------------------- | -------------------- | ------------------------------------------------------------ |
-| Routes & dispatch     | `/jobs`              | Every crew's day on a map, one in detail, with its stop list |
-| Job drawer, Route tab | overlay on `/jobs`   | The job's crew route, with this job ringed                   |
-| Backlog               | `/jobs?view=backlog` | Unscheduled jobs and outstanding visits                      |
+| Screen                          | Route                | What it shows                                                |
+| ------------------------------- | -------------------- | ------------------------------------------------------------ |
+| Routes & dispatch               | `/jobs`              | Every crew's day on a map, one in detail, with its stop list |
+| Job drawer, Route tab           | overlay on `/jobs`   | The job's crew route, with this job ringed                   |
+| Job drawer, Photos & completion | overlay on `/jobs`   | Appointment photos and completion notes                      |
+| Backlog                         | `/jobs?view=backlog` | Unscheduled jobs and outstanding visits                      |
 
 ## Routes & dispatch
 
@@ -94,16 +96,48 @@ already on the job).
 
 **Shots** (drawer and the original single-route map): pending. They were captured during verification, but Git LFS uploads were blocked from the agent environment, so recapture and commit them as `shots/jobs-desktop-routes.png` and `shots/jobs-desktop-drawer-route.png`. The capture used a stubbed sign-in with the tile host blocked, so its basemap is blank.
 
-## Drawer drafts, crew picker and photos
+## Job drawer, Photos & completion tab
+
+<img src="shots/job-completion-photos-desktop.png" alt="Desktop job drawer showing side-by-side before and after galleries, upload and camera buttons, and completion notes" width="720">
+<img src="shots/job-completion-photos-phone.png" alt="Phone job drawer showing stacked before and after galleries and their upload and camera controls" width="390">
+
+Open an appointment in `/jobs` and select **Photos & completion**. Office staff
+can view photos for appointments visible to them. Workers can view photos for
+rostered visits. Upload controls follow the eligibility returned for that visit
+and can appear on completed appointments.
+
+Before and after galleries sit side by side on wider screens and stack on a
+phone. Saved thumbnails open the full image in a new tab. Each gallery shows an
+empty state or a placeholder for a saved image that fails to load. If loading
+the gallery fails, use **Retry loading photos**.
+
+Use **Upload from device** to select a JPEG, PNG, or WebP of up to 10 MiB. **Take
+photo** opens the device camera where native capture is supported or starts a
+camera preview on supported browsers. If camera access fails, device upload is
+still available. Use **Add photo** to save a preview or **Discard photo** to clear
+it. A failed save keeps the preview and lets staff retry the same request.
+**Mark job complete** prompts staff to return to or discard an unsaved photo.
+Photos are optional. Completion continues to record notes and finish time.
+
+Photos are linked to the selected appointment, so visits in a recurring job
+have separate galleries. Saved image URLs are public R2 URLs. The gallery
+metadata is scoped to staff with access to the visit.
+
+**Code** `src/components/crm/JobDrawer.tsx`,
+`src/components/crm/CompletionPhotos.tsx`, and
+`src/integrations/jobs/completion-photos.ts`.
+
+## Drawer drafts and crew picker
 
 - Overview and "Photos & completion" keep drafts across tab switches. Closing
-  with an unsaved completion note or picked photos asks "Discard unsaved
+  with an unsaved completion note or photo asks "Discard unsaved
   changes?" ([decision D2](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)). Date and start time save on blur, and Escape blurs
   the focused field first.
-- The crew select lists enabled crews plus the visit's current crew
+- The crew select lists enabled crews that have members, plus the visit's
+  current crew
   ([decision D6](../design/decisions.md#2026-12-10--lost-edit-fixes-agent-defaults-d1-to-d6)).
-- Photo previews are released on removal or close, and the same file can be
-  picked again.
+- Photo previews are released on discard or close, and the same file can be
+  picked again. Leaving the completion tab stops a running camera.
 - Completing a job sends the typed completion notes; an untouched box keeps
   the existing ones.
 

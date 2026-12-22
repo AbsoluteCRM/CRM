@@ -21,6 +21,7 @@ const CHAIN = [
   'in',
   'is',
   'not',
+  'or',
   'gte',
   'lte',
   'order',

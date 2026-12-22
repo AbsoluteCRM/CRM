@@ -4,6 +4,7 @@ import {
   MAX_FILE_SIZE,
   resolveTarget,
   uploadConfig,
+  uuidPattern,
 } from './validation.ts'
 import type { UploadConfig } from './validation.ts'
 
@@ -15,6 +16,27 @@ export const corsHeaders = {
 }
 
 type Result = { data: unknown; error: unknown }
+type FinalizeInput = {
+  p_actor_id: string
+  p_organization_id: string
+  p_visit_id: string
+  p_request_id: string
+  p_kind: 'before' | 'after'
+  p_object_key: string
+  p_public_url: string
+  p_content_type: string
+  p_size_bytes: number
+}
+type FinalizeResult = {
+  data: {
+    object_key: string
+    request_id: string
+    kind: string
+    public_url: string
+  } | null
+  error: { code?: string } | null
+}
+
 export type Dependencies = {
   authenticate: (
     jwt: string,
@@ -32,8 +54,14 @@ export type Dependencies = {
     cacheControl: string,
     signal: AbortSignal,
   ) => Promise<Response>
+  finalize: (input: FinalizeInput) => Promise<FinalizeResult>
+  remove: (
+    config: UploadConfig,
+    key: string,
+    signal: AbortSignal,
+  ) => Promise<Response>
   randomUUID: () => string
-  log: (event: string) => void
+  log: (event: string, attempt?: { key: string; requestId: string }) => void
 }
 
 class UploadError extends Error {
@@ -88,6 +116,72 @@ async function multipart(request: Request): Promise<FormData> {
   }
 }
 
+async function finalizePhoto(
+  dependencies: Dependencies,
+  config: UploadConfig,
+  input: FinalizeInput,
+) {
+  const attempt = { key: input.p_object_key, requestId: input.p_request_id }
+  const cleanup = async () => {
+    try {
+      const response = await dependencies.remove(
+        config,
+        attempt.key,
+        AbortSignal.timeout(10_000),
+      )
+      await response.body?.cancel()
+      if (response.ok || response.status === 404) return
+    } catch {
+      // Reconciliation can retry cleanup using the recorded attempt.
+    }
+    dependencies.log('visit_photo_cleanup_failed', attempt)
+  }
+  const result = await dependencies.finalize(input).catch(() => null)
+  if (
+    result?.data &&
+    !result.error &&
+    typeof result.data.object_key === 'string' &&
+    result.data.request_id === input.p_request_id &&
+    result.data.kind === input.p_kind &&
+    typeof result.data.public_url === 'string'
+  ) {
+    if (result.data.object_key !== attempt.key) await cleanup()
+    return {
+      id: result.data.request_id,
+      kind: result.data.kind,
+      url: result.data.public_url,
+    }
+  }
+
+  // These SQL errors guarantee the database transaction rolled back. Gateway,
+  // transport, and unrecognized responses can arrive after a successful commit.
+  switch (result?.error?.code) {
+    case '42501':
+      await cleanup()
+      throw new UploadError(403, 'Upload forbidden')
+    case '23505':
+      await cleanup()
+      throw new UploadError(409, 'This upload conflicts with an existing photo')
+    case '23502':
+    case '23503':
+    case '23514':
+    case '22023':
+    case '22P02':
+      await cleanup()
+      throw new UploadError(400, 'Invalid photo metadata')
+    case '40001':
+    case '40P01':
+      await cleanup()
+      throw new UploadError(503, 'Photo could not be saved. Try again.')
+    default:
+      dependencies.log('visit_photo_finalization_uncertain', attempt)
+      throw new UploadError(
+        503,
+        'Photo save could not be confirmed. Try again.',
+      )
+  }
+}
+
 export function createUploadHandler(dependencies: Dependencies) {
   return async (request: Request): Promise<Response> => {
     const json = (body: unknown, status: number) =>
@@ -110,12 +204,6 @@ export function createUploadHandler(dependencies: Dependencies) {
       if (!user || user.is_anonymous)
         throw new UploadError(401, 'Authentication required')
       const form = await multipart(request)
-      const fields = ['organizationId', 'folder', 'file']
-      if (
-        [...form.keys()].some((name) => !fields.includes(name)) ||
-        fields.some((name) => form.getAll(name).length !== 1)
-      )
-        throw new UploadError(400, 'Invalid upload fields')
       const organizationId = form.get('organizationId')
       const folder = form.get('folder')
       const file = form.get('file')
@@ -127,6 +215,28 @@ export function createUploadHandler(dependencies: Dependencies) {
         throw new UploadError(400, 'Invalid upload fields')
       const target = resolveTarget(organizationId, folder)
       if (!target) throw new UploadError(400, 'Invalid upload target')
+      const fields = ['organizationId', 'folder', 'file']
+      if (target.visitId) fields.push('kind', 'requestId')
+      if (
+        [...form.keys()].some((name) => !fields.includes(name)) ||
+        fields.some((name) => form.getAll(name).length !== 1)
+      )
+        throw new UploadError(400, 'Invalid upload fields')
+      const kind = form.get('kind')
+      const requestId = form.get('requestId')
+      const photo: {
+        visitId: string
+        kind: FinalizeInput['p_kind']
+        requestId: string
+      } | null =
+        target.visitId &&
+        (kind === 'before' || kind === 'after') &&
+        typeof requestId === 'string' &&
+        uuidPattern.test(requestId)
+          ? { visitId: target.visitId, kind, requestId }
+          : null
+      if (target.visitId && !photo)
+        throw new UploadError(400, 'Invalid photo fields')
       if (file.size > MAX_FILE_SIZE)
         throw new UploadError(413, 'Image too large')
       if (!file.size) throw new UploadError(400, 'Empty image')
@@ -166,6 +276,22 @@ export function createUploadHandler(dependencies: Dependencies) {
       const url = new URL(
         `${config.r2_public_base_url.replace(/\/$/, '')}/${key}`,
       )
+      if (photo) {
+        return json(
+          await finalizePhoto(dependencies, config, {
+            p_actor_id: user.id,
+            p_organization_id: organizationId,
+            p_visit_id: photo.visitId,
+            p_request_id: photo.requestId,
+            p_kind: photo.kind,
+            p_object_key: key,
+            p_public_url: url.href,
+            p_content_type: file.type,
+            p_size_bytes: file.size,
+          }),
+          200,
+        )
+      }
       if (target.logo) url.searchParams.set('v', dependencies.randomUUID())
       return json(
         {

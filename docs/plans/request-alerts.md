@@ -2,7 +2,8 @@
 
 - **Slug / branch**: `request-alerts` / `feat/request-alerts` (PR #147)
 - **Tier**: full (migration, RLS, trusted server code, tRPC, routes and UI)
-- **Status**: draft
+- **Status**: approved (2026-12-21, when Eric approved the design boards in
+  `docs/design/boards/`; the boards win over this plan's wording)
 - **Confidence**: 95%, because the behaviour rests on Eric's answers, and the
   boot plugin (production build, dev server) and the claim rules (Postgres 17,
   simulated outages of 1 to 30 hours) were tried. The rest are agent defaults.
@@ -175,7 +176,7 @@ order by w.oldest, m.id limit 1
 - **`src/server/request-alert-email.ts`** (new): the message and one `fetch` to
   Resend with a 10-second timeout and no retry. `escapeHtml` is exported from
   `src/server/quote-email.ts` and reused. Names lose line breaks and are cut
-  (company 80, service 60).
+  (company 80, service 60). For several requests:
 
   ```
   Subject: 3 new online requests for Evergreen Lawn
@@ -184,6 +185,10 @@ order by w.oldest, m.id limit 1
   Open the latest request: <origin>/requests?org=<org>&id=<request>
   Turn these emails off: <origin>/requests?org=<org>
   ```
+
+  For one request the subject is "1 new online request for Evergreen Lawn", the
+  first line "Evergreen Lawn has 1 new online request.", the services have no
+  "Latest:" and the link is "Open the request".
 
 - **`.env.example`** and **`docs/deploy.md`** gain `REQUEST_ALERTS_SENDER`, for
   the production server only; manual test runs leave it out of their env file.
@@ -219,16 +224,17 @@ the title; under it on a phone): a bordered pill with a mail icon, the text
 | Couldn't load           | "Couldn't load email alerts" with a Try again button      |
 
 **Company switch**, `/settings`, Online requests tab: a card directly under
-"Public request page", titled "Staff email alerts" with a `Toggle`. One line:
-"Owners, managers and dispatchers turn on their own emails on the Requests
-page." It saves at once, like the switch above it, and a save also invalidates
+"Public request page", titled "Staff email alerts" with a `Toggle`. While the
+switch is on, one line: "Owners, managers and dispatchers turn on their own
+emails on the Requests page.", where "Requests page" links to `/requests`. It
+saves at once, like the switch above it, and a save also invalidates
 `requests.alertSettings`.
 
 | State                    | What shows                                                             |
 | ------------------------ | ---------------------------------------------------------------------- |
 | Off / On                 | Toggle off / on; toast "Staff email alerts turned on" or "…turned off" |
 | Saving                   | Toggle disabled                                                        |
-| Save failed              | The existing "Couldn't save your settings" toast; toggle returns       |
+| Save failed              | The existing "Couldn't save your settings" toast; toggle never moved   |
 | On, server isn't sending | Warning: "Alerts aren't being sent from this server."                  |
 
 **Links from the email**
@@ -279,9 +285,10 @@ segment and an optional query, which covers every `_authed` route. #46 needs
 6. `Add request alert procedures and setting` (implementer), with tests.
 7. `Return to the requested page after sign-in` (implementer), with tests.
 8. `Add the request alert switches` (implementer), `org` links and stories.
-9. `Record the request alerts design` (main agent): `ui.md` files, shots,
-   `docs/design/decisions.md`; status `implemented` and this file moved to
-   `docs/plans/archive/`, before review.
+9. `Record the request alerts design` (main agent): update the `ui.md` files,
+   add shots and
+   update `docs/design/decisions.md`; status `implemented` and this file moved
+   to `docs/plans/archive/`, before review.
 
 After the merge, Eric turns on "Confirm email", then sets the sender variable.
 
@@ -347,4 +354,5 @@ Definition of done, plus:
 
 ## Scope-change log
 
-_None._
+- 2026-12-21: plan corrections to match the approved boards (the company
+  card's line, the failed company save, the singular email, commit 9).
