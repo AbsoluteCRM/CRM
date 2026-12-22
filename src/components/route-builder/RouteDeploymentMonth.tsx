@@ -278,18 +278,18 @@ function MonthGrid({
     month === startOfMonth(today) ? today : month,
   )
   const selected = controls.selectedDate ?? localDate
-  const [localOverride, setLocalOverride] = useState<{
+  const [localRequest, setLocalRequest] = useState<ActionRequest>()
+  function setOverride({
+    entry,
+    action,
+  }: {
     entry: Projection
     action: RunAction
-  }>()
-  function setOverride(next: { entry: Projection; action: RunAction }) {
+  }) {
+    const next = { action, key: projectionKey(entry) }
     if (controls.onAction)
-      controls.onAction(
-        { action: next.action, key: projectionKey(next.entry) },
-        next.entry.savedRouteId,
-        next.entry.date,
-      )
-    else setLocalOverride(next)
+      controls.onAction(next, entry.savedRouteId, entry.date)
+    else setLocalRequest(next)
   }
   const first = new Date(`${month}T00:00:00Z`)
   const last = new Date(first)
@@ -313,7 +313,7 @@ function MonthGrid({
     routesByDay.set(route.date, routes)
   }
   const selectedEntries = entriesByDay.get(selected) ?? []
-  const request = controls.request
+  const request = controls.request ?? localRequest
   const requested =
     request &&
     selectedEntries.find((e) => {
@@ -346,7 +346,7 @@ function MonthGrid({
     })
   const override = requested
     ? { entry: requested, action: request.action }
-    : localOverride
+    : undefined
   const linked = new Set(selectedEntries.map((entry) => entry.routeId))
   const selectedRoutes = (routesByDay.get(selected) ?? []).filter(
     (route) => !linked.has(route.routeId),
@@ -422,11 +422,10 @@ function MonthGrid({
                 aria-label={`${fmtLongDate(day)}${count ? ', ' + cards.map((c) => c.label).join(', ') : ''}${count ? `, ${count} ${count === 1 ? 'route' : 'routes'}` : ''}`}
                 aria-current={day === today ? 'date' : undefined}
                 aria-pressed={day === selected}
-                onClick={() =>
-                  controls.onSelectDate
-                    ? controls.onSelectDate(day)
-                    : setSelected(day)
-                }
+                onClick={() => {
+                  setLocalRequest(undefined)
+                  ;(controls.onSelectDate ?? setSelected)(day)
+                }}
                 className={cn(
                   'min-h-12 min-w-0 cursor-pointer px-1 py-1.5 text-center outline-none hover:bg-(--sage) focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--leaf-600) sm:min-h-24 sm:px-2 sm:text-left',
                   needsReview && 'border-b-2 border-amber-600',
@@ -742,7 +741,10 @@ function MonthGrid({
           {...override}
           scope={scope}
           key={projectionKey(override.entry) + override.action}
-          onClose={controls.onDismiss ?? (() => setLocalOverride(undefined))}
+          onClose={() => {
+            setLocalRequest(undefined)
+            controls.onDismiss?.()
+          }}
         />
       )}
     </>

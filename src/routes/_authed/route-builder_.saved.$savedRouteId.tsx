@@ -216,6 +216,18 @@ function Workspace({ id }: { id?: string }) {
               request={
                 s.action && s.run ? { action: s.action, key: s.run } : undefined
               }
+              onAction={({ action, key }, _id, date) =>
+                void navigate({
+                  search: {
+                    tab: 'calendar',
+                    month: activeMonth,
+                    date,
+                    action,
+                    run: key,
+                  },
+                  replace: true,
+                })
+              }
               onDismiss={dismiss}
               onSelectDate={(date) =>
                 void navigate({

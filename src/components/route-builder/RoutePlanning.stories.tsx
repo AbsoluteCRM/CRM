@@ -211,6 +211,7 @@ function StoryServer({
                   case 'routes.publishedStops':
                     result = [{ id: FIRST, label: 'Oak Avenue' }]
                     break
+                  case 'routes.setOccurrenceOverride':
                   case 'routes.editPublishedRun':
                   case 'routes.retryRun':
                     onSave?.(input)
@@ -880,5 +881,49 @@ export const SingleRouteMovedAcrossMonths: Story = {
     expect(
       canvas.getByRole('button', { name: 'Review deployment' }),
     ).toBeEnabled()
+  },
+}
+
+const skippedProjection = fn()
+export const DismissRunAction: Story = {
+  render: () => (
+    <StoryServer onSave={skippedProjection}>
+      <RouteDeploymentMonth
+        savedRouteId={LAWN}
+        scope={SCOPE}
+        month="2026-12-01"
+        today={DATE}
+        onDismiss={fn()}
+        onMonthChange={fn()}
+        onDay={fn()}
+        onDeploy={fn()}
+      />
+    </StoryServer>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const skip = () => canvas.findByRole('button', { name: 'Skip' })
+    const panel = () =>
+      canvas.queryByRole('region', { name: 'Skip projected run' })
+    await userEvent.click(await skip())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel' }))
+    expect(panel()).not.toBeInTheDocument()
+    expect(await skip()).toBeEnabled()
+    await userEvent.click(await skip())
+    await userEvent.click(canvas.getByRole('button', { name: /December 14/ }))
+    expect(panel()).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: /December 13/ }))
+    expect(panel()).not.toBeInTheDocument()
+    await userEvent.click(await skip())
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Skip projected run' }),
+    )
+    await waitFor(() =>
+      expect(skippedProjection).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'skip', occurrenceDate: DATE }),
+      ),
+    )
+    await waitFor(() => expect(panel()).not.toBeInTheDocument())
+    expect(await skip()).toBeEnabled()
   },
 }
