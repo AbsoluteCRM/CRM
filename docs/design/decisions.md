@@ -298,3 +298,12 @@ Agent defaults, which stand: Eric approved the boards on 2026-12-21.
   appears. The header shows the switch, so there is no message.
 - **D7**: a link to a company the person isn't in says "You're not a member of
   this company", with a button to their own requests.
+
+## 2026-12-23 · Compare subcontract offers on saved routes
+
+Owners and admins use live pre-tax estimates to decide what to offer for a
+route. A fixed monthly fee applies for any overlap with the service agreement,
+even in a month with no visits. Rate changes follow the route job and count
+changes follow that job and month. An offer belongs to the selected period
+so a seasonal amount never silently becomes a monthly commitment. Retained
+revenue excludes other costs. See the [Route Value plan](../plans/archive/saved-route-value.md).

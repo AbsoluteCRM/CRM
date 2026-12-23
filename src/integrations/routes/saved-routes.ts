@@ -35,6 +35,7 @@ export function useInvalidateSavedRoutes(organizationId: string) {
       queryClient.invalidateQueries(
         trpc.routes.savedList.infiniteQueryFilter(org),
       ),
+      queryClient.invalidateQueries(trpc.routes.savedValue.queryFilter(org)),
       queryClient.invalidateQueries(trpc.routes.savedDetail.queryFilter(org)),
       queryClient.invalidateQueries(
         trpc.routes.deploymentMonth.queryFilter(org),

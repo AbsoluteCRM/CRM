@@ -62,10 +62,29 @@ vi.mock('#/lib/supabase/server', () => {
   const chain = (table: string) => {
     const q: Record<string, unknown> = {}
     let organizationId: unknown
-    const done = () => Promise.resolve(state.result)
-    for (const m of ['select', 'eq', 'update', 'order']) {
+    let after: string | undefined
+    let limit = Infinity
+    // A paged read gets what the Data API would send: the rows past its cursor
+    // in id order, silently cut to the 1,000-row cap.
+    const done = () => {
+      const { data, error } = state.result
+      if (after === undefined || !Array.isArray(data)) {
+        return Promise.resolve({ data, error })
+      }
+      const cursor = after
+      const rows = (data as Array<{ id: string }>)
+        .filter((row) => row.id > cursor)
+        .sort((x, y) => x.id.localeCompare(y.id))
+      return Promise.resolve({
+        data: rows.slice(0, Math.min(limit, 1000)),
+        error,
+      })
+    }
+    for (const m of ['select', 'eq', 'gt', 'update', 'order', 'limit']) {
       q[m] = (...a: Array<unknown>) => {
         state.calls.push([`${table}.${m}`, ...a])
+        if (m === 'gt') after = String(a[1])
+        if (m === 'limit') limit = Number(a[0])
         if (m === 'eq' && a[0] === 'organization_id') organizationId = a[1]
         return q
       }
@@ -455,6 +474,30 @@ describe('requests (staff)', () => {
     expect(state.calls.some(([k]) => k.startsWith('requests.'))).toBe(false)
   })
 
+  it('returns every request past the row cap, newest first', async () => {
+    // Ids run against the dates. One time per second has no fraction.
+    const submitted = (n: number) =>
+      `2026-01-01T00:${String(Math.floor(n / 120)).padStart(2, '0')}:${String(Math.floor(n / 2) % 60).padStart(2, '0')}${n % 2 ? '.5' : ''}+00:00`
+    state.result = {
+      data: Array.from({ length: 1204 }, (_, n) => ({
+        id: `0198f0a0-0000-7000-8000-${String(1203 - n).padStart(12, '0')}`,
+        submitted_at: submitted(n),
+        service_id: null,
+        request_items: [],
+        lead_service: null,
+      })),
+      error: null,
+    }
+    const requests = await staffCaller().requests.list({ organizationId: ORG })
+    expect(requests.map((r) => r.submitted_at)).toEqual(
+      Array.from({ length: 1204 }, (_, n) => submitted(1203 - n)),
+    )
+    const calls = (name: string) => state.calls.filter(([m]) => m === name)
+    expect(
+      calls('requests.eq').filter(([, column]) => column === 'organization_id'),
+    ).toHaveLength(calls('requests.gt').length)
+  })
+
   it('rejects non-members', async () => {
     state.role = null
     await expect(
@@ -509,8 +552,11 @@ describe('requests (staff)', () => {
       ).resolves.toMatchObject([
         { id: REQ, services: [{ id: SVC, name: 'Mowing' }, cleanup] },
       ])
+      // Once for the page of rows, once for the empty page that ends the read.
+      const scoped = ['requests.eq', 'organization_id', organizationId]
       expect(state.calls.filter(([key]) => key === 'requests.eq')).toEqual([
-        ['requests.eq', 'organization_id', organizationId],
+        scoped,
+        scoped,
       ])
     }
   })

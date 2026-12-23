@@ -443,3 +443,19 @@ Migration 20261221165946 anchors new biweekly assignments to the first eligible 
 The route_day_guards migration limits new one-time assignments to individual days and excludes retired visits from published move conflicts. An existing one-time template member may be retained or removed.
 
 Published moves with confirmed out-of-agreement service append an event to the deployment result in `moveApprovals`. The event includes the approving user, timestamp, revision, original and moved dates and affected job and visit IDs. The original actor and request remain intact.
+
+## Route value estimates
+
+For each saved route, `saved_route_rates` replaces the live pre-tax visit
+price with a per-visit or monthly rate per job. A monthly rate applies once
+for any overlap of agreement and route dates, even without visits.
+`saved_route_counts` replaces scheduled coverage per job and calendar month,
+including explicit zero. Both follow membership through reorder and disappear
+on removal. Current receipts replace projections. Moved visits count in the
+service month and skips contribute nothing.
+
+`saved_route_offers` stores one flat amount in cents or percentage with four
+decimal places per exact inclusive month range. `saved_route_value_versions`
+serializes edits independently of the route revision. The read RPC returns
+up to twelve months per chunk. The write RPC applies a patch atomically
+under the route lock, with null restoring defaults. No invoice or job changes.

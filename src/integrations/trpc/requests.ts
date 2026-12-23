@@ -11,6 +11,7 @@ import {
 import { requestAlertConfig } from '#/server/trusted/request-alerts'
 import { dbError, notFound } from './errors'
 import { publicProcedure, requireOrgPermission } from './init'
+import { allRows } from './paging'
 import { addressInput } from './properties'
 import { REQUEST_SERVICES, requestedServices } from './request-services'
 
@@ -225,13 +226,22 @@ export const requestsRouter = {
       }
     }),
   list: manageRequests.query(async ({ ctx }) => {
-    const { data, error } = await ctx.supabase
-      .from('requests')
-      .select(`${REQUEST_COLUMNS}, ${REQUEST_SERVICES}`)
-      .eq('organization_id', ctx.organizationId)
-      .order('submitted_at', { ascending: false })
-    if (error) throw dbError(error)
-    return data.map(({ request_items, lead_service, ...request }) => ({
+    const requests = await allRows(() =>
+      ctx.supabase
+        .from('requests')
+        .select(`${REQUEST_COLUMNS}, ${REQUEST_SERVICES}`)
+        .eq('organization_id', ctx.organizationId),
+    )
+    // Newest first. Timestamps compare by code unit: a locale collation would
+    // misplace the ones that have no fraction of a second.
+    requests.sort((a, b) =>
+      a.submitted_at < b.submitted_at
+        ? 1
+        : a.submitted_at > b.submitted_at
+          ? -1
+          : 0,
+    )
+    return requests.map(({ request_items, lead_service, ...request }) => ({
       ...request,
       services: requestedServices({
         request_items,

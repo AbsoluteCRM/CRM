@@ -1,6 +1,12 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import {
+  valuePeriod,
+  valueSave,
+  valueSnapshot,
+  readPeriod,
+} from '#/integrations/routes/route-value'
 import { dbError, notFound } from './errors'
 import { requireOrgPermission } from './init'
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -378,7 +384,48 @@ const runInput = z.object({
   occurrenceDate: date,
   revision,
 })
+const revenue = requireOrgPermission('viewRevenue')
 export const savedRoutesRouter = {
+  savedValue: revenue.input(valuePeriod).query(async ({ ctx, input }) => {
+    const result = await readPeriod(
+      input.startMonth,
+      input.endMonth,
+      async (p_chunk) => {
+        const { data, error } = await ctx.supabase.rpc(
+          'read_saved_route_value',
+          {
+            p_org: ctx.organizationId,
+            p_id: input.savedRouteId,
+            p_start: input.startMonth,
+            p_end: input.endMonth,
+            p_chunk,
+          },
+        )
+        if (error) throw dbError(error)
+        return valueSnapshot.parse(data)
+      },
+    )
+    if (!result)
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'Route changed during loading. Reload to try again.',
+      })
+    return result
+  }),
+  saveValue: revenue.input(valueSave).mutation(async ({ ctx, input }) => {
+    const { data, error } = await ctx.supabase.rpc('save_saved_route_value', {
+      p_org: ctx.organizationId,
+      p_id: input.savedRouteId,
+      p_start: input.startMonth,
+      p_end: input.endMonth,
+      p_revision: input.revision,
+      p_version: input.version,
+      p_patch: input.patch,
+    })
+    if (error) throw staleOnConcurrentWrite(error)
+    return data
+  }),
+
   retryRun: manageRoutes.input(runInput).mutation(async ({ ctx, input }) => {
     const { error } = await ctx.supabase.rpc('retry_route_run', {
       p_org: ctx.organizationId,

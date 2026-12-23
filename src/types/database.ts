@@ -2250,6 +2250,53 @@ export type Database = {
           },
         ]
       }
+      saved_route_counts: {
+        Row: {
+          job_id: string
+          month: string
+          organization_id: string
+          saved_route_id: string
+          visits: number
+        }
+        ComputedFields: never
+        Insert: {
+          job_id: string
+          month: string
+          organization_id: string
+          saved_route_id: string
+          visits: number
+        }
+        Update: {
+          job_id?: string
+          month?: string
+          organization_id?: string
+          saved_route_id?: string
+          visits?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_job_id_fkey'
+            columns: ['organization_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'jobs'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_saved_route_id_job_id_fkey'
+            columns: ['organization_id', 'saved_route_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'saved_route_jobs'
+            referencedColumns: ['organization_id', 'saved_route_id', 'job_id']
+          },
+        ]
+      }
       saved_route_deployment_visits: {
         Row: {
           deployment_id: string
@@ -2436,6 +2483,92 @@ export type Database = {
           },
         ]
       }
+      saved_route_offers: {
+        Row: {
+          amount_cents: number | null
+          end_month: string
+          mode: string
+          organization_id: string
+          percentage: number | null
+          saved_route_id: string
+          start_month: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents?: number | null
+          end_month: string
+          mode: string
+          organization_id: string
+          percentage?: number | null
+          saved_route_id: string
+          start_month: string
+        }
+        Update: {
+          amount_cents?: number | null
+          end_month?: string
+          mode?: string
+          organization_id?: string
+          percentage?: number | null
+          saved_route_id?: string
+          start_month?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_offers_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_rates: {
+        Row: {
+          amount_cents: number
+          basis: string
+          job_id: string
+          organization_id: string
+          saved_route_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          basis: string
+          job_id: string
+          organization_id: string
+          saved_route_id: string
+        }
+        Update: {
+          amount_cents?: number
+          basis?: string
+          job_id?: string
+          organization_id?: string
+          saved_route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_job_id_fkey'
+            columns: ['organization_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'jobs'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_saved_route_id_job_id_fkey'
+            columns: ['organization_id', 'saved_route_id', 'job_id']
+            isOneToOne: true
+            referencedRelation: 'saved_route_jobs'
+            referencedColumns: ['organization_id', 'saved_route_id', 'job_id']
+          },
+        ]
+      }
       saved_route_runs: {
         Row: {
           attempts: number
@@ -2522,6 +2655,33 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: 'saved_route_schedules_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: true
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_value_versions: {
+        Row: {
+          organization_id: string
+          saved_route_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          organization_id: string
+          saved_route_id: string
+          version?: number
+        }
+        Update: {
+          organization_id?: string
+          saved_route_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_value_versions_organization_id_saved_route_id_fkey'
             columns: ['organization_id', 'saved_route_id']
             isOneToOne: true
             referencedRelation: 'saved_routes'
@@ -3873,6 +4033,16 @@ export type Database = {
         Returns: string
       }
       pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
+      read_saved_route_value: {
+        Args: {
+          p_chunk: string
+          p_end: string
+          p_id: string
+          p_org: string
+          p_start: string
+        }
+        Returns: Json
+      }
       record_phone_approval: {
         Args: { p_note: string; p_organization_id: string; p_quote_id: string }
         Returns: string
@@ -3976,6 +4146,18 @@ export type Database = {
           p_schedule: Json
         }
         Returns: string
+      }
+      save_saved_route_value: {
+        Args: {
+          p_end: string
+          p_id: string
+          p_org: string
+          p_patch: Json
+          p_revision: number
+          p_start: string
+          p_version: number
+        }
+        Returns: number
       }
       saved_route_month: {
         Args: { p_month: string; p_org: string }

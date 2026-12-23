@@ -499,6 +499,32 @@ describe('services.usage', () => {
     expect(usage.services).toHaveLength(2)
   })
 
+  it('counts every completed visit and job line past the row cap', async () => {
+    const id = (n: number) =>
+      `0198f0a0-0000-7000-8000-${String(n).padStart(12, '0')}`
+    fake.tables.visits = Array.from({ length: 1204 }, (_, n) => ({
+      id: id(n),
+      job_id: JOB_A,
+    }))
+    fake.tables.job_line_items = Array.from({ length: 1100 }, (_, n) => ({
+      id: id(n),
+      job_id: JOB_A,
+      service_id: SNOW,
+      amount_cents: 100,
+    }))
+    const usage = await caller().services.usage({ organizationId: ORG })
+    expect(usage.services).toEqual([
+      { serviceId: SNOW, visits: 1204, revenueCents: 1100 * 100 * 1204 },
+    ])
+    for (const table of ['visits', 'job_line_items']) {
+      expect(
+        fake
+          .callsTo(`${table}.eq`)
+          .filter(([, column]) => column === 'organization_id'),
+      ).toHaveLength(fake.callsTo(`${table}.gt`).length)
+    }
+  })
+
   it('reads only completed visits in the window, in the active org', async () => {
     await caller().services.usage({ organizationId: ORG })
     expect(fake.calls).toContainEqual(['visits.eq', 'organization_id', ORG])
