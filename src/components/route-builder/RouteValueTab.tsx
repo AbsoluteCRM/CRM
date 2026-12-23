@@ -85,10 +85,12 @@ export function RouteValueTab({
   organizationId,
   savedRouteId,
   initialMonth,
+  jobs,
 }: {
   organizationId: string
   savedRouteId: string
   initialMonth: string
+  jobs: Array<{ id: string; clientName: string | null; number: string }>
 }) {
   const trpc = useTRPC()
   const client = useQueryClient()
@@ -180,6 +182,14 @@ export function RouteValueTab({
             </Alert>
           )}
           <ValueEditor
+            labels={
+              new Map(
+                jobs.map((job) => [
+                  job.id,
+                  [job.clientName, job.number].filter(Boolean).join(' · '),
+                ]),
+              )
+            }
             data={draft?.base ?? query.data}
             period={period}
             fields={draft?.fields ?? {}}
@@ -215,6 +225,7 @@ export function RouteValueTab({
 const selectStyle = 'block h-9 w-full rounded-md border bg-background px-2'
 export function ValueEditor({
   data,
+  labels,
   period,
   fields,
   change,
@@ -225,6 +236,7 @@ export function ValueEditor({
   save,
 }: {
   data: Snapshot
+  labels?: Map<string, string>
   period: Period
   fields: Fields
   change: (edit: Fields) => void
@@ -346,9 +358,17 @@ export function ValueEditor({
         </p>
       </div>
       {jobs.map((job, i) => (
-        <div key={job.id} className="space-y-3 rounded-xl border p-4">
-          <div className="flex justify-between gap-2">
-            <strong className="wrap-anywhere">{job.title}</strong>
+        <div
+          key={job.id}
+          className="grid gap-3 rounded-xl border p-4 xl:grid-cols-[1fr_1.5fr_1.5fr] xl:items-center"
+        >
+          <div className="flex justify-between gap-2 xl:flex-col">
+            <div className="wrap-anywhere">
+              <strong>{job.title}</strong>
+              <p className="text-muted-foreground">
+                {labels?.get(job.id) ?? job.id}
+              </p>
+            </div>
             <strong>
               {job.rate || job.price !== null
                 ? money(result?.rows[i].subtotal ?? null)
@@ -392,52 +412,55 @@ export function ValueEditor({
               </label>
             )}
           </div>
-          {job.frequency === 'as_needed' && (
-            <p>
-              As needed · enter expected visits beyond known runs in the total.
-            </p>
-          )}
-          {job.rate?.basis === 'monthly' && (
-            <p>Full fee in each active month regardless of visits.</p>
-          )}
-          <div className="max-h-64 overflow-auto">
-            {job.months.map((m) => {
-              const key = job.id + m.month
-              return (
-                <div
-                  key={key}
-                  className="flex flex-wrap items-center gap-2 border-t py-2"
-                >
-                  <label className="flex flex-1 items-center justify-between gap-2">
-                    {m.month.slice(0, 7)} visits
-                    <Input
-                      className="w-20"
-                      inputMode="numeric"
-                      value={
-                        m.override === null
-                          ? m.scheduled
-                          : (fields[key] ?? m.override)
-                      }
-                      onChange={(e) => change({ [key]: e.target.value })}
-                    />
-                  </label>
-                  <span>
-                    {m.scheduled} scheduled
-                    {job.rate?.basis === 'monthly' &&
-                      (m.active ? ' · active' : ' · inactive')}
-                  </span>
-                  {m.override !== null && (
-                    <Btn
-                      variant="outline"
-                      size="sm"
-                      onClick={() => change({ [key]: null })}
-                    >
-                      Reset
-                    </Btn>
-                  )}
-                </div>
-              )
-            })}
+          <div>
+            {job.frequency === 'as_needed' && (
+              <p>
+                As needed · enter expected visits beyond known runs in the
+                total.
+              </p>
+            )}
+            {job.rate?.basis === 'monthly' && (
+              <p>Full fee in each active month regardless of visits.</p>
+            )}
+            <div className="max-h-64 overflow-auto">
+              {job.months.map((m) => {
+                const key = job.id + m.month
+                return (
+                  <div
+                    key={key}
+                    className="flex flex-wrap items-center gap-2 border-t py-2"
+                  >
+                    <label className="flex flex-1 items-center justify-between gap-2">
+                      {m.month.slice(0, 7)} visits
+                      <Input
+                        className="w-20"
+                        inputMode="numeric"
+                        value={
+                          m.override === null
+                            ? m.scheduled
+                            : (fields[key] ?? m.override)
+                        }
+                        onChange={(e) => change({ [key]: e.target.value })}
+                      />
+                    </label>
+                    <span>
+                      {m.scheduled} scheduled
+                      {job.rate?.basis === 'monthly' &&
+                        (m.active ? ' · active' : ' · inactive')}
+                    </span>
+                    {m.override !== null && (
+                      <Btn
+                        variant="outline"
+                        size="sm"
+                        onClick={() => change({ [key]: null })}
+                      >
+                        Reset
+                      </Btn>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
       ))}

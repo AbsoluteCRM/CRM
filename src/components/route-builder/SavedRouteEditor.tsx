@@ -37,7 +37,7 @@ type Controls = {
   tab?: ManagementTab
   onTab?: (tab: ManagementTab) => void
   calendar?: ReactNode
-  valuePanel?: ReactNode
+  valuePanel?: ((jobs: Definition['jobs']) => ReactNode) | null
   onDeploy?: () => void
   onDirty?: (dirty: boolean) => void
   dirty?: boolean
@@ -579,7 +579,7 @@ function SavedRouteForm({
                 }
               />
             ) : (
-              valuePanel
+              valuePanel?.(loadedDefinition?.jobs ?? [])
             ))}
           {tab === 'calendar' &&
             (definition ? (

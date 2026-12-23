@@ -194,14 +194,17 @@ function Workspace({ id }: { id?: string }) {
       onDirty={markDirty}
       tab={s.tab === 'value' && !canValue ? 'stops' : (s.tab ?? 'stops')}
       valuePanel={
-        canValue && id ? (
-          <RouteValueTab
-            key={user.id}
-            organizationId={scope.input.organizationId}
-            savedRouteId={id}
-            initialMonth={startOfMonth(today)}
-          />
-        ) : null
+        canValue && id
+          ? (jobs) => (
+              <RouteValueTab
+                key={user.id}
+                jobs={jobs}
+                organizationId={scope.input.organizationId}
+                savedRouteId={id}
+                initialMonth={startOfMonth(today)}
+              />
+            )
+          : null
       }
       onTab={(tab) =>
         void navigate({
