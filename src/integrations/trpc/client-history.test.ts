@@ -56,24 +56,28 @@ describe('clients.summaries', () => {
       {
         data: [
           {
+            id: 'i1',
             client_id: CLIENT,
             status: 'sent',
             balance_cents: 5000,
             due_date: '2026-11-20',
           },
           {
+            id: 'i2',
             client_id: CLIENT,
             status: 'partially_paid',
             balance_cents: 2500,
             due_date: '2026-12-20',
           },
           {
+            id: 'i3',
             client_id: OTHER,
             status: 'sent',
             balance_cents: 4000,
             due_date: '2026-12-30',
           },
           {
+            id: 'i4',
             client_id: OTHER,
             status: 'partially_paid',
             balance_cents: 0,
@@ -86,9 +90,19 @@ describe('clients.summaries', () => {
     fake.results.payments = [
       {
         data: [
-          { client_id: CLIENT, amount_cents: 10000, refunded_cents: 0 },
-          { client_id: CLIENT, amount_cents: 4000, refunded_cents: 1000 },
-          { client_id: OTHER, amount_cents: 3000, refunded_cents: 0 },
+          {
+            id: 'p1',
+            client_id: CLIENT,
+            amount_cents: 10000,
+            refunded_cents: 0,
+          },
+          {
+            id: 'p2',
+            client_id: CLIENT,
+            amount_cents: 4000,
+            refunded_cents: 1000,
+          },
+          { id: 'p3', client_id: OTHER, amount_cents: 3000, refunded_cents: 0 },
         ],
         error: null,
       },
@@ -112,6 +126,50 @@ describe('clients.summaries', () => {
     expect(fake.calls).toContainEqual(['invoices.eq', 'organization_id', ORG])
     expect(fake.calls).toContainEqual(['payments.eq', 'organization_id', ORG])
   })
+
+  it('counts every payment and open invoice past the row cap', async () => {
+    const rows = (prefix: string, row: object) =>
+      Array.from({ length: 1201 }, (_, n) => ({
+        id: `${prefix}${String(n).padStart(4, '0')}`,
+        client_id: CLIENT,
+        ...row,
+      }))
+    fake.tables.payments = rows('p', { amount_cents: 300, refunded_cents: 100 })
+    fake.tables.invoices = rows('i', {
+      status: 'sent',
+      balance_cents: 100,
+      due_date: '2026-11-20',
+    })
+    await expect(caller().clients.summaries(base)).resolves.toEqual({
+      [CLIENT]: {
+        lifetimeCents: 240200,
+        balanceCents: 120100,
+        overdue: 1201,
+        partiallyPaid: 0,
+        sent: 0,
+      },
+    })
+    // Every page stays inside the organization.
+    for (const table of ['payments', 'invoices']) {
+      const pages = fake.callsTo(`${table}.select`).length
+      expect(pages).toBeGreaterThan(1)
+      expect(fake.callsTo(`${table}.eq`)).toEqual(
+        Array(pages).fill([`${table}.eq`, 'organization_id', ORG]),
+      )
+    }
+  })
+
+  it.each(['payments', 'invoices'])(
+    'fails when a page of %s fails',
+    async (table) => {
+      fake.results[table] = [
+        { data: null, error: { message: 'timeout', code: '57014' } },
+      ]
+      await expect(caller().clients.summaries(base)).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+      })
+    },
+  )
 
   it('keeps workers out', async () => {
     fake.setRole('worker')
