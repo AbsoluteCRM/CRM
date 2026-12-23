@@ -52,6 +52,7 @@ export function useJobMutations() {
       toast(`Couldn't save: ${e.message}`, 'warning'),
     onSettled: () =>
       Promise.all([
+        queryClient.invalidateQueries(trpc.routes.savedValue.pathFilter()),
         queryClient.invalidateQueries(trpc.jobs.board.pathFilter()),
         queryClient.invalidateQueries(trpc.jobs.visit.pathFilter()),
         // Completed visits feed the Teams performance numbers.
