@@ -434,8 +434,18 @@
       "is_interactive": true,
       "expand": "fill"
     },
-    "BulkRoutesNewSaveFailed.dc.html": {
+    "BulkRoutesNewLeave.dc.html": {
       "x": 6080,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Leaving while saving",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSaveFailed.dc.html": {
+      "x": 7600,
       "y": 5600,
       "w": 1440,
       "h": 900,
@@ -445,7 +455,7 @@
       "expand": "fill"
     },
     "BulkRoutesNewSaveDeleted.dc.html": {
-      "x": 7600,
+      "x": 9120,
       "y": 5600,
       "w": 1440,
       "h": 900,
@@ -455,7 +465,7 @@
       "expand": "fill"
     },
     "BulkRoutesNewStartFailedPhone.dc.html": {
-      "x": 9120,
+      "x": 10640,
       "y": 5600,
       "w": 390,
       "h": 844,
@@ -464,11 +474,20 @@
       "is_interactive": true
     },
     "BulkRoutesNewSaveFailedPhone.dc.html": {
-      "x": 9590,
+      "x": 11110,
       "y": 5600,
       "w": 390,
       "h": 844,
       "title": "Phone, saving stopped",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewLeavePhone.dc.html": {
+      "x": 11580,
+      "y": 5600,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, leaving while saving",
       "page": "bulk-routes",
       "is_interactive": true
     },
@@ -929,10 +948,12 @@
     "BulkRoutesNewStartFailed.dc.html",
     "BulkRoutesNewListLimit.dc.html",
     "BulkRoutesNewSaving.dc.html",
+    "BulkRoutesNewLeave.dc.html",
     "BulkRoutesNewSaveFailed.dc.html",
     "BulkRoutesNewSaveDeleted.dc.html",
     "BulkRoutesNewStartFailedPhone.dc.html",
     "BulkRoutesNewSaveFailedPhone.dc.html",
+    "BulkRoutesNewLeavePhone.dc.html",
     "BulkRoutesPlan.dc.html",
     "BulkRoutesPlanProblems.dc.html",
     "BulkRoutesPlanDuplicates.dc.html",
@@ -1015,7 +1036,7 @@
       "y": 5260,
       "text": "Importing",
       "kind": "title1",
-      "maxW": 9980,
+      "maxW": 11970,
       "page": "bulk-routes"
     },
     "bulk-6": {

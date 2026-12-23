@@ -42,7 +42,7 @@ An unfinished import has an "Incomplete" badge and shows "200 of 300" under Stop
 
 <img src="shots/bulk-routes-loading-mock.png" alt="Loading bulk routes" width="620">
 
-"Loading bulk routes…"
+"Loading…"
 
 ### Empty (`BulkRoutesEmpty`, `BulkRoutesEmptyPhone`)
 
@@ -94,22 +94,23 @@ The existing no-access card.
 - **Layout**: one page that goes from the file, to its columns, to saving.
   - **File**: a drop area with "Choose file" and the accepted types.
   - **Columns**: the list's details, then the file: its name, how it is read
-    (Sheet or Separator, and "First row is a header"), which rows show, the
-    counts, and the table. Row and Result come first, so they stay in view when
+    (Sheet or Separator, and "Header row"), which rows show, how many are
+    ready, and the table. Row and Result come first, so they stay in view when
     the table is wide. Import sits in a bar that stays at the bottom.
   - **Saving**: how many rows are saved.
 - **Interactions**:
-  - **Choose file** and **Choose another file** open the device's file window.
+  - **Choose file** and **Change file** open the device's file window.
     On the boards a plain window with sample files stands in for it.
   - **Separator** reads the same file again in the browser and detects every
     column again. The name, date, country, defaults and header switch stay.
-  - **Sheet** detects the columns again. **First row is a header** keeps them.
+  - **Sheet** detects the columns again. **Header row** keeps them.
   - The menu over a column says what it is. Picking one that another column
     has sets that other column to Ignore.
   - **First 20**, **Problems** and **Duplicates** choose the rows. The last two
     show 100 at a time.
   - **Import** starts the import. When it can't be used it stays in view,
     disabled, with the reason beside it.
+  - Leaving while rows are saving asks first.
 - **Data**: nothing is sent before **Import**: Sheet, Separator, the header
   switch and the column menus work in the browser. **Import** sends
   `bulkRoutes.create` with the name, date, country, headers, columns and row
@@ -139,7 +140,7 @@ The area is highlighted while a file is held over it.
 
 <img src="shots/bulk-routes-new-reading-phone-mock.png" alt="Reading a file on a phone" width="260">
 
-**Choose another file** stops the reading. After 30 seconds it stops by itself with "This file could not be read".
+**Change file** stops the reading. After 30 seconds it stops by itself with "Couldn't read this file".
 
 ### Refused (`BulkRoutesNewRefused`, `BulkRoutesNewRefusedPhone`)
 
@@ -147,7 +148,7 @@ The area is highlighted while a file is held over it.
 
 <img src="shots/bulk-routes-new-refused-phone-mock.png" alt="The same message on a phone" width="260">
 
-The area stays usable. The messages are "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large once unpacked", "Save the file as CSV UTF-8 and try again", "This file is empty" and "This file could not be read". The boards' file window has a sample for each.
+The area stays usable. The messages are "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large. Save it as CSV.", "Save the file as CSV UTF-8", "This file is empty" and "Couldn't read this file". The boards' file window has a sample for each.
 
 ### Columns found (`BulkRoutesNewColumns`, `BulkRoutesNewColumnsPhone`)
 
@@ -155,7 +156,7 @@ The area stays usable. The messages are "Choose a .csv or .xlsx file", "This fil
 
 <img src="shots/bulk-routes-new-columns-phone-mock.png" alt="The details and the Import bar on a phone" width="260">
 
-Name starts as the file's name and Date as tomorrow. Ignored columns are grey. Choosing another file keeps a name that was typed in, the date, the country and the defaults.
+Name starts as the file's name and Date as tomorrow. "296 ready" counts the rows that can be used; Problems and Duplicates have their own counts. A check icon, named "Ready", marks each usable row. Ignored columns are grey. Choosing another file keeps a name that was typed in, the date, the country and the defaults.
 
 ### Problems (`BulkRoutesNewProblems`)
 
@@ -179,7 +180,7 @@ Sheet shows only when the file has several. Separator is only for CSV files.
 
 <img src="shots/bulk-routes-new-no-header-mock.png" alt="Columns named Column A, B and C" width="620">
 
-With "First row is a header" off, the columns are "Column A", "Column B" and so on, and row 1 is imported.
+With "Header row" off, the columns are "Column A", "Column B" and so on, and row 1 is imported.
 
 ### No Address column (`BulkRoutesNewNoAddress`, `BulkRoutesNewNoAddressPhone`)
 
@@ -193,7 +194,7 @@ With "First row is a header" off, the columns are "Column A", "Column B" and so 
 
 <img src="shots/bulk-routes-new-no-city-mock.png" alt="A warning that there is no city column" width="620">
 
-"No city column. Each address needs its city, or set a default city." It goes away when Default city is filled in. Import still works.
+"No city column. Set a default city unless the addresses have one." It goes away when Default city is filled in. Import still works.
 
 ### All rows are problems (`BulkRoutesNewNoRows`)
 
@@ -203,15 +204,15 @@ With "First row is a header" off, the columns are "Column A", "Column B" and so 
 
 ### Over 1,000 rows (`BulkRoutesNewTooManyRows`)
 
-<img src="shots/bulk-routes-new-too-many-rows-mock.png" alt="This sheet has 1,240 rows. The limit is 1,000." width="620">
+<img src="shots/bulk-routes-new-too-many-rows-mock.png" alt="1,240 rows. The limit is 1,000." width="620">
 
-"This sheet has 1,240 rows. The limit is 1,000." There are no results or counts, because the rest of the rows weren't checked.
+"1,240 rows. The limit is 1,000." There are no results or counts, because the rest of the rows weren't checked.
 
 ### Over 100 columns (`BulkRoutesNewTooManyColumns`)
 
-<img src="shots/bulk-routes-new-too-many-columns-mock.png" alt="This sheet has 104 columns. The limit is 100." width="620">
+<img src="shots/bulk-routes-new-too-many-columns-mock.png" alt="104 columns. The limit is 100." width="620">
 
-"This sheet has 104 columns. The limit is 100."
+"104 columns. The limit is 100."
 
 ### Wrong separator (`BulkRoutesNewWrongSeparator`, `BulkRoutesNewWrongSeparatorPhone`)
 
@@ -223,9 +224,9 @@ The guess was Semicolon. Choosing **Comma** goes through Reading again to Separa
 
 ### Reading again (`BulkRoutesNewReadingAgain`)
 
-<img src="shots/bulk-routes-new-reading-again-mock.png" alt="The new separator chosen, and Reading deliveries.csv in place of the table" width="620">
+<img src="shots/bulk-routes-new-reading-again-mock.png" alt="The new separator chosen, and Reading in place of the table" width="620">
 
-Separator, the header switch and Import are disabled. **Choose another file** still works.
+Separator, the header switch and Import are disabled. **Change file** still works.
 
 ### Separator changed (`BulkRoutesNewSeparatorChanged`)
 
@@ -237,13 +238,13 @@ New columns, roles and counts, starting from First 20.
 
 <img src="shots/bulk-routes-new-separator-failed-mock.png" alt="The earlier preview under an error" width="620">
 
-"The file could not be read with that separator". The earlier separator, roles and rows are back.
+"Couldn't read the file with that separator". The earlier separator, roles and rows are back.
 
 ### One column (`BulkRoutesNewOneColumn`)
 
 <img src="shots/bulk-routes-new-one-column-mock.png" alt="A one-column file with the separator None" width="620">
 
-Separator is "None (one column)".
+Separator is "None".
 
 ### Another separator (`BulkRoutesNewOtherSeparator`)
 
@@ -259,31 +260,39 @@ A first line such as `sep=:` adds "Other (:)" to the menu. It stays there after 
 
 ### Couldn't start (`BulkRoutesNewStartFailed`, `BulkRoutesNewStartFailedPhone`)
 
-<img src="shots/bulk-routes-new-start-failed-mock.png" alt="The import could not start, with Retry" width="620">
+<img src="shots/bulk-routes-new-start-failed-mock.png" alt="Couldn't start the import, with Retry" width="620">
 
 <img src="shots/bulk-routes-new-start-failed-phone-mock.png" alt="The same on a phone" width="260">
 
-"The import could not start", with the reason. **Retry** sends it again. Everything entered stays and can be changed.
+"Couldn't start the import. Check your connection and try again." **Retry** sends it again. Everything entered stays and can be changed.
 
 ### 100 lists already (`BulkRoutesNewListLimit`)
 
 <img src="shots/bulk-routes-new-list-limit-mock.png" alt="You have 100 lists. Delete an old one first." width="620">
 
-The server's message in the same place.
+The server's message alone, in the same place.
 
 ### Saving (`BulkRoutesNewSaving`)
 
-<img src="shots/bulk-routes-new-saving-mock.png" alt="Saved 200 of 300 rows" width="620">
+<img src="shots/bulk-routes-new-saving-mock.png" alt="Saved 200 of 300" width="620">
 
 Then the new list opens.
 
+### Leaving while saving (`BulkRoutesNewLeave`, `BulkRoutesNewLeavePhone`)
+
+<img src="shots/bulk-routes-new-leave-mock.png" alt="A dialog asking Leave now, with 200 of 300 rows saved" width="620">
+
+<img src="shots/bulk-routes-new-leave-phone-mock.png" alt="The dialog at the bottom of a phone" width="260">
+
+Any link, and the browser's back button, opens it. Saving goes on behind it, and it closes if saving finishes or stops. **Stay**, the close button and a click outside close it. **Leave** stops saving and leaves the list incomplete. Closing the tab shows the browser's own question.
+
 ### Saving stopped (`BulkRoutesNewSaveFailed`, `BulkRoutesNewSaveFailedPhone`)
 
-<img src="shots/bulk-routes-new-save-failed-mock.png" alt="Saving stopped after 200 of 300 rows, with two choices" width="620">
+<img src="shots/bulk-routes-new-save-failed-mock.png" alt="Saving stopped at 200 of 300, with two choices" width="620">
 
 <img src="shots/bulk-routes-new-save-failed-phone-mock.png" alt="The same on a phone" width="260">
 
-**Retry** goes on from the same rows. **Open the list as it is** opens the incomplete list.
+**Retry** goes on from the same rows. **Open list** opens the incomplete list.
 
 ### Deleted while saving (`BulkRoutesNewSaveDeleted`)
 
@@ -316,7 +325,7 @@ Then the new list opens.
 
 <img src="shots/bulk-routes-plan-phone-mock.png" alt="The list on a phone" width="260">
 
-Status is "Not located yet", the problem, or "Same address as row 13". Blank Minutes show "—".
+Status is a check icon named "Ready", the problem, or "Same address as row 13". Blank Minutes show "—".
 
 ### Problems (`BulkRoutesPlanProblems`, `BulkRoutesPlanProblemsPhone`)
 
@@ -352,13 +361,13 @@ The counts show 0.
 
 <img src="shots/bulk-routes-plan-incomplete-phone-mock.png" alt="The warning on a phone" width="260">
 
-"Import incomplete: 200 of 300 rows were saved. Delete this list and upload the file again."
+"200 of 300 rows saved. Delete this list and upload the file again."
 
 ### Loading (`BulkRoutesPlanLoading`)
 
 <img src="shots/bulk-routes-plan-loading-mock.png" alt="Loading list" width="620">
 
-"Loading list…"
+"Loading…"
 
 ### Couldn't load (`BulkRoutesPlanLoadFailed`)
 
@@ -370,4 +379,4 @@ The counts show 0.
 
 <img src="shots/bulk-routes-plan-not-found-mock.png" alt="List not found, with Go to bulk routes" width="620">
 
-Also for another company's list.
+For a deleted or missing list, or another company's. **Go to bulk routes** opens `/bulk-routes`.

@@ -308,8 +308,12 @@ Eric's answers for [bulk routes, part 1](../plans/bulk-routing.md):
 - The separator is a "better guess plus a picker", because no guess is right
   for every file.
 - Duplicates are kept and flagged, and a list holds up to 1,000 stops.
+- Leaving while rows are saving asks first.
+- Words on screen are the fewest plain ones: no hints, no text that repeats a
+  control, and an icon where it does the job. So the count says only how many
+  rows are ready, and a check icon marks them.
 
-Agent defaults, which Eric may veto on the boards
+Agent defaults, which stand: Eric approved the boards on 2026-12-21
 ([Bulk routes](../bulk-routes/ui.md)):
 
 - **D1**: an exception to [principle 4](principles.md): **Import** stays in view
@@ -317,7 +321,7 @@ Agent defaults, which Eric may veto on the boards
   a preview and no way to see what is missing.
 - **D2**: Import sits in a bar that stays at the bottom, because the preview is
   longer than the screen.
-- **D3**: Separator, Sheet and "First row is a header" sit with the file and not
+- **D3**: Separator, Sheet and "Header row" sit with the file and not
   with the list's details, because they change what the table shows.
 - **D4**: Result comes right after the row number in the preview, and Status in
   the saved list. At the far right, a wide file or a phone would hide why a row

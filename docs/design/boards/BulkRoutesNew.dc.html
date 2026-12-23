@@ -28,7 +28,11 @@
           hint-size="1440px,900px"
         ></dc-import></sc-if
       ><sc-if value="{{ here }}" hint-placeholder-val="{{ true }}"
-        ><div data-theme="{{ theme }}" class="flex h-screen font-sans">
+        ><div
+          data-theme="{{ theme }}"
+          onClick="{{ follow }}"
+          class="flex h-screen font-sans"
+        >
           <dc-import
             name="AppHeader"
             theme="{{ theme }}"
@@ -103,7 +107,7 @@
                     Choose file
                   </button>
                   <p class="mt-3 text-sm text-(--ink-3)">
-                    CSV or Excel (.xlsx), up to 1,000 rows
+                    CSV or Excel, up to 1,000 rows
                   </p>
                 </div></sc-if
               ><sc-if value="{{ reading }}" hint-placeholder-val="{{ false }}"
@@ -125,7 +129,7 @@
                     onClick="{{ openPicker }}"
                     class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-10 px-4 text-sm gap-2"
                   >
-                    Choose another file
+                    Change file
                   </button>
                 </div></sc-if
               ><sc-if value="{{ atColumns }}" hint-placeholder-val="{{ false }}"
@@ -230,8 +234,8 @@
                           class="min-w-0 flex-1 basis-40 text-sm text-(--ink)"
                         >
                           <div class="font-semibold">
-                            No city column. Each address needs its city, or set
-                            a default city.
+                            No city column. Set a default city unless the
+                            addresses have one.
                           </div>
                         </div>
                       </div></sc-if
@@ -257,7 +261,7 @@
                         onClick="{{ openPicker }}"
                         class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
                       >
-                        Choose another file
+                        Change file
                       </button>
                     </div>
                     <div
@@ -320,9 +324,7 @@
                                   Other ({{ other }})
                                 </option></sc-if
                               >
-                              <option value="none">
-                                None (one column)
-                              </option></select
+                              <option value="none">None</option></select
                             ><span
                               class="icon i-chevron-down pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-(--ink-3)"
                               aria-hidden="true"
@@ -334,7 +336,7 @@
                           type="button"
                           role="switch"
                           aria-checked="{{ header }}"
-                          aria-label="First row is a header"
+                          aria-label="Header row"
                           disabled="{{ rereading }}"
                           onClick="{{ toggleHeader }}"
                           class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 {{ headerTrack }}"
@@ -342,7 +344,7 @@
                           <span
                             class="inline-block size-5 rounded-full bg-white shadow transition-transform {{ headerKnob }}"
                           ></span></button
-                        >First row is a header</label
+                        >Header row</label
                       >
                     </div>
                     <sc-if
@@ -361,7 +363,7 @@
                             class="min-w-0 flex-1 basis-40 text-sm text-(--ink)"
                           >
                             <div class="font-semibold">
-                              The file could not be read with that separator
+                              Couldn’t read the file with that separator
                             </div>
                           </div>
                         </div>
@@ -377,7 +379,7 @@
                           class="icon i-loader-circle size-4 animate-spin"
                           aria-hidden="true"
                         ></span
-                        >Reading {{ fileName }}…
+                        >Reading…
                       </p></sc-if
                     ><sc-if
                       value="{{ settled }}"
@@ -420,7 +422,7 @@
                             role="status"
                             class="text-[13px] font-semibold text-(--ink-2)"
                           >
-                            {{ counts }}
+                            {{ readyCount }}
                           </p>
                         </div></sc-if
                       >
@@ -514,9 +516,21 @@
                                       value="{{ judged }}"
                                       hint-placeholder-val="{{ true }}"
                                       ><td class="px-3 py-2.5">
-                                        <span
-                                          class="block w-32 text-[13px] font-semibold sm:w-44 {{ r.tone }}"
-                                          >{{ r.result }}</span
+                                        <sc-if
+                                          value="{{ r.ready }}"
+                                          hint-placeholder-val="{{ true }}"
+                                          ><span
+                                            role="img"
+                                            aria-label="Ready"
+                                            class="icon i-check block size-4 text-(--leaf-600)"
+                                          ></span></sc-if
+                                        ><sc-if
+                                          value="{{ r.result }}"
+                                          hint-placeholder-val="{{ false }}"
+                                          ><span
+                                            class="block w-32 text-[13px] font-semibold sm:w-44 {{ r.tone }}"
+                                            >{{ r.result }}</span
+                                          ></sc-if
                                         >
                                       </td></sc-if
                                     ><sc-for
@@ -589,12 +603,14 @@
                         aria-hidden="true"
                       ></span>
                       <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
-                        <div class="font-semibold">
-                          The import could not start
-                        </div>
-                        <div class="mt-0.5 text-(--ink-2)">
-                          {{ startError }}
-                        </div>
+                        <div class="font-semibold">{{ startTitle }}</div>
+                        <sc-if
+                          value="{{ startDetail }}"
+                          hint-placeholder-val="{{ true }}"
+                          ><div class="mt-0.5 text-(--ink-2)">
+                            {{ startDetail }}
+                          </div></sc-if
+                        >
                       </div>
                       <button
                         type="button"
@@ -671,7 +687,7 @@
                     ></span>
                     <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
                       <div class="font-semibold">
-                        Saving stopped after {{ saved }} of {{ rowTotal }} rows
+                        Saving stopped at {{ saved }} of {{ rowTotal }}
                       </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
@@ -686,7 +702,7 @@
                         onClick="{{ openPlan }}"
                         class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
                       >
-                        Open the list as it is
+                        Open list
                       </button>
                     </div>
                   </div></sc-if
@@ -709,7 +725,7 @@
                       ></div>
                     </div>
                     <p role="status" class="mt-2 text-sm text-(--ink-2)">
-                      Saved {{ saved }} of {{ rowTotal }} rows
+                      Saved {{ saved }} of {{ rowTotal }}
                     </p>
                   </div></sc-if
                 ></sc-if
@@ -724,7 +740,55 @@
               </footer>
             </div>
           </div>
-          <sc-if value="{{ picker }}" hint-placeholder-val="{{ false }}"
+          <sc-if value="{{ leaveTo }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="crm-fade fixed inset-0 z-[60] flex items-end justify-center bg-(--leaf-950)/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Leave now?"
+                class="crm-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[26px] bg-(--paper) shadow-2xl sm:rounded-[26px]"
+                style="max-width: 440px"
+              >
+                <div
+                  class="flex items-start justify-between gap-4 border-b border-(--line) px-6 py-5"
+                >
+                  <h2 class="crm-display text-xl font-semibold text-(--ink)">
+                    Leave now?
+                  </h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick="{{ stay }}"
+                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                  >
+                    <span class="icon i-x size-4" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div class="px-6 py-5">
+                  <p class="text-sm text-(--ink-2)">
+                    {{ saved }} of {{ rowTotal }} rows are saved.
+                  </p>
+                </div>
+                <div
+                  class="flex items-center justify-end gap-2 border-t border-(--line) bg-(--cream)/60 px-6 py-4"
+                >
+                  <button
+                    type="button"
+                    onClick="{{ stay }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink) h-10 px-4 text-sm gap-2"
+                  >
+                    Stay</button
+                  ><a
+                    href="{{ leaveTo }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--clay-100) text-(--clay) hover:bg-[#f6d6c8] h-10 px-4 text-sm gap-2"
+                    >Leave</a
+                  >
+                </div>
+              </div>
+            </div></sc-if
+          ><sc-if value="{{ picker }}" hint-placeholder-val="{{ false }}"
             ><div
               class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4"
             >
@@ -779,9 +843,9 @@
     >
       // `start` picks the state: over, reading, refused, columns, rereading,
       // separator-changed, separator-failed, starting, start-failed, list-limit,
-      // saving, save-failed or save-deleted. `file` picks one of FILES, `filter` the
-      // rows, and `phone` keeps the links on the phone boards. The file window
-      // stands in for the device's own.
+      // saving, saving-leave, save-failed or save-deleted. `file` picks one of FILES,
+      // `filter` the rows, and `phone` keeps the links on the phone boards. The file
+      // window stands in for the device's own.
       const SEPARATORS = {
         comma: ',',
         semicolon: ';',
@@ -984,14 +1048,14 @@
           name: 'archive.xlsx',
           size: '4.1 MB',
           about: 'Over 25 MB unpacked',
-          refused: 'This file is too large once unpacked',
+          refused: 'This file is too large. Save it as CSV.',
         },
         {
           id: 'encoding',
           name: 'old-export.csv',
           size: '9 KB',
           about: 'Not UTF-8',
-          refused: 'Save the file as CSV UTF-8 and try again',
+          refused: 'Save the file as CSV UTF-8',
         },
         {
           id: 'empty',
@@ -1005,7 +1069,7 @@
           name: 'damaged.xlsx',
           size: '12 KB',
           about: 'Can’t be read',
-          refused: 'This file could not be read',
+          refused: 'Couldn’t read this file',
         },
       ]
 
@@ -1053,13 +1117,11 @@
                 i === 0 && said(`${line}\n`) ? null : split(line, separator),
               )
         const rows = []
-        let blank = 0
         for (const [i, cells] of table.entries()) {
           if (!cells) continue
           if (cells.some(Boolean)) rows.push({ sourceRow: i + 1, cells })
-          else blank++
         }
-        return { rows, blank, width: Math.max(...rows.map((r) => r.cells.length)) }
+        return { rows, width: Math.max(...rows.map((r) => r.cells.length)) }
       }
 
       const HEADINGS = {
@@ -1134,7 +1196,7 @@
           notes: get('notes'),
         }
         if (row.cells.slice(width).some(Boolean))
-          stop.reason = 'This row has more columns than the header'
+          stop.reason = 'More columns than the header'
         else if (!stop.address) stop.reason = 'Address is missing'
         else if (roles.includes('city') && !stop.city) stop.reason = 'City is missing'
         else if (!/^\d*$/.test(packages) || stop.packages > 10000)
@@ -1179,13 +1241,20 @@
             starting: start === 'starting',
             startError: this.startError(),
             saved: saves ? CHUNK : 0,
+            leaveTo:
+              start === 'saving-leave'
+                ? `BulkRoutes${this.props.phone ? 'Phone' : ''}.dc.html`
+                : null,
             saveError: { 'save-failed': 'stopped', 'save-deleted': 'deleted' }[start],
           }
         }
         startError() {
           return {
-            'start-failed': 'Check your connection and try again.',
-            'list-limit': 'You have 100 lists. Delete an old one first.',
+            'start-failed': {
+              title: 'Couldn’t start the import',
+              detail: 'Check your connection and try again.',
+            },
+            'list-limit': { title: 'You have 100 lists. Delete an old one first.' },
           }[this.props.start]
         }
         /** What a file starts with once it has been read. */
@@ -1276,8 +1345,7 @@
             (this.props.start === 'start-failed' && !this.state.startError)
           this.setState({ starting: true, startError: null })
           this.wait(() => {
-            if (again)
-              this.setState({ starting: false, startError: this.startError() })
+            if (again) this.setState({ starting: false, startError: this.startError() })
             else {
               this.setState({ starting: false, step: 'saving', saved: 0 })
               this.save()
@@ -1291,7 +1359,7 @@
             const saved = Math.min(this.state.saved + CHUNK, total)
             this.setState({ saved })
             if (saved < total) this.save()
-            else this.wait(() => this.setState({ done: true }))
+            else this.wait(() => this.setState({ done: true, leaveTo: null }))
           })
         }
         stops() {
@@ -1346,6 +1414,18 @@
               open: () => this.choose(f),
             })),
             listHref: page('BulkRoutes'),
+            follow: (e) => {
+              const link = e.target.closest('a[href]')
+              if (
+                s.step !== 'saving' ||
+                s.saveError ||
+                !link ||
+                link.closest('[role=dialog]')
+              )
+                return
+              e.preventDefault()
+              this.setState({ leaveTo: link.getAttribute('href') })
+            },
           }
           if (!s.table) return shared
 
@@ -1357,9 +1437,9 @@
           const ready = stops.length - problems.length
           const limit =
             rowCount > 1000
-              ? `This sheet has ${rowCount.toLocaleString('en-CA')} rows. The limit is 1,000.`
+              ? `${rowCount.toLocaleString('en-CA')} rows. The limit is 1,000.`
               : s.table.width > 100
-                ? `This sheet has ${s.table.width} columns. The limit is 100.`
+                ? `${s.table.width} columns. The limit is 100.`
                 : null
           const judged = !limit && s.roles.includes('address')
           const reason =
@@ -1386,13 +1466,14 @@
             name: s.name,
             setName: (e) => this.setState({ name: e.target.value, named: true }),
             date: s.date,
-            longDate: new Date(
-              `${s.date || '2026-12-22'}T12:00:00`,
-            ).toLocaleDateString('en-US', {
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            }),
+            longDate: new Date(`${s.date || '2026-12-22'}T12:00:00`).toLocaleDateString(
+              'en-US',
+              {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              },
+            ),
             setDate: (e) => this.setState({ date: e.target.value }),
             country: s.country,
             setCountry: (e) => this.setState({ country: e.target.value }),
@@ -1401,10 +1482,7 @@
             region: s.region,
             setRegion: (e) => this.setState({ region: e.target.value }),
             noCity:
-              judged &&
-              !rereading &&
-              !s.roles.includes('city') &&
-              s.city.trim() === '',
+              judged && !rereading && !s.roles.includes('city') && s.city.trim() === '',
             isBook: s.file.sheets?.length > 1,
             sheets: s.file.sheets?.map((v, i) => ({ value: `${i}`, name: v.name })),
             sheet: `${s.sheet}`,
@@ -1421,14 +1499,7 @@
             rereading,
             settled: !rereading,
             judged,
-            counts: [
-              `${ready} ready`,
-              plural(problems.length, 'problem'),
-              plural(duplicates.length, 'duplicate'),
-              ...(s.table.blank
-                ? [`${plural(s.table.blank, 'blank row')} skipped`]
-                : []),
-            ].join(', '),
+            readyCount: `${ready} ready`,
             filters: [
               ['first', 'First 20'],
               ['problems', 'Problems'],
@@ -1460,7 +1531,8 @@
               sourceRow: r.sourceRow,
               result:
                 r.reason ??
-                (r.duplicateOf ? `Same address as row ${r.duplicateOf}` : 'Ready'),
+                (r.duplicateOf ? `Same address as row ${r.duplicateOf}` : undefined),
+              ready: !r.reason && !r.duplicateOf,
               tone: r.reason
                 ? 'text-(--clay)'
                 : r.duplicateOf
@@ -1487,9 +1559,13 @@
             importOff: Boolean(reason) || rereading || s.starting,
             starting: s.starting,
             startError: s.startError,
+            startTitle: s.startError?.title,
+            startDetail: s.startError?.detail,
             startImport: () => this.startImport(),
             atSaving: s.step === 'saving',
             saveRunning: !s.saveError,
+            leaveTo: s.leaveTo,
+            stay: () => this.setState({ leaveTo: null }),
             saveStopped: s.saveError === 'stopped',
             saveDeleted: s.saveError === 'deleted',
             retrySave: () => this.save(),
