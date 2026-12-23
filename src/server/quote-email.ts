@@ -39,7 +39,7 @@ export function quoteEmailConfig() {
   return { key, sender: sender.data, origin: origin.origin }
 }
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,
     (character) =>

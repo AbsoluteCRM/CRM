@@ -258,6 +258,18 @@ they work. Settings groups the scheduling controls. Calendar distinguishes
 populated days from projections, moves, skips and issues, and exposes the
 available actions for the selected day. See the [management plan](../plans/archive/saved-route-management.md).
 
+## 2026-12-21 · Show how each quote was approved
+
+Staff could record a quote as approved by the customer. The user chose to
+block staff from accepting on the customer's link and to keep an audit trail,
+instead of only blocking them. A quote now shows whether it was approved on
+the customer's link or by phone. Staff record a phone approval through a
+separate action with a required note, and the customer's link says "Approved
+by phone" so a false entry is visible to them. An approval from the network
+the link was sent from is worded as worth checking, not as proof. See the
+[quote screens](../quotes/ui.md) and the
+[plan](../plans/archive/quote-approval-guard.md).
+
 ## 2026-12-21 — Request alert emails
 
 Eric chose alerts that are "disabled and opt-in", with a "company switch plus
@@ -266,7 +278,7 @@ for. The email has no customer details. See the
 [plan](../plans/request-alerts.md), [Requests](../requests/ui.md#email-alerts)
 and [Settings](../settings/ui.md#staff-email-alerts).
 
-Agent defaults, which Eric may veto on the boards:
+Agent defaults, which stand: Eric approved the boards on 2026-12-21.
 
 - **D1**: the company card's line about where people turn on their own emails
   shows only while the switch is on, and links to Requests. While it is off,
@@ -319,18 +331,6 @@ Agent defaults, which Eric may veto on the boards
 - **D8**: choosing another file keeps a typed name, the date, the country and
   the defaults, because it is usually a corrected copy of the same list.
 - **D9**: an unfinished list shows "200 of 300" under Stops.
-
-## 2026-12-21 · Show how each quote was approved
-
-Staff could record a quote as approved by the customer. The user chose to
-block staff from accepting on the customer's link and to keep an audit trail,
-instead of only blocking them. A quote now shows whether it was approved on
-the customer's link or by phone. Staff record a phone approval through a
-separate action with a required note, and the customer's link says "Approved
-by phone" so a false entry is visible to them. An approval from the network
-the link was sent from is worded as worth checking, not as proof. See the
-[quote screens](../quotes/ui.md) and the
-[plan](../plans/archive/quote-approval-guard.md).
 
 ## 2026-12-23 · Compare subcontract offers on saved routes
 

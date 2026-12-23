@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import {
   Code2,
   Copy,
   ExternalLink,
   Globe,
   Link2,
+  Mail,
   Plus,
   QrCode as QrIcon,
   Save,
@@ -102,6 +104,54 @@ function embedSnippet({
   return `<iframe src="${esc(embedUrl)}" title="${esc(`Request services from ${orgName}`)}" width="100%" height="${embed.height}" style="border:0;border-radius:16px;max-width:100%" loading="lazy"></iframe>`
 }
 
+/** The company switch for request alert emails. It saves at once. */
+function StaffEmailAlerts({
+  enabled,
+  sending,
+  disabled,
+  onChange,
+}: {
+  enabled: boolean
+  /** Whether this server sends them; undefined while unknown. */
+  sending: boolean | undefined
+  disabled: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  return (
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-4">
+        <h3 className="flex items-center gap-2 text-sm font-bold">
+          <Mail className="size-4 text-(--leaf-600)" /> Staff email alerts
+        </h3>
+        <Toggle
+          checked={enabled}
+          disabled={disabled}
+          label="Staff email alerts"
+          onChange={onChange}
+        />
+      </div>
+      {enabled && (
+        <p className="mt-2 text-[13px] text-(--ink-2)">
+          Owners, managers and dispatchers turn on their own emails on the{' '}
+          <Link
+            to="/requests"
+            className="font-semibold text-(--leaf-700) underline-offset-4 hover:underline"
+          >
+            Requests page
+          </Link>
+          .
+        </p>
+      )}
+      {enabled && sending === false && (
+        <Alert
+          className="mt-4"
+          title="Alerts aren’t being sent from this server."
+        />
+      )}
+    </Card>
+  )
+}
+
 /** Origins allowed to frame the inline form; empty means any site. */
 function AllowedSites({
   origins,
@@ -194,6 +244,7 @@ export default function OnlineRequestsSettings({
   onSave,
   saving,
   onDirtyChange,
+  alerts,
 }: {
   orgName: string
   slug: string
@@ -208,6 +259,12 @@ export default function OnlineRequestsSettings({
   saving: boolean
   /** Reports whether the content draft has unsaved edits. */
   onDirtyChange?: (dirty: boolean) => void
+  alerts: {
+    enabled: boolean
+    sending: boolean | undefined
+    /** Resolves false when the save failed (the error toast is already shown). */
+    onSave: (enabled: boolean) => Promise<boolean>
+  }
 }) {
   const initial: Content = {
     tagline: settings.tagline,
@@ -330,6 +387,26 @@ export default function OnlineRequestsSettings({
             link uses your workspace slug, <code>{slug}</code>.
           </p>
         </Card>
+
+        <StaffEmailAlerts
+          enabled={alerts.enabled}
+          sending={alerts.sending}
+          disabled={saving}
+          onChange={(v) =>
+            void alerts
+              .onSave(v)
+              .then(
+                (ok) =>
+                  ok &&
+                  toast(
+                    v
+                      ? 'Staff email alerts turned on'
+                      : 'Staff email alerts turned off',
+                    'info',
+                  ),
+              )
+          }
+        />
 
         <Card>
           <CardHeader

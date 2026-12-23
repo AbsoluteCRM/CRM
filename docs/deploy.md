@@ -38,7 +38,14 @@ EC2, Azure). 1 vCPU and 2 GB RAM is enough. Open ports 22, 80 and 443.
    WEATHER_API_KEY=...
    MAPTILER_API_KEY=...
    TURNSTILE_SECRET_KEY=...           # required: no key refuses request forms
+   REQUEST_ALERTS_SENDER=1            # this server only; see below
    ```
+
+   `REQUEST_ALERTS_SENDER=1` makes the server email staff about new online
+   requests ([ADR 0022](database/decisions/0022-request-alerts.md)). Add it only
+   after "Confirm email" is on in Supabase Auth, and only on the production
+   server. Accounts made while it was off count as confirmed without proof, so
+   check those addresses first.
 
 4. Point the domain's DNS A record at the server's IP.
 5. In Supabase, add the site URL and redirect URLs (Authentication > URL
@@ -89,6 +96,9 @@ docker build -t crm \
   --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=... .
 docker run --rm -p 3000:3000 --env-file .env crm
 ```
+
+Leave `REQUEST_ALERTS_SENDER` out of that env file, or the test run emails real
+people.
 
 This is also the quickest way to stand up the app for the blocked end-to-end
 test cases.

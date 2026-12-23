@@ -1,13 +1,13 @@
 See the [design record README](../design/README.md) for the visual system and
 screen-spec conventions.
 
-| Screen                 | Route                | What it shows                                                       |
-| ---------------------- | -------------------- | ------------------------------------------------------------------- |
-| Request portal         | `/portal/$orgSlug`   | A business's service catalog, cart, and checkout                    |
-| Requests               | `/_authed/requests`  | Organization requests, quotes, and approved visit scheduling        |
-| Email alerts           | `/requests`          | Your own switch for new request emails (designed, not built)        |
-| Request alert email    | email                | New online requests, without customer details (designed, not built) |
-| Opening the email link | `/requests?org=&id=` | The request, sign-in, or not a member (designed, not built)         |
+| Screen                 | Route                | What it shows                                                |
+| ---------------------- | -------------------- | ------------------------------------------------------------ |
+| Request portal         | `/portal/$orgSlug`   | A business's service catalog, cart, and checkout             |
+| Requests               | `/_authed/requests`  | Organization requests, quotes, and approved visit scheduling |
+| Email alerts           | `/requests`          | Your own switch for new request emails                       |
+| Request alert email    | email                | New online requests, without customer details                |
+| Opening the email link | `/requests?org=&id=` | The request, sign-in, or not a member                        |
 
 ## Internal Requests
 
@@ -59,7 +59,7 @@ quote.” **New revision** copies the source quote’s lines and taxes.
 
 ## Email alerts
 
-Designed for [request alerts](../plans/request-alerts.md), not built yet. Each
+Built from the [request alerts plan](../plans/request-alerts.md). Each
 person decides here whether they get an email about new online requests.
 
 - **Route**: `/requests`, right of the page title, and under it on a phone.
@@ -72,11 +72,17 @@ person decides here whether they get an email about new online requests.
 - **Data**: reads `requests.alertSettings`. The switch sends
   `requests.setAlerts` with `enabled`.
 - **Origin**: the `Requests*` boards in [docs/design/boards](../design/boards).
-- **Code**: to be added in `src/routes/_authed/requests.tsx`.
+- **Code**: [`EmailAlertsSwitch`](../../src/components/requests/EmailAlertsSwitch.tsx)
+  on [`/requests`](../../src/routes/_authed/requests.tsx). Shots named
+  `*-mock.png` are the boards; the rest are the running app.
 
 ### Off (`RequestsOff`)
 
 <img src="shots/requests-off-mock.png" alt="Requests with the Email me new requests switch off beside the title" width="620">
+
+<img src="shots/requests-desktop-off.png" alt="In the app: Requests with the email switch off" width="620">
+
+<img src="shots/requests-phone-off.png" alt="In the app, on a phone: Requests with the email switch off" width="260">
 
 The default for every person, once the company switch is on.
 
@@ -86,17 +92,29 @@ The default for every person, once the company switch is on.
 
 <img src="shots/requests-on-phone-mock.png" alt="The switch under the page title on a phone" width="260">
 
+<img src="shots/requests-desktop-on.png" alt="In the app: Requests with the email switch on" width="620">
+
+<img src="shots/requests-phone-on.png" alt="In the app, on a phone: Requests with the email switch on" width="260">
+
 No toast. The switch shows the result.
 
 ### Saving (`RequestsSaving`)
 
 <img src="shots/requests-saving-mock.png" alt="The switch dimmed in its new position while the change saves" width="620">
 
+<img src="shots/requests-desktop-saving.png" alt="In the app: the switch dimmed while it saves" width="620">
+
+<img src="shots/requests-phone-saving.png" alt="In the app, on a phone: the switch dimmed while it saves" width="260">
+
 The switch moves at once and is disabled until the save finishes.
 
 ### Save failed (`RequestsSaveFailed`)
 
 <img src="shots/requests-save-failed-mock.png" alt="The switch back in its old position, with a toast" width="620">
+
+<img src="shots/requests-desktop-save-failed.png" alt="In the app: the switch back off, with a toast" width="620">
+
+<img src="shots/requests-phone-save-failed.png" alt="In the app, on a phone: the switch back off, with a toast" width="260">
 
 The switch goes back, with the toast "Couldn't change your email alerts". The board keeps it up; the app hides it after 3.8 seconds.
 
@@ -106,11 +124,19 @@ The switch goes back, with the toast "Couldn't change your email alerts". The bo
 
 <img src="shots/requests-load-failed-phone-mock.png" alt="The same pill on a phone" width="260">
 
+<img src="shots/requests-desktop-load-failed.png" alt="In the app: the pill with Try again" width="620">
+
+<img src="shots/requests-phone-load-failed.png" alt="In the app, on a phone: the pill with Try again" width="260">
+
 **Try again** reads `requests.alertSettings` again. The request list still works.
 
 ### Company switch off (`RequestsCompanyOff`)
 
 <img src="shots/requests-company-off-mock.png" alt="Requests without the email switch" width="620">
+
+<img src="shots/requests-desktop-company-off.png" alt="In the app: Requests without the switch" width="620">
+
+<img src="shots/requests-phone-company-off.png" alt="In the app, on a phone: Requests without the switch" width="260">
 
 The page as it is today. The company switch is in [Settings](../settings/ui.md#staff-email-alerts).
 
@@ -118,12 +144,15 @@ The page as it is today. The company switch is in [Settings](../settings/ui.md#s
 
 <img src="shots/requests-worker-mock.png" alt="The existing no-access card, with no switch" width="620">
 
+<img src="shots/requests-desktop-worker.png" alt="In the app: the no-access card" width="620">
+
+<img src="shots/requests-phone-worker.png" alt="In the app, on a phone: the no-access card" width="260">
+
 The existing no-access card. Requests and Settings aren't in the menu.
 
 ## Request alert email
 
-Designed, not built yet. Sent to a person whose own switch and company switch
-are both on.
+Sent to a person whose own switch and company switch are both on.
 
 - **Route**: email, from the address that sends quotes.
 - **Roles**: active owners, managers and dispatchers.
@@ -138,13 +167,18 @@ are both on.
   two ids.
 - **Origin**: the `Email*` boards in [docs/design/boards](../design/boards). The
   bar with the sender above the message stands in for the mail app.
-- **Code**: to be added as `src/server/request-alert-email.ts`.
+- **Code**: [`request-alert-email.ts`](../../src/server/request-alert-email.ts),
+  sent by [`request-alerts.ts`](../../src/server/trusted/request-alerts.ts).
 
 ### One request (`EmailOne`, `EmailOnePhone`)
 
 <img src="shots/email-one-mock.png" alt="Email saying Evergreen Lawn has 1 new online request, with an Open the request button" width="620">
 
 <img src="shots/email-one-phone-mock.png" alt="The same email on a phone" width="260">
+
+<img src="shots/email-desktop-one.png" alt="In the app: the HTML sent for one new request, with its subject" width="620">
+
+<img src="shots/email-phone-one.png" alt="In the app, on a phone: the HTML sent for one new request, with its subject" width="260">
 
 Subject "1 new online request for Evergreen Lawn". The button says "Open the request". The desktop board's `reader` setting picks who follows the link.
 
@@ -154,11 +188,13 @@ Subject "1 new online request for Evergreen Lawn". The button says "Open the req
 
 <img src="shots/email-catch-up-phone-mock.png" alt="The same email on a phone" width="260">
 
+<img src="shots/email-desktop-catch-up.png" alt="In the app: the HTML sent for several new requests, with its subject" width="620">
+
+<img src="shots/email-phone-catch-up.png" alt="In the app, on a phone: the HTML sent for several new requests, with its subject" width="260">
+
 Subject "3 new online requests for Evergreen Lawn". The services start with "Latest:" and the button says "Open the latest request".
 
 ## Opening the email link
-
-Designed, not built yet.
 
 - **Route**: `/requests?org=<org>&id=<request>`, and `/sign-in?redirect=…`.
 - **Roles**: anyone with the link. They see a request only if they are an
@@ -167,14 +203,20 @@ Designed, not built yet.
 - **Data**: `requests.list` for the company in `org`. Membership comes from the
   organization context.
 - **Origin**: the `Link*` boards in [docs/design/boards](../design/boards).
-- **Code**: to be changed in `src/routes/_authed.tsx`,
-  `src/routes/_authed/requests.tsx` and the sign-in route.
+- **Code**: [`_authed.tsx`](../../src/routes/_authed.tsx),
+  [`requests.tsx`](../../src/routes/_authed/requests.tsx),
+  [`sign-in.tsx`](../../src/routes/sign-in.tsx) and
+  [`safe-redirect.ts`](../../src/lib/safe-redirect.ts).
 
 ### Signed in (`LinkSignedIn`, `LinkSignedInPhone`)
 
 <img src="shots/link-signed-in-mock.png" alt="The request open in its drawer over the Requests page" width="620">
 
 <img src="shots/link-signed-in-phone-mock.png" alt="The request drawer filling a phone" width="260">
+
+<img src="shots/link-desktop-signed-in.png" alt="In the app: the request open in its drawer" width="620">
+
+<img src="shots/link-phone-signed-in.png" alt="In the app, on a phone: the request open in its drawer" width="260">
 
 The request opens in its drawer. Closing it shows the list.
 
@@ -184,6 +226,10 @@ The request opens in its drawer. Closing it shows the list.
 
 <img src="shots/link-catch-up-phone-mock.png" alt="The latest request on a phone" width="260">
 
+<img src="shots/link-desktop-catch-up.png" alt="In the app: the latest request open" width="620">
+
+<img src="shots/link-phone-catch-up.png" alt="In the app, on a phone: the latest request open" width="260">
+
 The latest request opens. The others are in the list behind it.
 
 ### Signed out (`LinkSignedOut`, `LinkSignedOutPhone`)
@@ -192,11 +238,19 @@ The latest request opens. The others are in the list behind it.
 
 <img src="shots/link-signed-out-phone-mock.png" alt="The sign-in page on a phone" width="260">
 
+<img src="shots/link-desktop-signed-out.png" alt="In the app: the sign-in page" width="620">
+
+<img src="shots/link-phone-signed-out.png" alt="In the app, on a phone: the sign-in page" width="260">
+
 The existing sign-in page. **Sign in** opens the request instead of the Dashboard.
 
 ### Another of your companies (`LinkOtherCompany`)
 
 <img src="shots/link-other-company-mock.png" alt="The request open, with the header showing its company" width="620">
+
+<img src="shots/link-desktop-other-company.png" alt="In the app: the other company's request open" width="620">
+
+<img src="shots/link-phone-other-company.png" alt="In the app, on a phone: the other company's request open" width="260">
 
 "Loading requests…" shows while the app switches to the request's company. Then the header names that company and the request opens. The shot is the end of that.
 
@@ -205,6 +259,10 @@ The existing sign-in page. **Sign in** opens the request instead of the Dashboar
 <img src="shots/link-not-member-mock.png" alt="A card: You're not a member of this company, with a Go to your requests button" width="620">
 
 <img src="shots/link-not-member-phone-mock.png" alt="The same card on a phone" width="260">
+
+<img src="shots/link-desktop-not-member.png" alt="In the app: the not-a-member card" width="620">
+
+<img src="shots/link-phone-not-member.png" alt="In the app, on a phone: the not-a-member card" width="260">
 
 **Go to your requests** shows the requests of the company the person has open. The email switch is hidden here. The page doesn't name the other company.
 
