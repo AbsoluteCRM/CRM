@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { REQUEST_SERVICES, requestedServices } from './request-services'
 import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
+import { allRows } from './paging'
 import { requireOrgPermission } from './init'
 import type { SupabaseServerClient } from '#/lib/supabase/server'
 
@@ -63,20 +64,22 @@ export const clientHistoryRouter = {
    */
   summaries: manageClients.query(async ({ ctx }) => {
     const [invoices, payments, timezone] = await Promise.all([
-      ctx.supabase
-        .from('invoices')
-        .select('client_id, status, balance_cents, due_date')
-        .eq('organization_id', ctx.organizationId)
-        .in('status', [...OPEN_STATUSES]),
-      ctx.supabase
-        .from('payments')
-        .select('client_id, amount_cents, refunded_cents, status')
-        .eq('organization_id', ctx.organizationId)
-        .in('status', ['succeeded', 'partially_refunded']),
+      allRows(() =>
+        ctx.supabase
+          .from('invoices')
+          .select('id, client_id, status, balance_cents, due_date')
+          .eq('organization_id', ctx.organizationId)
+          .in('status', [...OPEN_STATUSES]),
+      ),
+      allRows(() =>
+        ctx.supabase
+          .from('payments')
+          .select('id, client_id, amount_cents, refunded_cents, status')
+          .eq('organization_id', ctx.organizationId)
+          .in('status', ['succeeded', 'partially_refunded']),
+      ),
       orgTimezone(ctx.supabase, ctx.organizationId),
     ])
-    if (invoices.error) throw dbError(invoices.error)
-    if (payments.error) throw dbError(payments.error)
 
     const today = localToday(timezone)
     type Summary = {
@@ -95,8 +98,8 @@ export const clientHistoryRouter = {
         partiallyPaid: 0,
         sent: 0,
       })
-    for (const p of payments.data) row(p.client_id).lifetimeCents += netPaid(p)
-    for (const i of invoices.data) {
+    for (const p of payments) row(p.client_id).lifetimeCents += netPaid(p)
+    for (const i of invoices) {
       const r = row(i.client_id)
       const balance = i.balance_cents ?? 0
       r.balanceCents += balance
