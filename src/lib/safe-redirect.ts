@@ -1,5 +1,6 @@
-// One path segment and an optional query, which covers every `_authed` route.
-// Anything else (another host, a scheme, a nested path) is refused.
+// One path segment and an optional query. Anything else (another host, a
+// scheme, a nested path) is refused. That includes the one nested `_authed`
+// page, /route-builder/saved/<id>: signing in from there lands on the dashboard.
 const SAFE_PATH = /^\/[a-z][a-z-]*(\?[\w.~%=&+-]*)?$/
 
 /** The `redirect` search param if it is a safe page of this app, else null. */
