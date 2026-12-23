@@ -18,7 +18,7 @@ const alert = {
   time_zone: 'America/Edmonton',
   request_count: 3,
   request_id: 'req-1',
-  submitted_at: '2026-12-21T21:15:00.123456+00:00',
+  submitted_at: '2026-07-21T21:15:00.123456+00:00',
   service_names: ['Lawn mowing', 'Aeration', 'Edging', 'Pruning'],
 }
 
@@ -33,7 +33,7 @@ describe('requestAlertMessage', () => {
     expect(message.text).toBe(
       [
         'Evergreen Lawn has 3 new online requests.',
-        'Latest: Lawn mowing, Aeration, Edging +1 more. Submitted Dec 21, 2026, 2:15 p.m.',
+        'Latest: Lawn mowing, Aeration, Edging +1 more. Submitted Jul 21, 2026, 3:15 p.m.',
         'Open the latest request: https://crm.example.com/requests?org=org-1&id=req-1',
         'Turn these emails off: https://crm.example.com/requests?org=org-1',
       ].join('\n'),
