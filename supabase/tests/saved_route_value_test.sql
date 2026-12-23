@@ -109,5 +109,35 @@ select is(public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route'),pg_
  '2026-02-01','2026-02-01','2026-02-01')#>>'{jobs,0,months,0,scheduled}','1','moved visit lands in February');
 select public.archive_route_definition(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),4);
 select throws_ok('select pg_temp.estimate()','42501',null,'no archived estimate');
+
+insert into saved_route_test_json
+select 'Snow preview', public.preview_saved_route(pg_temp.test_id('pgtap-saved-route'),
+  pg_temp.test_id('Snow route'), '2026-01-05', null, pg_temp.test_id('crew'), '{}');
+select is(pg_temp.test_json('Snow preview')->'items'->0->>'action', 'create', 'a standing job creates a visit on deploy');
+
+insert into saved_route_test_json
+select 'Snow result', public.deploy_saved_route(pg_temp.test_id('pgtap-saved-route'),
+  pg_temp.test_id('Snow route'), '2026-01-05', null, pg_temp.test_id('crew'), '{}',
+  pg_temp.test_json('Snow preview'), '5de51d63-6377-4dd2-9a22-f92d3ddaafc1', false);
+select is(pg_temp.test_json('Snow result')->>'status', 'deployed', 'deployment creates the daily route and stop');
+create function pg_temp.snow_chunk(p_chunk date) returns jsonb language sql as $$
+  select public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route'), pg_temp.test_id('Snow route'),
+    '2026-01-01', '2027-12-01', p_chunk)
+$$;
+insert into saved_route_test_json select 'First year', pg_temp.snow_chunk('2026-01-01');
+select is(pg_temp.test_json('First year')#>>'{jobs,0,months,0,scheduled}', '1', 'deployed stop counts once');
+select is(pg_temp.test_json('First year')->>'fingerprint', pg_temp.snow_chunk('2027-01-01')->>'fingerprint',
+  'unchanged coverage yields the same fingerprint across years');
+
+-- Removing a stop leaves its deployment receipt intact.
+reset role;
+delete from public.route_stops
+where organization_id = pg_temp.test_id('pgtap-saved-route')
+  and route_id = (pg_temp.test_json('Snow result')->>'routeId')::uuid;
+set local role authenticated;
+select isnt(pg_temp.test_json('First year')->>'fingerprint', pg_temp.snow_chunk('2027-01-01')->>'fingerprint',
+  'second year detects a stop removed from the first year between reads');
+select is(pg_temp.snow_chunk('2026-01-01')#>>'{jobs,0,months,0,scheduled}', '0', 'removed stop no longer counts');
+select is(pg_temp.snow_chunk('2026-01-01')->>'missing', 'true', 'removed stop flags missing coverage');
 select * from finish();
 rollback;
