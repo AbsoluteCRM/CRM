@@ -92,5 +92,22 @@ select public.save_route_definition(pg_temp.test_id('pgtap-saved-route'),pg_temp
  '{"cadence":"weekly","weekdays":[1],"startDate":"2026-01-05","endDate":"2026-01-26"}');
 set constraints all immediate;
 select is(pg_temp.estimate()#>>'{jobs,0,rate,cents}','30000','definition save preserves rates');
+set constraints all deferred;
+select is(public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),
+ '2026-01-01','2026-02-01','2026-01-01')->'offer','null'::jsonb,'no seasonal offer inferred');
+select is(public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),
+ '2026-01-01','2026-02-01','2026-01-01')#>>'{jobs,0,months,1,active}','false','month after schedule is inactive');
+select throws_ok($test$select public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route-other'),
+ pg_temp.test_id('Lawn route'),'2026-01-01','2026-01-01','2026-01-01')$test$,'42501',null,'foreign scope denied');
+select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),
+ '2026-01-12',2,'skip',null);
+select is(pg_temp.estimate()#>>'{jobs,0,months,0,scheduled}','3','skip removes a run');
+select public.set_saved_route_override(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),
+ '2026-01-26',3,'move','2026-02-02');
+select is(pg_temp.estimate()#>>'{jobs,0,months,0,scheduled}','2','move out removes nominal date');
+select is(public.read_saved_route_value(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),
+ '2026-02-01','2026-02-01','2026-02-01')#>>'{jobs,0,months,0,scheduled}','1','moved visit lands in February');
+select public.archive_route_definition(pg_temp.test_id('pgtap-saved-route'),pg_temp.test_id('Lawn route'),4);
+select throws_ok('select pg_temp.estimate()','42501',null,'no archived estimate');
 select * from finish();
 rollback;
