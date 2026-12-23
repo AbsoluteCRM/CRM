@@ -59,7 +59,7 @@ quote.” **New revision** copies the source quote’s lines and taxes.
 
 ## Email alerts
 
-Built from the [request alerts plan](../plans/request-alerts.md). Each
+Built from the [request alerts plan](../plans/archive/request-alerts.md). Each
 person decides here whether they get an email about new online requests.
 
 - **Route**: `/requests`, right of the page title, and under it on a phone.

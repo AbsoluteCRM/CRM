@@ -40,7 +40,7 @@ Desktop viewport: 1440×900. Phone viewport: 390×844.
 
 ## Staff email alerts
 
-Built from the [request alerts plan](../plans/request-alerts.md). The
+Built from the [request alerts plan](../plans/archive/request-alerts.md). The
 company decides here whether its staff can get an email about new online
 requests.
 

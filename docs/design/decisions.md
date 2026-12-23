@@ -275,7 +275,7 @@ the link was sent from is worded as worth checking, not as proof. See the
 Eric chose alerts that are "disabled and opt-in", with a "company switch plus
 personal opt-in, both off", because nobody should get email they didn't ask
 for. The email has no customer details. See the
-[plan](../plans/request-alerts.md), [Requests](../requests/ui.md#email-alerts)
+[plan](../plans/archive/request-alerts.md), [Requests](../requests/ui.md#email-alerts)
 and [Settings](../settings/ui.md#staff-email-alerts).
 
 Agent defaults, which stand: Eric approved the boards on 2026-12-21.
