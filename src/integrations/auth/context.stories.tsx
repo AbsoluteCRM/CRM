@@ -46,6 +46,7 @@ const meta = {
   beforeEach: () => {
     fake = createFakeBrowserSupabase()
     seen = []
+    window.localStorage.clear()
     mocked(createSupabaseBrowserClient).mockImplementation(() => fake.client)
     return () => {
       mocked(createSupabaseBrowserClient).mockReset()
@@ -142,6 +143,22 @@ export const SignOutFails: Story = {
     fake.emit('SIGNED_OUT', null)
     await waitFor(() => expect(now().user).toBeNull())
     await expect(now().signOutWarning).toBeNull()
+  },
+}
+
+export const SignInEndsLeftBySignOut: Story = {
+  play: async () => {
+    await signedIn('u1')
+    await expect(now().leftBySignOut()).toBe(false)
+    await now().signOut()
+    await waitFor(() => expect(now().user).toBeNull())
+    await expect(now().leftBySignOut()).toBe(true)
+    fake.answerSignInWith({
+      data: { user: fakeUser('u2'), session: { user: fakeUser('u2') } },
+      error: null,
+    })
+    await now().signInWithPassword('a', 'b')
+    await expect(now().leftBySignOut()).toBe(false)
   },
 }
 

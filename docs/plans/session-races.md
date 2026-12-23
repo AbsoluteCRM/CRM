@@ -32,7 +32,7 @@ Agent defaults:
 - **D3**: After a network failure the session check is not retried (see B1).
 - **D4**: Sign-out waits 5 seconds in total for the server, then signs out on this device only. auth-js alone retries a token refresh for about 25 seconds offline, and waits as long as a hung request does. Until it ends, the person is still signed in.
 - **D5**: `/accept-invite` keeps people on the page after "Use another account", because they need the invitation. Q2 doesn't apply there.
-- **D6**: After Sign out, `/sign-in` doesn't carry the last page (`redirect`, from #45), in any tab, because the next person may be someone else. A session that ends any other way, and a link opened while signed out, still return to the page. `request-alerts.md` asks for no more than that.
+- **D6**: Once someone clicks Sign out, in any tab, a tab that was signed in doesn't return to a page from before, because the next person may be someone else. Sign-in opens the dashboard. This lasts until the next sign-in or a reload. A session that ends any other way, and a link opened while signed out, still return to the page. `request-alerts.md` asks for no more than that.
 
 ## Open questions
 
@@ -109,7 +109,7 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 
 **Landing**: remove `navigate` from the header handler. The guard sends people from the app to `/sign-in`; sign-up navigates there itself.
 
-**Last page** (D6): `signOut` sets a `localStorage` mark, which every tab can read, and the next sign-in or sign-up clears it. `_authed.tsx` leaves `redirect` out when this tab was signed in and the mark is set. "Sign out" on `/sign-in` drops `redirect` from the address.
+**Last page** (D6): `signOut` sets a mark in `localStorage`, which every tab can read, and in memory in case storage is blocked. A successful sign-in clears it; a wrong password doesn't. The auth context remembers whether this tab was signed in since it loaded, and `leftBySignOut()` is true when both hold. `_authed.tsx` then leaves `redirect` out, also after browser Back. `/sign-in` drops a `redirect` already in its address, whichever tab signed out.
 
 **Offline landing**: `/sign-in` is a separate file that may not be loaded yet, and the router reloads the page when it can't fetch one. `codeSplitGroupings: []` in `sign-in.tsx` puts the page (2.6 kB) in the main bundle.
 
@@ -135,9 +135,11 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 | sign-out     | `ServerAnswers`, `ServerRefusesRefresh`, `ServerRefusesSignOut`                   | Signed out with no message, because the server was reached                    | No, guards the fix            |
 | sign-out     | `LogoutNeverAnswers`                                                              | Signed out here, with the message, after 5 seconds                            | Yes                           |
 | sign-out     | `LogoutAnswersAfterNextSignIn`, `RefreshAnswersAfterNextSignIn`                   | A late answer doesn't sign out the next person                                | Yes                           |
-| layout       | `SignOutFromMenu`, `SignOutInAnotherTab`                                          | D6: `/sign-in` without the last page                                          | Yes                           |
+| layout       | `SignOutFromMenu`, `SignOutInAnotherTab`, `SignOutWithoutStorageForgetsThePage`   | D6: `/sign-in` without the last page                                          | Yes                           |
+| layout       | `BackAfterSignOutForgetsThePage`                                                  | D6: nor after a wrong password and browser Back                               | Yes                           |
 | layout       | `SessionEndsWhileMounted`, `LinkAfterSignOutReturns`                              | D6: `redirect` is kept when it should be                                      | No, guards the fix            |
-| sign-in      | `SignOutForgetsTheRequestedPage`                                                  | D6: "Sign out" on `/sign-in` drops `redirect`                                 | Yes                           |
+| sign-in      | `SignOutForgetsTheRequestedPage`, `SignOutInAnotherTabForgetsThePage`             | D6: `/sign-in` drops a `redirect` it already had                              | Yes                           |
+| auth         | `SignInEndsLeftBySignOut`                                                         | D6: a sign-in clears the mark                                                 | No, guards the fix            |
 | accept page  | `SignOutFailureStays`                                                             | The message stays on `/accept-invite` until the next sign-in                  | Yes                           |
 
 - The sign-out stories (`auth/sign-out.stories.tsx`) run the real auth-js and `@supabase/ssr` clients with real, split cookies. Only `fetch` is a stand-in. A second client is the other tab, and a new client is the reload.
@@ -150,7 +152,7 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 ### Acceptance criteria
 
 1. The "Fails today" stories fail on `main`'s source and pass on the branch.
-2. Each edit makes the named story fail, then is reverted: ignore every `getUser` error (`InvalidSessionSignsOut`); drop the change count (`LateCheckAfterSignOut`); drop `latestReload` (`OlderReloadFirstLoses`); drop the raise before `setState` (`ReloadBeatsFirstLoad`); drop the `currentUserId` check (`SignOutDuringReload`); drop the `isCurrentUser` filter (`SwitchUserHidesCompany`); drop the sign-in `Alert` (`SignOutFailureShows`); keep the cookies, drop the last `signOut()`, or drop the time limit (`OfflineWithExpiredToken`); use `auth.signOut()` for the request (`LogoutAnswersAfterNextSignIn`); drop the check for a late refresh (`RefreshAnswersAfterNextSignIn`); always send `redirect` (`SignOutInAnotherTab`); trust the mark alone (`LinkAfterSignOutReturns`); report every error as not reached (`ServerRefusesRefresh`); drop the clearing on sign-in (`SignInEndsWarning`); use the page's own `error` state (`SignOutFailureStays`).
+2. Each edit makes the named story fail, then is reverted: ignore every `getUser` error (`InvalidSessionSignsOut`); drop the change count (`LateCheckAfterSignOut`); drop `latestReload` (`OlderReloadFirstLoses`); drop the raise before `setState` (`ReloadBeatsFirstLoad`); drop the `currentUserId` check (`SignOutDuringReload`); drop the `isCurrentUser` filter (`SwitchUserHidesCompany`); drop the sign-in `Alert` (`SignOutFailureShows`); keep the cookies, drop the last `signOut()`, or drop the time limit (`OfflineWithExpiredToken`); use `auth.signOut()` for the request (`LogoutAnswersAfterNextSignIn`); drop the check for a late refresh (`RefreshAnswersAfterNextSignIn`); always send `redirect` (`BackAfterSignOutForgetsThePage`); keep one in the address (`SignOutInAnotherTabForgetsThePage`); trust the mark alone (`LinkAfterSignOutReturns`); report every error as not reached (`ServerRefusesRefresh`); drop the clearing on sign-in (`SignInEndsWarning`); use the page's own `error` state (`SignOutFailureStays`).
 3. The six story files pass five runs in a row.
 4. `pnpm build` makes no separate `sign-in-*.js` file.
 
@@ -167,6 +169,9 @@ The prototype commits on this branch are kept and are the build: B1 to B4, their
 - **Page loaded offline with an expired token, without clicking Sign out**: still ends on `/sign-in`, as today. The session stays stored, and comes back online. No sign-out was asked for, so no message shows.
 - **The server refuses the sign-out (for example 429)**: this device is signed out with no message. Other devices may stay signed in. The approved message would be untrue, and auth-js already hides 401, 403 and 404 the same way.
 - **The auth server answers with a 5xx**: counts as not reached, because auth-js can't tell it from a gateway failure.
+- **The tab is closed during the wait of up to 5 seconds**: the person stays signed in.
+- **`/sign-in` is reloaded after Sign out, then browser Back**: the tab no longer knows it was signed in, so sign-in returns to that page.
+- **The browser blocks `localStorage`**: other tabs still carry their page to `/sign-in`.
 - **The logout request arrives late**: it ends every session the person has at that moment, including one they started again meanwhile. They sign in once more.
 - **Another tab signs in as someone else during the wait**: that person is signed out on this device too, and signs in again.
 - **A `/q` request already running at sign-out**: the quote page's server functions may refresh an expired token and send the session cookie back after it was deleted. tRPC can't: it streams, so its headers are gone before the refresh. Needs a browser that reaches our server but not Supabase. Not handled.
@@ -201,6 +206,7 @@ On NixOS, set `PLAYWRIGHT_LIBS` to the library folders Chromium needs. Leave it 
   4. Sign out from `/sign-up`: lands on `/sign-in`.
   5. With an expired token and a second tab open, go offline and sign out: within about 6 seconds both tabs are on `/sign-in`, the message shows in the first, and the `sb-…-auth-token` cookies are gone. Go online and reload: still signed out.
   6. Block `/auth/v1/logout` and choose "Use another account" on `/accept-invite`: the message stays, and goes after signing in.
+  7. Two tabs on `/sign-in?redirect=…`: sign in and out in one, then sign in on the other. It opens the dashboard.
 - N/A: procedure and database tests, because neither changes.
 
 ## Scope-change log

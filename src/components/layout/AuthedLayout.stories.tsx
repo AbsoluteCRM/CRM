@@ -10,7 +10,15 @@ import {
 } from '@tanstack/react-router'
 import { createTRPCClient } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
-import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
+import {
+  expect,
+  fn,
+  mocked,
+  screen,
+  spyOn,
+  userEvent,
+  waitFor,
+} from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider } from '#/integrations/auth/context'
@@ -194,6 +202,60 @@ export const SignOutInAnotherTab: Story = {
     fake.emit('SIGNED_OUT', null)
     await screen.findByText('Public page /sign-in')
     await expect(router.state.location.href).toBe('/sign-in')
+  },
+}
+
+async function signOutFromMenu() {
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  await userEvent.click(
+    await screen.findByRole('button', { name: /sign out/i }),
+  )
+  await screen.findByText('Public page /sign-in')
+}
+
+export const BackAfterSignOutForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    await router.navigate({ href: '/clients?id=8' })
+    await signOutFromMenu()
+    fake.answerSignInWith({
+      data: { user: null, session: null },
+      error: { message: 'Invalid login credentials' },
+    })
+    await userEvent.type(screen.getByLabelText('Email'), 'b@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'password1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByText('Invalid login credentials')
+    // Back to the last page, then to the one before it.
+    for (const steps of [-1, -2]) {
+      const visited: Array<string> = []
+      const stop = router.history.subscribe(({ location }) =>
+        visited.push(location.href),
+      )
+      router.history.go(steps)
+      await waitFor(() => expect(visited).toHaveLength(2))
+      stop()
+      await expect(visited[0]).toMatch(/^\/clients/)
+      await expect(visited[1]).toBe('/sign-in')
+    }
+  },
+}
+
+export const SignOutWithoutStorageForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    const blocked = () => {
+      throw new DOMException('Blocked', 'SecurityError')
+    }
+    const get = spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
+    const set = spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+    try {
+      await signOutFromMenu()
+      await expect(router.state.location.href).toBe('/sign-in')
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+    }
   },
 }
 

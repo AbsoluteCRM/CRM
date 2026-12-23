@@ -66,16 +66,18 @@ export async function signOutOfDevice({
   return !isAuthRetryableFetchError(error)
 }
 
-// Read by every tab when it leaves the app, so the next person to sign in
-// isn't sent to the page this one had open.
+// Every tab reads this, so the next person to sign in isn't sent to a page
+// this one had open. In memory too, for a browser that blocks storage.
 const SIGNED_OUT_KEY = 'absolute-crm:signed-out'
+let signedOutInThisTab = false
 
 export function markSignedOut(signedOut: boolean) {
+  signedOutInThisTab = signedOut
   try {
     if (signedOut) window.localStorage.setItem(SIGNED_OUT_KEY, '1')
     else window.localStorage.removeItem(SIGNED_OUT_KEY)
   } catch {
-    // Without browser storage, sign-in returns to the last page.
+    // Other tabs won't know.
   }
 }
 
@@ -83,6 +85,6 @@ export function wasSignedOut() {
   try {
     return window.localStorage.getItem(SIGNED_OUT_KEY) !== null
   } catch {
-    return false
+    return signedOutInThisTab
   }
 }

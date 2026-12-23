@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Link,
   createFileRoute,
@@ -31,6 +31,7 @@ function SignInPage() {
     signInWithPassword,
     signOut,
     signOutWarning,
+    leftBySignOut,
   } = useAuth()
   const navigate = useNavigate()
   const router = useRouter()
@@ -40,6 +41,12 @@ function SignInPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    // After Sign out, the next person to sign in may be someone else.
+    if (redirect && !isLoading && !isAuthenticated && leftBySignOut())
+      void navigate({ to: '/sign-in', search: {}, replace: true })
+  }, [redirect, isLoading, isAuthenticated, leftBySignOut, navigate])
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -81,11 +88,7 @@ function SignInPage() {
               variant="ghost"
               icon={LogOut}
               className="w-full"
-              onClick={() => {
-                void signOut()
-                // The next person may be someone else.
-                navigate({ to: '/sign-in', search: {}, replace: true })
-              }}
+              onClick={() => void signOut()}
             >
               Sign out
             </Btn>

@@ -44,7 +44,7 @@ Success reloads memberships, selects the accepted team, invalidates caches, and 
 
 ## Sign in
 
-**Route**: public `/sign-in`. Every Sign out in the app and on the sign-in and sign-up pages lands here, without the last page in the address.
+**Route**: public `/sign-in`. Every Sign out in the app and on the sign-in and sign-up pages lands here. A tab that was signed in then has no last page in its address, whichever tab signed out, so the next sign-in opens the dashboard.
 
 **States**: loading, already signed in, form, sign-in failed, and:
 

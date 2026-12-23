@@ -9,7 +9,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { markSignedOut, signOutOfDevice } from './sign-out'
+import { markSignedOut, signOutOfDevice, wasSignedOut } from './sign-out'
 import { createUserChangeTracker } from './user-change'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
@@ -33,6 +33,11 @@ interface AuthContextValue {
   signOut: () => Promise<void>
   /** Set after a sign-out that never reached the server, until a sign-in. */
   signOutWarning: string | null
+  /**
+   * Whether this tab was signed in until someone clicked Sign out, here or in
+   * another tab. Sign-in must then not return to a page from before.
+   */
+  leftBySignOut: () => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -43,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signOutWarning, setSignOutWarning] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const userChanges = useRef(0)
+  const wasSignedIn = useRef(false)
   const trackUser = useRef(
     createUserChangeTracker(() => {
       userChanges.current += 1
@@ -57,7 +63,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function applyUser(next: User | null) {
       trackUser.current(next?.id ?? null)
       setUser(next)
-      if (next) setSignOutWarning(null)
+      if (next) {
+        wasSignedIn.current = true
+        setSignOutWarning(null)
+      }
       setIsLoading(false)
     }
 
@@ -87,21 +96,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: user !== null,
       signInWithPassword: async (email, password) => {
         const supabase = createSupabaseBrowserClient()
-        markSignedOut(false)
         const { error } = await supabase.auth.signInWithPassword({
           email,
           password,
         })
+        if (!error) markSignedOut(false)
         return { error: error?.message ?? null }
       },
       signUpWithPassword: async (email, password, options) => {
         const supabase = createSupabaseBrowserClient()
-        markSignedOut(false)
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options,
         })
+        if (data.session) markSignedOut(false)
         return {
           error: error?.message ?? null,
           hasSession: data.session !== null,
@@ -116,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
       },
       signOutWarning: user ? null : signOutWarning,
+      leftBySignOut: () => wasSignedIn.current && wasSignedOut(),
     }),
     [user, isLoading, signOutWarning],
   )
