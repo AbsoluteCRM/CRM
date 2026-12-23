@@ -81,7 +81,11 @@ function SignInPage() {
               variant="ghost"
               icon={LogOut}
               className="w-full"
-              onClick={() => void signOut()}
+              onClick={() => {
+                void signOut()
+                // The next person may be someone else.
+                navigate({ to: '/sign-in', search: {}, replace: true })
+              }}
             >
               Sign out
             </Btn>

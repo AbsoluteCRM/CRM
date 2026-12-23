@@ -14,6 +14,7 @@ import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider } from '#/integrations/auth/context'
+import { markSignedOut } from '#/integrations/auth/sign-out'
 import { OrganizationProvider } from '#/integrations/organization/context'
 import { Route as SignInRoute } from '#/routes/sign-in'
 import { TRPCProvider } from '#/integrations/trpc/react'
@@ -175,11 +176,37 @@ export const SignedInRenders: Story = {
 export const SessionEndsWhileMounted: Story = {
   play: async () => {
     await signedIn()
-    // As sent when another tab signs out.
+    // As sent when the server ended the session.
     fake.emit('SIGNED_OUT', null)
     await screen.findByText('Public page /sign-in')
     await expect(screen.queryByText('Private clients')).toBeNull()
     await expect(router.state.location.pathname).toBe('/sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
+  },
+}
+
+export const SignOutInAnotherTab: Story = {
+  play: async () => {
+    await signedIn()
+    markSignedOut(true)
+    fake.emit('SIGNED_OUT', null)
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.href).toBe('/sign-in')
+  },
+}
+
+// Opening a link later still returns to it.
+export const LinkAfterSignOutReturns: Story = {
+  play: async () => {
+    markSignedOut(true)
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
   },
 }
 
@@ -197,6 +224,7 @@ export const SignOutFromMenu: Story = {
     )
     await screen.findByText('Public page /sign-in')
     await expect(visited).toEqual(['/sign-in'])
+    await expect(router.state.location.href).toBe('/sign-in')
     await expect(screen.queryByRole('banner')).toBeNull()
     await expect(navigation()).toBeNull()
   },

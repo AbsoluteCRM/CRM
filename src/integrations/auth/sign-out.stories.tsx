@@ -20,6 +20,7 @@ const offline: Answer = () => Promise.reject(new TypeError('Failed to fetch'))
 
 let requests: Array<string> = []
 let signInFor = 3600
+let signInAs = 'u1'
 let answers: { token: Answer; logout: Answer; user: Answer }
 let clients: Array<ReturnType<typeof createSupabaseBrowserClient>> = []
 let seen: Array<ReturnType<typeof useAuth>> = []
@@ -31,12 +32,12 @@ function session(refreshToken: string, secondsLeft: number) {
   const part = (value: unknown) =>
     btoa(JSON.stringify(value)).replace(/=+$/, '')
   return {
-    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ exp: expiresAt, sub: 'u1' })}.c2ln`,
+    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ exp: expiresAt, sub: signInAs })}.c2ln`,
     refresh_token: refreshToken,
     token_type: 'bearer',
     expires_in: secondsLeft,
     expires_at: expiresAt,
-    user: { ...fakeUser('u1'), user_metadata: { name: 'x'.repeat(4000) } },
+    user: { ...fakeUser(signInAs), user_metadata: { name: 'x'.repeat(4000) } },
   }
 }
 
@@ -54,7 +55,7 @@ function newClient() {
             const path = url.pathname.replace('/auth/v1/', '') + url.search
             requests.push(path)
             if (path === 'token?grant_type=password')
-              return json(200, session('first', signInFor))
+              return json(200, session(`first-${signInAs}`, signInFor))
             if (path.startsWith('token')) return answers.token()
             if (path.startsWith('logout')) return answers.logout()
             return answers.user()
@@ -111,6 +112,7 @@ const meta = {
     clients = []
     seen = []
     signInFor = 3600
+    signInAs = 'u1'
     answers = {
       token: () => json(200, session('second', 3600)),
       logout: () => new Response(null, { status: 204 }),
@@ -135,7 +137,7 @@ async function signedIn(secondsLeft: number) {
   await expect(await now().signInWithPassword('a', 'b')).toEqual({
     error: null,
   })
-  await waitFor(() => expect(now().user?.id).toBe('u1'))
+  await waitFor(() => expect(now().user?.id).toBe(signInAs))
   await expect(authCookies()).toHaveLength(2)
 }
 
@@ -194,6 +196,52 @@ export const RefreshAnswersAfterSignOut: Story = {
     answer(json(200, session('late', 3600)))
     await new Promise((r) => setTimeout(r, 100))
     await staysSignedOut()
+  },
+}
+
+export const LogoutNeverAnswers: Story = {
+  play: async () => {
+    await signedIn(3600)
+    answers.logout = () => new Promise(() => {})
+    await now().signOut()
+    await staysSignedOut()
+    await expect(now().signOutWarning).toMatch(/^Signed out on this device\./)
+  },
+}
+
+/** Signs out, then in as someone else, then lets the late answer arrive. */
+async function nextPersonStaysSignedIn(answerLate: () => void) {
+  await waitFor(() => expect(now().user).toBeNull(), { timeout: 8000 })
+  signInAs = 'u2'
+  await signedIn(3600)
+  requests = []
+  answerLate()
+  await new Promise((r) => setTimeout(r, 200))
+  await expect(now().user?.id).toBe('u2')
+  await expect(authCookies()).toHaveLength(2)
+  await expect(requests.filter((r) => r.startsWith('logout'))).toEqual([])
+}
+
+export const LogoutAnswersAfterNextSignIn: Story = {
+  play: async () => {
+    await signedIn(3600)
+    let answer!: (response: Response) => void
+    answers.logout = () => new Promise((r) => (answer = r))
+    void now().signOut()
+    await nextPersonStaysSignedIn(() =>
+      answer(new Response(null, { status: 204 })),
+    )
+  },
+}
+
+export const RefreshAnswersAfterNextSignIn: Story = {
+  play: async () => {
+    await signedIn(-60)
+    const late = json(200, session('late', 3600))
+    let answer!: (response: Response) => void
+    answers.token = () => new Promise((r) => (answer = r))
+    void now().signOut()
+    await nextPersonStaysSignedIn(() => answer(late))
   },
 }
 

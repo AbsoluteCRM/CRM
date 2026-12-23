@@ -59,8 +59,11 @@ export function createFakeBrowserSupabase() {
     error: null,
   }
 
+  let current: User | null = null
+
   function emit(event: AuthChangeEvent, user: User | null) {
     if (listeners.size === 0) throw new Error('Nobody listens to auth events')
+    current = user
     for (const listener of [...listeners]) listener(event, user && { user })
   }
   // The real client sends its request first, then the event, then the result.
@@ -89,16 +92,24 @@ export function createFakeBrowserSupabase() {
       },
       getSession: async () => {
         await Promise.resolve()
-        return { data: { session: null }, error: expiredOffline() }
+        const error = expiredOffline()
+        const session = !error && current && { access_token: 'token' }
+        return { data: { session }, error }
       },
-      // A failed sign-out still drops the local session, unless the token had
-      // expired (auth-js _signOut).
+      // Ends the sessions on the server only.
+      admin: {
+        signOut: async () => {
+          await Promise.resolve()
+          return { error: signOutError }
+        },
+      },
+      // Needs no server once the session cookie is gone (auth-js _signOut).
       signOut: async () => {
         await Promise.resolve()
         const expired = expiredOffline()
         if (expired) return { error: expired }
         emit('SIGNED_OUT', null)
-        return { error: signOutError }
+        return { error: null }
       },
       signInWithPassword: answerSignIn,
       signUp: answerSignIn,

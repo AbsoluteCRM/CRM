@@ -17,29 +17,37 @@ export const SESSION_COOKIE = `sb-${new URL(env.VITE_SUPABASE_URL).hostname.spli
 const SERVER_WAIT_MS = 5000
 
 /**
- * Signs out everywhere, or only on this device when the server can't be
- * reached. The session is gone from this device either way. Answers whether
+ * Signs out everywhere, or only on this device when the server doesn't answer
+ * in time. The session is gone from this device either way. Answers whether
  * the server was reached.
  */
 export async function signOutOfDevice({
   auth,
 }: ReturnType<typeof createSupabaseBrowserClient>): Promise<boolean> {
-  // An expired token is refreshed first, which offline takes up to 30 seconds.
-  const { error: sessionError } = await Promise.race([
-    auth.getSession(),
-    new Promise<{ error: Error }>((resolve) =>
+  let waiting = true
+
+  // Not `auth.signOut()`: an answer to that after the wait would remove the
+  // session of whoever signed in since. This never touches the stored session.
+  async function endSessionsOnServer() {
+    // Refreshes an expired token first.
+    const { data, error } = await auth.getSession()
+    // After the wait, the session may be the next person's.
+    if (error || !data.session || !waiting) return error
+    return (await auth.admin.signOut(data.session.access_token, 'global')).error
+  }
+  const error = await Promise.race([
+    endSessionsOnServer(),
+    new Promise<Error>((resolve) =>
       setTimeout(
-        () => resolve({ error: new AuthRetryableFetchError('No answer', 0) }),
+        () => resolve(new AuthRetryableFetchError('No answer', 0)),
         SERVER_WAIT_MS,
       ),
     ),
   ])
-  const error = sessionError ?? (await auth.signOut()).error
-  if (!error) return true
+  waiting = false
 
-  // auth-js keeps the session when it can't refresh it. Without the cookies it
-  // finds no session, so it needs no server to finish: it stops a refresh
-  // still running from saving, and tells this tab and the others.
+  // Without the cookies auth-js finds no session, so `signOut` needs no server:
+  // it stops a refresh still running from saving, and tells every tab.
   await clearAuthCookiesAtScopes({
     getAll: () =>
       parseCookieHeader(document.cookie).map(({ name, value = '' }) => ({
@@ -54,5 +62,27 @@ export async function signOutOfDevice({
     scopes: [{}],
   })
   await auth.signOut()
+  // Any other error is the server's answer, such as a session already ended.
   return !isAuthRetryableFetchError(error)
+}
+
+// Read by every tab when it leaves the app, so the next person to sign in
+// isn't sent to the page this one had open.
+const SIGNED_OUT_KEY = 'absolute-crm:signed-out'
+
+export function markSignedOut(signedOut: boolean) {
+  try {
+    if (signedOut) window.localStorage.setItem(SIGNED_OUT_KEY, '1')
+    else window.localStorage.removeItem(SIGNED_OUT_KEY)
+  } catch {
+    // Without browser storage, sign-in returns to the last page.
+  }
+}
+
+export function wasSignedOut() {
+  try {
+    return window.localStorage.getItem(SIGNED_OUT_KEY) !== null
+  } catch {
+    return false
+  }
 }

@@ -9,7 +9,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { signOutOfDevice } from './sign-out'
+import { markSignedOut, signOutOfDevice } from './sign-out'
 import { createUserChangeTracker } from './user-change'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
@@ -87,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: user !== null,
       signInWithPassword: async (email, password) => {
         const supabase = createSupabaseBrowserClient()
+        markSignedOut(false)
         const { error } = await supabase.auth.signInWithPassword({
           email,
           password,
@@ -95,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signUpWithPassword: async (email, password, options) => {
         const supabase = createSupabaseBrowserClient()
+        markSignedOut(false)
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -106,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       signOut: async () => {
+        markSignedOut(true)
         const reached = await signOutOfDevice(createSupabaseBrowserClient())
         if (!reached)
           setSignOutWarning(
