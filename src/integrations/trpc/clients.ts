@@ -5,6 +5,7 @@ import { dbError, notFound } from './errors'
 import { blankToNull, hasChanges } from './patch'
 import { clientHistoryRouter } from './client-history'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { allRows } from './paging'
 import { getGeocoder } from '#/server/geo'
 import {
   geocodeKeyChanged,
@@ -148,14 +149,14 @@ export const clientsRouter = {
   ...clientHistoryRouter,
   // Membership is verified; RLS further limits rows to office staff.
   list: organizationProcedure.query(async ({ ctx }) => {
-    const { data, error } = await ctx.supabase
-      .from('clients')
-      .select(CLIENT_COLUMNS)
-      .eq('organization_id', ctx.organizationId)
-      .is('archived_at', null)
-      .order('display_name', { ascending: true })
-    if (error) throw dbError(error)
-    return data
+    const clients = await allRows(() =>
+      ctx.supabase
+        .from('clients')
+        .select(CLIENT_COLUMNS)
+        .eq('organization_id', ctx.organizationId)
+        .is('archived_at', null),
+    )
+    return clients.sort((a, b) => a.display_name.localeCompare(b.display_name))
   }),
 
   create: manageClients

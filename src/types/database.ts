@@ -1503,6 +1503,36 @@ export type Database = {
           },
         ]
       }
+      quote_approval_networks: {
+        Row: {
+          created_at: string
+          ip_hash: string
+          organization_id: string
+          quote_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ip_hash: string
+          organization_id: string
+          quote_id: string
+        }
+        Update: {
+          created_at?: string
+          ip_hash?: string
+          organization_id?: string
+          quote_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_approval_networks_organization_id_quote_id_fkey'
+            columns: ['organization_id', 'quote_id']
+            isOneToOne: true
+            referencedRelation: 'quotes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       quote_line_item_taxes: {
         Row: {
           amount_cents: number
@@ -1689,9 +1719,12 @@ export type Database = {
           delivery_status: Database['public']['Enums']['quote_delivery_status']
           expires_at: string
           id: string
+          issued_by: string | null
+          issued_ip_hash: string | null
           last_delivery_error: string | null
           organization_id: string
           quote_id: string
+          recipient_email: string | null
           resend_message_id: string | null
           revoked_at: string | null
           token_hash: string
@@ -1704,9 +1737,12 @@ export type Database = {
           delivery_status?: Database['public']['Enums']['quote_delivery_status']
           expires_at: string
           id?: string
+          issued_by?: string | null
+          issued_ip_hash?: string | null
           last_delivery_error?: string | null
           organization_id: string
           quote_id: string
+          recipient_email?: string | null
           resend_message_id?: string | null
           revoked_at?: string | null
           token_hash: string
@@ -1718,9 +1754,12 @@ export type Database = {
           delivery_status?: Database['public']['Enums']['quote_delivery_status']
           expires_at?: string
           id?: string
+          issued_by?: string | null
+          issued_ip_hash?: string | null
           last_delivery_error?: string | null
           organization_id?: string
           quote_id?: string
+          recipient_email?: string | null
           resend_message_id?: string | null
           revoked_at?: string | null
           token_hash?: string
@@ -1745,8 +1784,14 @@ export type Database = {
       }
       quotes: {
         Row: {
+          approval_note: string | null
+          approval_same_network: boolean | null
+          approval_staff_session: boolean | null
+          approval_user_agent: string | null
           approved_at: string | null
           approved_by_user_id: string | null
+          approved_via:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id: string | null
           conditions: string | null
           created_at: string
@@ -1771,8 +1816,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval_note?: string | null
+          approval_same_network?: boolean | null
+          approval_staff_session?: boolean | null
+          approval_user_agent?: string | null
           approved_at?: string | null
           approved_by_user_id?: string | null
+          approved_via?:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id?: string | null
           conditions?: string | null
           created_at?: string
@@ -1796,8 +1847,14 @@ export type Database = {
           valid_until?: string | null
         }
         Update: {
+          approval_note?: string | null
+          approval_same_network?: boolean | null
+          approval_staff_session?: boolean | null
+          approval_user_agent?: string | null
           approved_at?: string | null
           approved_by_user_id?: string | null
+          approved_via?:
+            Database['public']['Enums']['quote_approval_channel'] | null
           client_id?: string | null
           conditions?: string | null
           created_at?: string
@@ -2193,6 +2250,53 @@ export type Database = {
           },
         ]
       }
+      saved_route_counts: {
+        Row: {
+          job_id: string
+          month: string
+          organization_id: string
+          saved_route_id: string
+          visits: number
+        }
+        ComputedFields: never
+        Insert: {
+          job_id: string
+          month: string
+          organization_id: string
+          saved_route_id: string
+          visits: number
+        }
+        Update: {
+          job_id?: string
+          month?: string
+          organization_id?: string
+          saved_route_id?: string
+          visits?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_job_id_fkey'
+            columns: ['organization_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'jobs'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_counts_organization_id_saved_route_id_job_id_fkey'
+            columns: ['organization_id', 'saved_route_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'saved_route_jobs'
+            referencedColumns: ['organization_id', 'saved_route_id', 'job_id']
+          },
+        ]
+      }
       saved_route_deployment_visits: {
         Row: {
           deployment_id: string
@@ -2379,6 +2483,92 @@ export type Database = {
           },
         ]
       }
+      saved_route_offers: {
+        Row: {
+          amount_cents: number | null
+          end_month: string
+          mode: string
+          organization_id: string
+          percentage: number | null
+          saved_route_id: string
+          start_month: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents?: number | null
+          end_month: string
+          mode: string
+          organization_id: string
+          percentage?: number | null
+          saved_route_id: string
+          start_month: string
+        }
+        Update: {
+          amount_cents?: number | null
+          end_month?: string
+          mode?: string
+          organization_id?: string
+          percentage?: number | null
+          saved_route_id?: string
+          start_month?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_offers_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_rates: {
+        Row: {
+          amount_cents: number
+          basis: string
+          job_id: string
+          organization_id: string
+          saved_route_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          basis: string
+          job_id: string
+          organization_id: string
+          saved_route_id: string
+        }
+        Update: {
+          amount_cents?: number
+          basis?: string
+          job_id?: string
+          organization_id?: string
+          saved_route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_job_id_fkey'
+            columns: ['organization_id', 'job_id']
+            isOneToOne: false
+            referencedRelation: 'jobs'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: false
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'saved_route_rates_organization_id_saved_route_id_job_id_fkey'
+            columns: ['organization_id', 'saved_route_id', 'job_id']
+            isOneToOne: true
+            referencedRelation: 'saved_route_jobs'
+            referencedColumns: ['organization_id', 'saved_route_id', 'job_id']
+          },
+        ]
+      }
       saved_route_runs: {
         Row: {
           attempts: number
@@ -2465,6 +2655,33 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: 'saved_route_schedules_organization_id_saved_route_id_fkey'
+            columns: ['organization_id', 'saved_route_id']
+            isOneToOne: true
+            referencedRelation: 'saved_routes'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      saved_route_value_versions: {
+        Row: {
+          organization_id: string
+          saved_route_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          organization_id: string
+          saved_route_id: string
+          version?: number
+        }
+        Update: {
+          organization_id?: string
+          saved_route_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_route_value_versions_organization_id_saved_route_id_fkey'
             columns: ['organization_id', 'saved_route_id']
             isOneToOne: true
             referencedRelation: 'saved_routes'
@@ -3702,6 +3919,16 @@ export type Database = {
           unit_price_cents: number
         }[]
       }
+      portal_token_accept_quote: {
+        Args: {
+          p_ip_hash?: string
+          p_selected_optional_line_ids: string[]
+          p_session_user_id: string
+          p_token_hash: string
+          p_user_agent?: string
+        }
+        Returns: undefined
+      }
       portal_token_approve: {
         Args: { p_selected_optional_line_ids?: string[]; p_token_hash: string }
         Returns: undefined
@@ -3710,11 +3937,33 @@ export type Database = {
         Args: { p_reason?: string; p_token_hash: string }
         Returns: undefined
       }
+      portal_token_decline_quote: {
+        Args: {
+          p_reason: string
+          p_session_user_id: string
+          p_token_hash: string
+        }
+        Returns: undefined
+      }
       portal_token_get_quote: { Args: { p_token_hash: string }; Returns: Json }
       portal_token_list_messages: {
         Args: {
           p_before_created_at?: string
           p_before_id?: string
+          p_token_hash: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          sender_kind: string
+        }[]
+      }
+      portal_token_post_customer_message: {
+        Args: {
+          p_body: string
+          p_client_message_id: string
+          p_session_user_id: string
           p_token_hash: string
         }
         Returns: {
@@ -3736,6 +3985,10 @@ export type Database = {
           id: string
           sender_kind: string
         }[]
+      }
+      portal_token_view_quote: {
+        Args: { p_token_hash: string; p_viewer_user_id: string }
+        Returns: Json
       }
       post_quote_message: {
         Args: {
@@ -3780,6 +4033,20 @@ export type Database = {
         Returns: string
       }
       pull_back_quote: { Args: { p_quote_id: string }; Returns: undefined }
+      read_saved_route_value: {
+        Args: {
+          p_chunk: string
+          p_end: string
+          p_id: string
+          p_org: string
+          p_start: string
+        }
+        Returns: Json
+      }
+      record_phone_approval: {
+        Args: { p_note: string; p_organization_id: string; p_quote_id: string }
+        Returns: string
+      }
       record_quote_delivery: {
         Args: {
           p_error: string
@@ -3842,6 +4109,19 @@ export type Database = {
         Args: { p_new_token_hash: string; p_quote_id: string }
         Returns: string
       }
+      rotate_quote_token_as: {
+        Args: {
+          p_actor_user_id: string
+          p_issued_ip_hash?: string
+          p_organization_id: string
+          p_quote_id: string
+        }
+        Returns: {
+          recipient_email: string
+          token: string
+          token_id: string
+        }[]
+      }
       route_conversion: {
         Args: {
           p_alternate: boolean
@@ -3866,6 +4146,18 @@ export type Database = {
           p_schedule: Json
         }
         Returns: string
+      }
+      save_saved_route_value: {
+        Args: {
+          p_end: string
+          p_id: string
+          p_org: string
+          p_patch: Json
+          p_revision: number
+          p_start: string
+          p_version: number
+        }
+        Returns: number
       }
       saved_route_month: {
         Args: { p_month: string; p_org: string }
@@ -3903,6 +4195,19 @@ export type Database = {
       send_quote: {
         Args: { p_quote_id: string; p_token_hash: string }
         Returns: string
+      }
+      send_quote_as: {
+        Args: {
+          p_actor_user_id: string
+          p_issued_ip_hash?: string
+          p_organization_id: string
+          p_quote_id: string
+        }
+        Returns: {
+          recipient_email: string
+          token: string
+          token_id: string
+        }[]
       }
       service_area_coverage: {
         Args: { p_organization_id: string }
@@ -4106,6 +4411,8 @@ export type Database = {
       payment_method: 'cash' | 'cheque' | 'etransfer' | 'card' | 'ach' | 'other'
       payment_status:
         'pending' | 'succeeded' | 'failed' | 'refunded' | 'partially_refunded'
+      quote_approval_channel:
+        'customer_link' | 'customer_account' | 'staff_phone'
       quote_delivery_status: 'pending' | 'sent' | 'failed'
       quote_status:
         'draft' | 'sent' | 'approved' | 'declined' | 'expired' | 'converted'
@@ -4279,6 +4586,11 @@ export const Constants = {
         'failed',
         'refunded',
         'partially_refunded',
+      ],
+      quote_approval_channel: [
+        'customer_link',
+        'customer_account',
+        'staff_phone',
       ],
       quote_delivery_status: ['pending', 'sent', 'failed'],
       quote_status: [

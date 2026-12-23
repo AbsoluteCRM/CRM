@@ -6,6 +6,7 @@ import { localToday, orgTimezone } from './client-history'
 import { dbError, notFound } from './errors'
 import { MAX_CENTS } from './limits'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { allRows } from './paging'
 import { can } from '#/integrations/organization/permissions'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -98,28 +99,31 @@ export const servicesRouter = {
     const today = localToday(await orgTimezone(ctx.supabase, org))
     const since = shiftDate(today, -USAGE_DAYS)
 
-    const visits = await ctx.supabase
-      .from('visits')
-      .select('job_id')
-      .eq('organization_id', org)
-      .eq('status', 'completed')
-      .gte('scheduled_date', since)
-      .lte('scheduled_date', today)
-    if (visits.error) throw dbError(visits.error)
+    const visits = await allRows(() =>
+      ctx.supabase
+        .from('visits')
+        .select('id, job_id')
+        .eq('organization_id', org)
+        .eq('status', 'completed')
+        .gte('scheduled_date', since)
+        .lte('scheduled_date', today),
+    )
 
     // Completed visits per job: each one repeats the job's lines.
     const visitsPerJob = new Map<string, number>()
-    for (const v of visits.data) {
+    for (const v of visits) {
       visitsPerJob.set(v.job_id, (visitsPerJob.get(v.job_id) ?? 0) + 1)
     }
 
     const lines = await Promise.all(
       chunks([...visitsPerJob.keys()]).map((ids) =>
-        ctx.supabase
-          .from('job_line_items')
-          .select('job_id, service_id, amount_cents')
-          .eq('organization_id', org)
-          .in('job_id', ids),
+        allRows(() =>
+          ctx.supabase
+            .from('job_line_items')
+            .select('id, job_id, service_id, amount_cents')
+            .eq('organization_id', org)
+            .in('job_id', ids),
+        ),
       ),
     )
 
@@ -128,8 +132,7 @@ export const servicesRouter = {
       { jobs: Set<string>; visits: number; revenueCents: number }
     >()
     for (const result of lines) {
-      if (result.error) throw dbError(result.error)
-      for (const line of result.data) {
+      for (const line of result) {
         if (!line.service_id) continue
         const times = visitsPerJob.get(line.job_id) ?? 0
         let entry = byService.get(line.service_id)

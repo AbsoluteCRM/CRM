@@ -32,11 +32,12 @@ import type { TRPCRouter } from '#/integrations/trpc/router'
 import { RouteServiceJobForm } from './RouteServiceJobForm'
 import type { RouteJob } from './RouteServiceJobForm'
 
-export type ManagementTab = 'stops' | 'settings' | 'calendar'
+export type ManagementTab = 'stops' | 'settings' | 'calendar' | 'value'
 type Controls = {
   tab?: ManagementTab
   onTab?: (tab: ManagementTab) => void
   calendar?: ReactNode
+  valuePanel?: ((jobs: Definition['jobs']) => ReactNode) | null
   onDeploy?: () => void
   onDirty?: (dirty: boolean) => void
   dirty?: boolean
@@ -142,6 +143,7 @@ function SavedRouteForm({
   tab: controlledTab,
   onTab,
   calendar,
+  valuePanel,
   onDeploy,
   onDirty,
   dirty,
@@ -449,65 +451,71 @@ function SavedRouteForm({
               : 'Create saved route'
       }
       footer={
-        <>
-          <Btn
-            variant="outline"
-            disabled={pending}
-            onClick={editing ? onClose : () => setFormMode('edit')}
-          >
-            {editing ? 'Cancel' : 'Back'}
+        tab === 'value' ? (
+          <Btn variant="outline" onClick={onClose}>
+            Close
           </Btn>
-          {editing && definition && onDeploy && (
+        ) : (
+          <>
             <Btn
               variant="outline"
-              disabled={dirty || pending}
-              onClick={onDeploy}
-            >
-              Deploy
-            </Btn>
-          )}
-          {archiving && definition ? (
-            <Btn
-              variant="danger"
               disabled={pending}
-              onClick={() =>
-                archive.mutate({
-                  ...scope.input,
-                  savedRouteId: definition.id,
-                  revision: definition.revision,
-                })
-              }
+              onClick={editing ? onClose : () => setFormMode('edit')}
             >
-              {pending ? 'Archiving…' : 'Archive route'}
+              {editing ? 'Cancel' : 'Back'}
             </Btn>
-          ) : (
-            <Btn
-              type="submit"
-              form={formId}
-              disabled={
-                pending ||
-                (!editingJob &&
-                  ((tab === 'settings' && !name.trim()) ||
-                    (!!checked &&
-                      Object.values(checked.conversions).some((visits) =>
-                        visits.some((v) => v.action === 'protected'),
-                      ))))
-              }
-            >
-              {pending
-                ? review.isPending
-                  ? 'Checking dates…'
-                  : 'Saving…'
-                : editingJob
-                  ? 'Create and add job'
-                  : needsReview
-                    ? 'Review schedule'
-                    : automatic
-                      ? 'Save and auto-publish'
-                      : 'Save route'}
-            </Btn>
-          )}
-        </>
+            {editing && definition && onDeploy && (
+              <Btn
+                variant="outline"
+                disabled={dirty || pending}
+                onClick={onDeploy}
+              >
+                Deploy
+              </Btn>
+            )}
+            {archiving && definition ? (
+              <Btn
+                variant="danger"
+                disabled={pending}
+                onClick={() =>
+                  archive.mutate({
+                    ...scope.input,
+                    savedRouteId: definition.id,
+                    revision: definition.revision,
+                  })
+                }
+              >
+                {pending ? 'Archiving…' : 'Archive route'}
+              </Btn>
+            ) : (
+              <Btn
+                type="submit"
+                form={formId}
+                disabled={
+                  pending ||
+                  (!editingJob &&
+                    ((tab === 'settings' && !name.trim()) ||
+                      (!!checked &&
+                        Object.values(checked.conversions).some((visits) =>
+                          visits.some((v) => v.action === 'protected'),
+                        ))))
+                }
+              >
+                {pending
+                  ? review.isPending
+                    ? 'Checking dates…'
+                    : 'Saving…'
+                  : editingJob
+                    ? 'Create and add job'
+                    : needsReview
+                      ? 'Review schedule'
+                      : automatic
+                        ? 'Save and auto-publish'
+                        : 'Save route'}
+              </Btn>
+            )}
+          </>
+        )
       }
     >
       {error && !editingJob && (
@@ -553,11 +561,26 @@ function SavedRouteForm({
             tabs={[
               { value: 'stops', label: 'Stops', count: jobs.length },
               { value: 'calendar', label: 'Calendar' },
+              ...(valuePanel
+                ? [{ value: 'value' as const, label: 'Route Value' }]
+                : []),
               { value: 'settings', label: 'Settings' },
             ]}
             value={tab}
             onChange={setTab}
           />
+          {tab === 'value' &&
+            (dirty ? (
+              <Alert
+                title="Save or discard route changes before estimating value."
+                tone="info"
+                action={
+                  <Btn onClick={() => setTab('settings')}>Review settings</Btn>
+                }
+              />
+            ) : (
+              valuePanel?.(loadedDefinition?.jobs ?? [])
+            ))}
           {tab === 'calendar' &&
             (definition ? (
               calendar
@@ -565,6 +588,7 @@ function SavedRouteForm({
               <p>Save the route to view its calendar.</p>
             ))}
           <form
+            hidden={tab === 'value'}
             onInvalid={() => setTab('settings')}
             id={formId}
             onSubmit={submit}

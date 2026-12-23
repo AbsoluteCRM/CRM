@@ -9,7 +9,11 @@ set local search_path = extensions, public;
 
 create temp table _tap (n serial primary key, line text);
 create temp table _ids (key text primary key, id uuid);
-grant all on _tap, _tap_n_seq, _ids to authenticated, anon, service_role;
+create temp table _tok (key text primary key, token_id uuid, hash text);
+grant all on _tap, _tap_n_seq, _ids, _tok to authenticated, anon, service_role;
+create function pg_temp.h(p_key text) returns text language sql stable
+as $$ select hash from pg_temp._tok where key = p_key $$;
+grant execute on function pg_temp.h(text) to authenticated, anon, service_role;
 
 select no_plan();
 
@@ -41,6 +45,26 @@ insert into public.requests (organization_id, service_id, contact_name, contact_
 values ((select id from _ids where key = 'org'), (select id from _ids where key = 'service'),
         'Dana Decliner', 'dana@example.com', '9 Oak St, Edmonton');
 insert into _ids select 'req2', id from public.requests where contact_name = 'Dana Decliner';
+
+-- Links are minted by the service role for the dispatcher (c2), the way the
+-- staff procedure does it. _tok keeps each link's hash; _ids its token id.
+create function pg_temp.mint(p_key text, p_quote text) returns void language sql
+as $$
+  insert into pg_temp._tok
+  select p_key, s.token_id, encode(sha256(convert_to(s.token, 'UTF8')), 'hex')
+  from public.send_quote_as((select id from pg_temp._ids where key = 'org'),
+    (select id from pg_temp._ids where key = p_quote), '00000000-0000-0000-0000-0000000000c2', null) s;
+  insert into pg_temp._ids select p_key, token_id from pg_temp._tok where key = p_key;
+$$;
+create function pg_temp.rotate(p_key text, p_quote text) returns void language sql
+as $$
+  insert into pg_temp._tok
+  select p_key, s.token_id, encode(sha256(convert_to(s.token, 'UTF8')), 'hex')
+  from public.rotate_quote_token_as((select id from pg_temp._ids where key = 'org'),
+    (select id from pg_temp._ids where key = p_quote), '00000000-0000-0000-0000-0000000000c2', null) s;
+  insert into pg_temp._ids select p_key, token_id from pg_temp._tok where key = p_key;
+$$;
+grant execute on function pg_temp.mint(text, text), pg_temp.rotate(text, text) to service_role;
 
 -- Access: who can create drafts ----------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c3","role":"authenticated"}', true),
@@ -78,14 +102,16 @@ insert into _tap (line) select is(
   'the next draft is revision 2');
 
 -- Sending requires a valid_until, a line and a client email ------------------------------------
-select set_config('role', 'authenticated', true);
+select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.send_quote((select id from _ids where key = 'q1'), repeat('a', 64))$$,
+  $$select pg_temp.mint('never', 'q1')$$,
   '55000', null, 'a quote with no valid_until can''t be sent');
+select set_config('role', 'authenticated', true);
 update public.quotes set valid_until = current_date + 14, conditions = 'Subject to a site visit'
 where id = (select id from _ids where key = 'q1');
+select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.send_quote((select id from _ids where key = 'q1'), repeat('a', 64))$$,
+  $$select pg_temp.mint('never', 'q1')$$,
   '55000', null, 'a quote with no lines can''t be sent');
 
 select set_config('role', 'postgres', true);
@@ -96,13 +122,15 @@ insert into public.quote_line_items (organization_id, quote_id, description, qua
 select organization_id, id, 'Edging', 1, 1000, 2, true from public.quotes where id = (select id from _ids where key = 'q1');
 update public.quotes set valid_until = current_date + 14 where id = (select id from _ids where key = 'q2');
 
--- Token hashes are 64 hex chars -------------------------------------------------------------
-select set_config('role', 'authenticated', true);
+-- The issuing network hash is 64 hex chars --------------------------------------------------
+select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.send_quote((select id from _ids where key = 'q1'), 'not-a-hash')$$,
-  '23514', null, 'a malformed token hash is rejected');
+  $$select public.send_quote_as((select id from _ids where key = 'org'), (select id from _ids where key = 'q1'),
+    '00000000-0000-0000-0000-0000000000c2', 'not-a-hash')$$,
+  '23514', null, 'a malformed network hash is rejected');
 
-insert into _ids select 'tok1', public.send_quote((select id from _ids where key = 'q1'), repeat('a', 64));
+select pg_temp.mint('tok1', 'q1');
+select set_config('role', 'authenticated', true);
 insert into _tap (line) select is(
   (select status::text from public.quotes where id = (select id from _ids where key = 'q1')), 'sent', 'send marks the quote sent');
 select set_config('role', 'postgres', true);
@@ -141,35 +169,39 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 
 -- Privileges: the token functions are service-role only ----------------------------------------
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('a', 64))$$, '42501', null,
+  $$select public.portal_token_view_quote(pg_temp.h('tok1'), null)$$, '42501', null,
   'authenticated users can''t call the token functions');
+insert into _tap (line) select throws_ok(
+  $$select public.send_quote_as(gen_random_uuid(), gen_random_uuid(), '00000000-0000-0000-0000-0000000000c2', null)$$,
+  '42501', null, 'authenticated users can''t mint links directly');
 select set_config('role', 'anon', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('a', 64))$$, '42501', null, 'anon can''t call the token functions');
+  $$select public.portal_token_view_quote(pg_temp.h('tok1'), null)$$, '42501', null, 'anon can''t call the token functions');
 insert into _tap (line) select throws_ok(
-  $$select public.send_quote(gen_random_uuid(), repeat('a', 64))$$, '42501', null, 'anon can''t send quotes');
+  $$select public.send_quote_as(gen_random_uuid(), gen_random_uuid(), '00000000-0000-0000-0000-0000000000c2', null)$$,
+  '42501', null, 'anon can''t send quotes');
 
 -- Token page reads (service role) ----------------------------------------------------------------
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
-  (public.portal_token_get_quote(repeat('a', 64)) ->> 'title'), 'Mowing', 'a live token returns its quote');
+  (public.portal_token_view_quote(pg_temp.h('tok1'), null) ->> 'title'), 'Mowing', 'a live token returns its quote');
 insert into _tap (line) select ok(
-  not (public.portal_token_get_quote(repeat('a', 64)) ? 'internal_notes'), 'internal notes are never returned');
+  not (public.portal_token_view_quote(pg_temp.h('tok1'), null) ? 'internal_notes'), 'internal notes are never returned');
 select set_config('role', 'postgres', true);
 insert into _tap (line) select isnt(
   (select viewed_at from public.quote_share_tokens where id = (select id from _ids where key = 'tok1')), null,
   'the first view is stamped');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('9', 64))$$, 'P0002', null, 'an unknown token is not found');
+  $$select public.portal_token_view_quote(repeat('9', 64), null)$$, 'P0002', null, 'an unknown token is not found');
 insert into _tap (line) select lives_ok(
   $$select public.record_quote_delivery((select id from _ids where key = 'tok1'), 'sent', 'msg_1', null)$$,
   'the server records a delivery');
 select set_config('role', 'postgres', true);
 
 -- A new revision supersedes the sent one ---------------------------------------------------------
-select set_config('role', 'authenticated', true);
-insert into _ids select 'tok2', public.send_quote((select id from _ids where key = 'q2'), repeat('b', 64));
+select set_config('role', 'service_role', true);
+select pg_temp.mint('tok2', 'q2');
 select set_config('role', 'postgres', true);
 insert into _tap (line) select is(
   (select status::text from public.quotes where id = (select id from _ids where key = 'q1')), 'expired',
@@ -179,13 +211,14 @@ insert into _tap (line) select isnt(
   'the superseded revision''s token is revoked');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('a', 64))$$, 'P0002', null, 'a superseded link shows nothing');
+  $$select public.portal_token_view_quote(pg_temp.h('tok1'), null)$$, 'P0002', null, 'a superseded link shows nothing');
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_approve(repeat('a', 64))$$, 'P0002', null, 'a superseded revision can''t be approved');
+  $$select public.portal_token_accept_quote(pg_temp.h('tok1'), '{}', null)$$, 'P0002', null,
+  'a superseded revision can''t be approved');
 
 -- Resend rotates the token -----------------------------------------------------------------------
-select set_config('role', 'authenticated', true);
-insert into _ids select 'tok2b', public.rotate_quote_token((select id from _ids where key = 'q2'), repeat('c', 64));
+select set_config('role', 'service_role', true);
+select pg_temp.rotate('tok2b', 'q2');
 select set_config('role', 'postgres', true);
 insert into _tap (line) select is(
   (select count(*) from public.quote_share_tokens
@@ -196,11 +229,11 @@ insert into _tap (line) select is(
   'a resend counts as the next delivery attempt');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('b', 64))$$, 'P0002', null, 'the replaced link stops working');
+  $$select public.portal_token_view_quote(pg_temp.h('tok2'), null)$$, 'P0002', null, 'the replaced link stops working');
 
 -- Approving via the link -------------------------------------------------------------------------
 insert into _tap (line) select lives_ok(
-  $$select public.portal_token_approve(repeat('c', 64))$$, 'the client approves through the link');
+  $$select public.portal_token_accept_quote(pg_temp.h('tok2b'), '{}', null)$$, 'the client approves through the link');
 select set_config('role', 'postgres', true);
 insert into _tap (line) select is(
   (select status::text from public.requests where id = (select id from _ids where key = 'req1')), 'approved',
@@ -211,11 +244,11 @@ insert into _tap (line) select is(
   'pat@example.com', 'approval creates or links the client from the original prospect email');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
-  (public.portal_token_get_quote(repeat('c', 64)) ->> 'status'), 'approved', 'the link still shows the outcome');
+  (public.portal_token_view_quote(pg_temp.h('tok2b'), null) ->> 'status'), 'approved', 'the link still shows the outcome');
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_approve(repeat('c', 64))$$, 'P0002', null, 'a quote can''t be approved twice');
+  $$select public.portal_token_accept_quote(pg_temp.h('tok2b'), '{}', null)$$, 'P0002', null, 'a quote can''t be approved twice');
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_decline(repeat('c', 64), 'changed my mind')$$, 'P0002', null,
+  $$select public.portal_token_decline_quote(pg_temp.h('tok2b'), 'changed my mind', null)$$, 'P0002', null,
   'an approved quote can''t be declined');
 
 -- Dispatch converts the approved quote and preserves its private link.
@@ -225,9 +258,9 @@ insert into _ids select 'competing-quote', public.create_quote_draft(
 );
 update public.quotes set valid_until = current_date + 7
 where id = (select id from _ids where key = 'competing-quote');
-select public.send_quote((select id from _ids where key = 'competing-quote'), repeat('1', 64));
 select set_config('role', 'service_role', true);
-select public.portal_token_approve(repeat('1', 64));
+select pg_temp.mint('competing-tok', 'competing-quote');
+select public.portal_token_accept_quote(pg_temp.h('competing-tok'), '{}', null);
 
 select set_config('role', 'authenticated', true);
 insert into _tap (line) select throws_ok(
@@ -270,10 +303,10 @@ insert into _tap (line) select throws_ok(
   )$$, '55000', null, 'another approved revision cannot create a second job for the request');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
-  public.portal_token_get_quote(repeat('c', 64)) ->> 'status', 'approved',
+  public.portal_token_view_quote(pg_temp.h('tok2b'), null) ->> 'status', 'approved',
   'the converted quote remains accepted on its private link');
-select public.portal_token_post_message(
-  repeat('c', 64), 'Is the arrival window confirmed?', '00000000-0000-0000-0000-00000000c101'
+select public.portal_token_post_customer_message(
+  pg_temp.h('tok2b'), 'Is the arrival window confirmed?', '00000000-0000-0000-0000-00000000c101', null
 );
 select set_config('role', 'authenticated', true);
 select public.post_quote_message(
@@ -282,7 +315,7 @@ select public.post_quote_message(
 );
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
-  (select count(*) from public.portal_token_list_messages(repeat('c', 64))), 2::bigint,
+  (select count(*) from public.portal_token_list_messages(pg_temp.h('tok2b'))), 2::bigint,
   'the existing thread accepts customer and staff messages after conversion');
 
 
@@ -293,8 +326,9 @@ select set_config('role', 'postgres', true);
 update public.quotes set valid_until = current_date + 7 where id = (select id from _ids where key = 'q3');
 insert into public.quote_line_items (organization_id, quote_id, description, quantity, unit_price_cents, position)
 select organization_id, id, 'Mow lawn', 1, 5000, 1 from public.quotes where id = (select id from _ids where key = 'q3');
+select set_config('role', 'service_role', true);
+select pg_temp.mint('tok3', 'q3');
 select set_config('role', 'authenticated', true);
-insert into _ids select 'tok3', public.send_quote((select id from _ids where key = 'q3'), repeat('d', 64));
 select public.pull_back_quote((select id from _ids where key = 'q3'));
 select set_config('role', 'postgres', true);
 insert into _tap (line) select is(
@@ -302,12 +336,10 @@ insert into _tap (line) select is(
   'pull back returns the quote to draft');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('d', 64))$$, 'P0002', null, 'a pulled-back quote''s link stops working');
+  $$select public.portal_token_view_quote(pg_temp.h('tok3'), null)$$, 'P0002', null, 'a pulled-back quote''s link stops working');
 
-select set_config('role', 'authenticated', true);
-insert into _ids select 'tok3b', public.send_quote((select id from _ids where key = 'q3'), repeat('e', 64));
-select set_config('role', 'service_role', true);
-select public.portal_token_decline(repeat('e', 64), 'too expensive');
+select pg_temp.mint('tok3b', 'q3');
+select public.portal_token_decline_quote(pg_temp.h('tok3b'), 'too expensive', null);
 select set_config('role', 'postgres', true);
 insert into _tap (line) select is(
   (select declined_reason from public.quotes where id = (select id from _ids where key = 'q3')), 'too expensive',
@@ -324,13 +356,13 @@ insert into _tap (line) select is(
   (select count(*) from public.quote_line_items where quote_id = (select id from _ids where key = 'q4')), 1::bigint,
   'a revision can copy the previous quote''s lines');
 update public.quotes set valid_until = current_date + 7 where id = (select id from _ids where key = 'q4');
-select set_config('role', 'authenticated', true);
-insert into _ids select 'tok4', public.send_quote((select id from _ids where key = 'q4'), repeat('f', 64));
+select set_config('role', 'service_role', true);
+select pg_temp.mint('tok4', 'q4');
 select set_config('role', 'postgres', true);
 update public.quote_share_tokens set expires_at = now() - interval '1 minute' where id = (select id from _ids where key = 'tok4');
 select set_config('role', 'service_role', true);
 insert into _tap (line) select throws_ok(
-  $$select public.portal_token_get_quote(repeat('f', 64))$$, 'P0002', null, 'an expired token shows nothing');
+  $$select public.portal_token_view_quote(pg_temp.h('tok4'), null)$$, 'P0002', null, 'an expired token shows nothing');
 select set_config('role', 'postgres', true);
 -- Back-date past the send-time guard (triggers off for this setup step only).
 set local session_replication_role = replica;

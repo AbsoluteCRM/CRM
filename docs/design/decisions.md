@@ -319,3 +319,24 @@ Agent defaults, which Eric may veto on the boards
 - **D8**: choosing another file keeps a typed name, the date, the country and
   the defaults, because it is usually a corrected copy of the same list.
 - **D9**: an unfinished list shows "200 of 300" under Stops.
+
+## 2026-12-21 · Show how each quote was approved
+
+Staff could record a quote as approved by the customer. The user chose to
+block staff from accepting on the customer's link and to keep an audit trail,
+instead of only blocking them. A quote now shows whether it was approved on
+the customer's link or by phone. Staff record a phone approval through a
+separate action with a required note, and the customer's link says "Approved
+by phone" so a false entry is visible to them. An approval from the network
+the link was sent from is worded as worth checking, not as proof. See the
+[quote screens](../quotes/ui.md) and the
+[plan](../plans/archive/quote-approval-guard.md).
+
+## 2026-12-23 · Compare subcontract offers on saved routes
+
+Owners and admins use live pre-tax estimates to decide what to offer for a
+route. A fixed monthly fee applies for any overlap with the service agreement,
+even in a month with no visits. Rate changes follow the route job and count
+changes follow that job and month. An offer belongs to the selected period
+so a seasonal amount never silently becomes a monthly commitment. Retained
+revenue excludes other costs. See the [Route Value plan](../plans/archive/saved-route-value.md).

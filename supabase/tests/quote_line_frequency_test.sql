@@ -6,7 +6,8 @@ set local search_path = extensions, public;
 
 create temp table _tap (n serial primary key, line text);
 create temp table _ids (key text primary key, id uuid);
-grant all on _tap, _tap_n_seq, _ids to authenticated, anon, service_role;
+create temp table _tok (key text primary key, token_id uuid, hash text);
+grant all on _tap, _tap_n_seq, _ids, _tok to authenticated, anon, service_role;
 
 select no_plan();
 
@@ -68,7 +69,11 @@ insert into _tap (line) select is(
 
 -- Frozen after send, and returned to the client ----------------------------------------------------
 update public.quotes set valid_until = current_date + 14 where id = (select id from _ids where key = 'q1');
-insert into _ids select 'tok', public.send_quote((select id from _ids where key = 'q1'), repeat('c', 64));
+select set_config('role', 'service_role', true);
+insert into _tok select 'tok', s.token_id, encode(sha256(convert_to(s.token, 'UTF8')), 'hex')
+from public.send_quote_as((select id from _ids where key = 'org'), (select id from _ids where key = 'q1'),
+  '00000000-0000-0000-0000-0000000000f1', null) s;
+select set_config('role', 'authenticated', true);
 insert into _tap (line) select throws_ok(
   $$update public.quote_line_items set frequency = 'monthly' where description = 'Mow'
     and quote_id = (select id from _ids where key = 'q1')$$,
@@ -81,11 +86,11 @@ insert into _tap (line) select throws_ok(
 select set_config('role', 'service_role', true);
 insert into _tap (line) select is(
   (select l ->> 'frequency' from jsonb_array_elements(
-     public.portal_token_get_quote(repeat('c', 64)) -> 'lines') l where l ->> 'description' = 'Mow'),
+     public.portal_token_view_quote((select hash from _tok where key = 'tok'), null) -> 'lines') l where l ->> 'description' = 'Mow'),
   'weekly', 'the portal JSON includes frequency');
 insert into _tap (line) select is(
   (select (l ->> 'season_start_month') || '-' || (l ->> 'season_end_month') from jsonb_array_elements(
-     public.portal_token_get_quote(repeat('c', 64)) -> 'lines') l where l ->> 'description' = 'Mow'),
+     public.portal_token_view_quote((select hash from _tok where key = 'tok'), null) -> 'lines') l where l ->> 'description' = 'Mow'),
   '5-9', 'the portal JSON includes the months');
 select set_config('role', 'postgres', true);
 
