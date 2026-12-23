@@ -39,17 +39,38 @@ describe('clients.list', () => {
   })
 
   it('scopes to the org, excludes archived, and orders by name', async () => {
-    fake.result = { data: [{ id: 'c1' }], error: null }
+    fake.tables.clients = [
+      { id: 'c1', display_name: 'beta' },
+      { id: 'c2', display_name: 'Alpha' },
+    ]
     await expect(
       caller().clients.list({ organizationId: ORG }),
-    ).resolves.toEqual([{ id: 'c1' }])
+    ).resolves.toEqual([
+      { id: 'c2', display_name: 'Alpha' },
+      { id: 'c1', display_name: 'beta' },
+    ])
     expect(fake.calls).toContainEqual(['clients.eq', 'organization_id', ORG])
     expect(fake.calls).toContainEqual(['clients.is', 'archived_at', null])
-    expect(fake.calls).toContainEqual([
-      'clients.order',
-      'display_name',
-      { ascending: true },
-    ])
+  })
+
+  it('returns every client past the row cap, ordered by name', async () => {
+    // Ids run against the names, so id order and name order differ.
+    fake.tables.clients = Array.from({ length: 1204 }, (_, n) => ({
+      id: `0198f0a0-0000-7000-8000-${String(n).padStart(12, '0')}`,
+      display_name: `Client ${String(1203 - n).padStart(4, '0')}`,
+    }))
+    const clients = await caller().clients.list({ organizationId: ORG })
+    expect(clients.map((c) => c.display_name)).toEqual(
+      Array.from(
+        { length: 1204 },
+        (_, n) => `Client ${String(n).padStart(4, '0')}`,
+      ),
+    )
+    expect(
+      fake
+        .callsTo('clients.eq')
+        .filter(([, column]) => column === 'organization_id'),
+    ).toHaveLength(fake.callsTo('clients.gt').length)
   })
 
   it('uses only the verified org for a multi-org user', async () => {

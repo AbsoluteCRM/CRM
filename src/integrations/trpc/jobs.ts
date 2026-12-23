@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { localToday, orgTimezone } from './client-history'
 import { dbError } from './errors'
 import { organizationProcedure, requireOrgPermission } from './init'
+import { allRows } from './paging'
 import { can } from '#/integrations/organization/permissions'
 import {
   addMinutesISO,
@@ -193,29 +194,31 @@ async function officeBoard(
   range: { from?: string; to?: string },
   showPrices: boolean,
 ) {
-  let visits = visitQuery(supabase, org).neq('status', 'unscheduled')
-  let routes = supabase
-    .from('routes')
-    .select('id, crew_id, route_date, status, route_members(member_id)')
-    .eq('organization_id', org)
-  if (range.from) {
-    visits = visits.gte('scheduled_date', range.from)
-    routes = routes.gte('route_date', range.from)
+  const visits = () => {
+    let query = visitQuery(supabase, org).neq('status', 'unscheduled')
+    if (range.from) query = query.gte('scheduled_date', range.from)
+    if (range.to) query = query.lte('scheduled_date', range.to)
+    return query
   }
-  if (range.to) {
-    visits = visits.lte('scheduled_date', range.to)
-    routes = routes.lte('route_date', range.to)
+  const routes = () => {
+    let query = supabase
+      .from('routes')
+      .select('id, crew_id, route_date, status, route_members(member_id)')
+      .eq('organization_id', org)
+    if (range.from) query = query.gte('route_date', range.from)
+    if (range.to) query = query.lte('route_date', range.to)
+    return query
   }
   const [v, r, timezone] = await Promise.all([
-    visits.order('scheduled_date', { ascending: true }),
-    routes,
+    allRows(visits),
+    allRows(routes),
     orgTimezone(supabase, org),
   ])
-  if (v.error) throw dbError(v.error)
-  if (r.error) throw dbError(r.error)
   return {
-    rows: v.data.map((row) => toRow(row, timezone, showPrices)),
-    routes: r.data.map((x): JobRoute => ({
+    rows: v
+      .map((row) => toRow(row, timezone, showPrices))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    routes: r.map((x): JobRoute => ({
       id: x.id,
       crewId: x.crew_id,
       date: x.route_date,

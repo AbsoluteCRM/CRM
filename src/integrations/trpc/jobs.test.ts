@@ -305,6 +305,58 @@ describe('jobs.board', () => {
     ])
   })
 
+  const id = (n: number) =>
+    `0198f0a0-0000-7000-8000-${String(n).padStart(12, '0')}`
+  // Ids run against the dates, so id order and date order differ.
+  const day = (n: number) => (n < 28 ? '2026-12-21' : '2026-12-01')
+  const store = (visits: number, routes: number) => {
+    fake.tables.visits = Array.from({ length: visits }, (_, n) =>
+      visitRecord({ id: id(n), scheduled_date: day(n) }),
+    )
+    fake.tables.routes = Array.from({ length: routes }, (_, n) => ({
+      id: id(n),
+      crew_id: CREW,
+      route_date: day(n),
+      status: 'published',
+      route_members: [],
+    }))
+  }
+
+  it('returns every visit and route when a range passes the row cap', async () => {
+    store(1204, 1100)
+    const board = await caller().jobs.board({ organizationId: ORG })
+    expect(new Set(board.rows.map((r) => r.id)).size).toBe(1204)
+    expect(board.rows).toHaveLength(1204)
+    expect(board.rows.filter((r) => r.date === '2026-12-21')).toHaveLength(28)
+    expect(board.rows.at(-1)?.date).toBe('2026-12-21')
+    expect(new Set(board.routes.map((r) => r.id)).size).toBe(1100)
+    for (const table of ['visits', 'routes']) {
+      expect(
+        fake
+          .callsTo(`${table}.eq`)
+          .filter(([, column]) => column === 'organization_id'),
+      ).toHaveLength(fake.callsTo(`${table}.gt`).length)
+    }
+  })
+
+  it('returns every row when the row cap is under the page size', async () => {
+    fake.maxRows = 7
+    store(30, 20)
+    const board = await caller().jobs.board({ organizationId: ORG })
+    expect(new Set(board.rows.map((r) => r.id)).size).toBe(30)
+    expect(new Set(board.routes.map((r) => r.id)).size).toBe(20)
+  })
+
+  it('fails the whole read when a later page fails', async () => {
+    fake.results.visits = [
+      { data: [visitRecord()], error: null },
+      { data: null, error: { message: 'boom' } },
+    ]
+    await expect(caller().jobs.board({ organizationId: ORG })).rejects.toThrow(
+      'Database error',
+    )
+  })
+
   it('hides prices from dispatchers', async () => {
     fake.setRole('dispatcher')
     fake.results.visits = [{ data: [visitRecord()], error: null }]

@@ -4,6 +4,7 @@ import { localToday, orgTimezone } from './client-history'
 import { dbError, notFound } from './errors'
 import { hasChanges } from './patch'
 import { protectedProcedure, requireOrgPermission } from './init'
+import { allRows } from './paging'
 import {
   generateInviteToken,
   invitationConfig,
@@ -49,23 +50,24 @@ export const teamsRouter = {
         .from('crews')
         .select('id, name, crew_members(member_id)')
         .eq('organization_id', org),
-      ctx.supabase
-        .from('visits')
-        .select(
-          'actual_start, actual_end, duration_minutes, jobs(preferred_crew_id)',
-        )
-        .eq('organization_id', org)
-        .eq('status', 'completed')
-        .gte('scheduled_date', since)
-        .lte('scheduled_date', today),
+      allRows(() =>
+        ctx.supabase
+          .from('visits')
+          .select(
+            'id, actual_start, actual_end, duration_minutes, jobs(preferred_crew_id)',
+          )
+          .eq('organization_id', org)
+          .eq('status', 'completed')
+          .gte('scheduled_date', since)
+          .lte('scheduled_date', today),
+      ),
     ])
     if (members.error) throw dbError(members.error)
     if (crews.error) throw dbError(crews.error)
-    if (visits.error) throw dbError(visits.error)
 
     // Visits and minutes per crew; actual times when recorded.
     const byCrew = new Map<string, { jobs: number; minutes: number }>()
-    for (const v of visits.data) {
+    for (const v of visits) {
       const crewId = v.jobs.preferred_crew_id
       if (!crewId) continue
       const minutes =
