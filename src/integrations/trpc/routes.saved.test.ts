@@ -775,6 +775,51 @@ describe('saved route revenue', () => {
       expect(fake.called('rpc')).toBe(false)
     },
   )
+  it('uses the selected company role for both financial operations', async () => {
+    const read = { ...period, organizationId: OTHER }
+    const write = { ...input, organizationId: OTHER }
+    const companies: Array<Record<string, string>> = [
+      { [ORG]: 'owner' },
+      { [ORG]: 'owner', [OTHER]: 'dispatcher' },
+    ]
+    for (const memberships of companies) {
+      fake.memberships = memberships
+      await expect(caller().routes.savedValue(read)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      })
+      await expect(caller().routes.saveValue(write)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      })
+    }
+    expect(fake.called('rpc')).toBe(false)
+    fake.memberships = { [ORG]: 'owner', [OTHER]: 'admin' }
+    fake.rpc = {
+      data: {
+        jobs: [],
+        offer: null,
+        missing: false,
+        revision: 4,
+        version: 2,
+        fingerprint: 'b',
+      },
+      error: null,
+    }
+    await caller().routes.savedValue(read)
+    fake.rpc = { data: 3, error: null }
+    await caller().routes.saveValue(write)
+    expect(fake.callsTo('rpc')).toEqual([
+      [
+        'rpc',
+        'read_saved_route_value',
+        expect.objectContaining({ p_org: OTHER }),
+      ],
+      [
+        'rpc',
+        'save_saved_route_value',
+        expect.objectContaining({ p_org: OTHER }),
+      ],
+    ])
+  })
   it.each(['admin', 'owner'])(
     'scopes %s reads and writes to the authorized tenant',
     async (role) => {
