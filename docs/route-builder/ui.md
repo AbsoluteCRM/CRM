@@ -5,6 +5,7 @@ See the [design record README](../design/README.md) for the visual system and sc
 | Route Builder                        | `/route-builder`                                                     | The day's real routes, the scheduled visits not yet routed, and a map of every route |
 | Saved routes                         | `/route-builder?view=saved`                                          | Search and manage saved routes                                                       |
 | Saved route management               | `/route-builder/saved/$savedRouteId`                                 | Stops, map, route calendar and settings                                              |
+| Saved route value                    | `/route-builder/saved/$savedRouteId?tab=value`                       | Owner and admin revenue estimates and subcontract offers                             |
 | Month and deployment review          | `/route-builder?view=month`                                          | All routes and links to deployment review                                            |
 | Automatic publication and run review | `/route-builder/saved/$savedRouteId` and `/route-builder?view=month` | Publication windows and individual run actions                                       |
 
@@ -142,6 +143,20 @@ See the [design record README](../design/README.md) for the visual system and sc
 - **Data** `routes.savedDetail` and `routes.savedJobOptions` include property coordinates. The editor uses `routes.saveDefinition`, `routes.archiveDefinition`, `jobs.createServiceJob`, `routes.conversionPreview` and `routes.deploymentOutlook`. Calendar and deployment use the procedures below.
 - **Origin** Built without a mock. Populated examples use browser fixtures in the signed-in app because the seeded workspace had no saved routes.
 - **Code** `src/routes/_authed/route-builder_.saved.$savedRouteId.tsx` and `src/components/route-builder/`.
+
+## Saved route value
+
+<img src="shots/route-value-desktop.png" alt="Revenue and a percentage offer for a saved route" width="690">
+<img src="shots/route-value-phone.png" alt="Offer comparison on a phone" width="300">
+
+- **Route** `/route-builder/saved/$savedRouteId?tab=value` for a saved definition.
+- **Roles** Owners and admins can view and edit. Other route managers retain access to Stops, Calendar and Settings.
+- **Layout** From and Through select whole months. Revenue, offer and remaining revenue before other costs sit above a split bar. Each job shows the price source and estimated visits. Multi-month views include a monthly breakdown.
+- **States** Unpriced work flags an incomplete estimate. Zero revenue has no percentage split. Above-value offers show a warning. Loading, missing coverage, stale edits and rejected saves have separate feedback.
+- **Interactions** Enter a flat offer or a percentage for this exact period. Preview changes immediately and save or discard together. Selecting the job price restores live pricing. Resetting a monthly visit count restores the scheduled count. Rate overrides affect every period for this route job.
+- **Data** `routes.savedValue` and `routes.saveValue`. Calendar skips and moves affect visits. A fixed monthly rate applies for any agreement overlap, even with no visits.
+- **Origin** Built from the [approved plan](../plans/archive/saved-route-value.md). Screenshots use browser fixtures in the signed-in workspace.
+- **Code** `src/components/route-builder/RouteValueTab.tsx` and `src/integrations/routes/route-value.ts`.
 
 ## Month and deployment review
 

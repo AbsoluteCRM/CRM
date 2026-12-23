@@ -329,3 +329,14 @@ exact visit. The worker read RPC returns only attachment IDs, categories,
 public URLs and upload eligibility after validating the caller's organization
 role and route roster. Neither RPC grants worker table access or accepts an
 actor ID from the client.
+
+## Saved route valuation
+
+Only active owners and admins can select saved_route_rates, saved_route_counts,
+saved_route_offers and saved_route_value_versions. Clients have no table write
+grants. Public read_saved_route_value and save_saved_route_value are invoker
+wrappers for private definer functions with fixed empty search paths. These
+helpers use route_value_guard to check auth.uid(), active finance roles and
+the scoped unarchived route before reading or updating protected inputs.
+The existing private save_route_definition also deletes overrides for departing
+jobs in its transaction, without returning financial data to dispatchers.

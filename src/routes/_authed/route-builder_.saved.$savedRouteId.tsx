@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { createFileRoute, useBlocker } from '@tanstack/react-router'
 import { z } from 'zod'
+import { useAuth } from '#/integrations/auth/context'
+import { RouteValueTab } from '#/components/route-builder/RouteValueTab'
 import PageShell from '#/components/crm/PageShell'
 import { Alert, Btn } from '#/components/crm/ui'
 import { startOfMonth } from '#/components/crm/format'
@@ -24,7 +26,10 @@ export const Route = createFileRoute(
   '/_authed/route-builder_/saved/$savedRouteId',
 )({
   validateSearch: z.object({
-    tab: z.enum(['calendar', 'stops', 'settings']).optional().catch(undefined),
+    tab: z
+      .enum(['calendar', 'value', 'stops', 'settings'])
+      .optional()
+      .catch(undefined),
     month: monthSchema,
     origin: z.literal('saved').optional().catch(undefined),
     date: day,
@@ -69,6 +74,8 @@ function Management() {
 function Workspace({ id }: { id?: string }) {
   const scope = useOrgScope()
   const crews = useCrewsFor(scope)
+  const { user } = useAuth()
+  const canValue = useRole().can('viewRevenue') && !!id && !!user
   const company = useCompanySettings()
   const s = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -185,7 +192,20 @@ function Workspace({ id }: { id?: string }) {
       }}
       dirty={dirty}
       onDirty={markDirty}
-      tab={s.tab ?? 'stops'}
+      tab={s.tab === 'value' && !canValue ? 'stops' : (s.tab ?? 'stops')}
+      valuePanel={
+        canValue && id
+          ? (jobs) => (
+              <RouteValueTab
+                key={user.id}
+                jobs={jobs}
+                organizationId={scope.input.organizationId}
+                savedRouteId={id}
+                initialMonth={startOfMonth(today)}
+              />
+            )
+          : null
+      }
       onTab={(tab) =>
         void navigate({
           search: { tab, month: s.month, date: s.date },
