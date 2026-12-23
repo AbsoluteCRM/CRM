@@ -60,6 +60,17 @@ export function useSettingsMutations() {
   const settings = useMutation(
     trpc.settings.updateSettings.mutationOptions({
       ...settle,
+      onSettled: (_data, _error, variables) =>
+        Promise.all([
+          settle.onSettled(),
+          // The Requests page shows its switch only while the company's is on.
+          variables.request_alerts &&
+            queryClient.invalidateQueries(
+              trpc.requests.alertSettings.queryFilter({
+                organizationId: variables.organizationId,
+              }),
+            ),
+        ]),
       onError: (e) =>
         toast(`Couldn't save your settings: ${e.message}`, 'warning'),
     }),

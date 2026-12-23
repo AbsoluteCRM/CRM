@@ -270,6 +270,35 @@ the link was sent from is worded as worth checking, not as proof. See the
 [quote screens](../quotes/ui.md) and the
 [plan](../plans/archive/quote-approval-guard.md).
 
+## 2026-12-21 — Request alert emails
+
+Eric chose alerts that are "disabled and opt-in", with a "company switch plus
+personal opt-in, both off", because nobody should get email they didn't ask
+for. The email has no customer details. See the
+[plan](../plans/archive/request-alerts.md), [Requests](../requests/ui.md#email-alerts)
+and [Settings](../settings/ui.md#staff-email-alerts).
+
+Agent defaults, which stand: Eric approved the boards on 2026-12-21.
+
+- **D1**: the company card's line about where people turn on their own emails
+  shows only while the switch is on, and links to Requests. While it is off,
+  there is nothing to turn on there.
+- **D2**: the company switch moves once it has saved, like the Public request
+  page switch above it. The personal switch moves at once and goes back if the
+  save fails. It has no success message, because the switch shows the result.
+- **D3**: the personal switch is a pill beside the page title. All of it is
+  clickable, which makes it easier to hit on a phone. If it can't load, the
+  same pill says so and offers Try again.
+- **D4**: the personal switch is hidden, not disabled, while the company switch
+  is off, because a dispatcher can't change the company's setting.
+- **D5**: the email says "Open the request" for one new request, and "Latest:"
+  and "Open the latest request" for several, so it is clear which one opens.
+- **D6**: a link to another of the person's companies shows "Loading
+  requests…" until that company is open, so the wrong company's list never
+  appears. The header shows the switch, so there is no message.
+- **D7**: a link to a company the person isn't in says "You're not a member of
+  this company", with a button to their own requests.
+
 ## 2026-12-23 · Compare subcontract offers on saved routes
 
 Owners and admins use live pre-tax estimates to decide what to offer for a

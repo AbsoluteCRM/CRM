@@ -118,6 +118,9 @@ const onlineRequestsSchema = z.object({
 })
 export type OnlineRequestSettings = z.infer<typeof onlineRequestsSchema>
 
+/** Company switch for request alert emails; each person also opts in. */
+const requestAlertsSchema = z.object({ enabled: z.boolean() })
+
 const DEFAULT_BRAND_COLOR = '#2f7350'
 
 // Open every day, 8 to 5, until the company changes it in Settings → Hours.
@@ -157,6 +160,7 @@ export type CompanySettings = {
   business_hours: BusinessHours
   service_areas: Array<string>
   online_requests: OnlineRequestSettings
+  request_alerts: z.output<typeof requestAlertsSchema>
 }
 
 /** The writable subset; each key is validated on its own. */
@@ -169,6 +173,7 @@ export const companySettingsPatchSchema = z.object({
     .extend({ embed: embedSchema.partial() })
     .partial()
     .optional(),
+  request_alerts: requestAlertsSchema.optional(),
 })
 
 const asRecord = (v: unknown): Record<string, unknown> =>
@@ -195,6 +200,9 @@ export function parseCompanySettings(raw: unknown): CompanySettings {
     pick(embedSchema.shape[key], embed[key], d.embed[key])
 
   return {
+    request_alerts: pick(requestAlertsSchema, s.request_alerts, {
+      enabled: false,
+    }),
     brand_color: pick(brandColorSchema, s.brand_color, DEFAULT_BRAND_COLOR),
     business_hours: Object.fromEntries(
       WEEKDAYS.map((day) => [
@@ -240,6 +248,8 @@ export function mergeCompanySettings(
     next.business_hours = patch.business_hours
   if (patch.service_areas !== undefined)
     next.service_areas = [...new Set(patch.service_areas)]
+  if (patch.request_alerts !== undefined)
+    next.request_alerts = patch.request_alerts
   if (patch.online_requests !== undefined) {
     const { embed, ...rest } = patch.online_requests
     next.online_requests = {

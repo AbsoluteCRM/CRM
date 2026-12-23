@@ -296,6 +296,40 @@ describe('settings.updateSettings', () => {
     expect(state.calls).toContainEqual(['organizations.eq', 'id', ORG])
   })
 
+  it('saves the request alert switch beside the other keys', async () => {
+    state.orgReads = [
+      { data: { settings: { workers_see_prices: true } }, error: null },
+    ]
+    state.update = {
+      data: [{ settings: { request_alerts: { enabled: true } } }],
+      error: null,
+    }
+    await expect(
+      caller().settings.updateSettings({
+        organizationId: ORG,
+        request_alerts: { enabled: true },
+      }),
+    ).resolves.toMatchObject({ request_alerts: { enabled: true } })
+    expect(updates()[0]).toEqual({
+      settings: {
+        workers_see_prices: true,
+        request_alerts: { enabled: true },
+      },
+    })
+    expect(state.calls).toContainEqual(['organizations.eq', 'id', ORG])
+  })
+
+  it('refuses the request alert switch to a dispatcher', async () => {
+    state.role = 'dispatcher'
+    await expect(
+      caller().settings.updateSettings({
+        organizationId: ORG,
+        request_alerts: { enabled: true },
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(updates()).toHaveLength(0)
+  })
+
   it('normalizes allowed embed sites to origins', async () => {
     state.orgReads = [{ data: { settings: {} }, error: null }]
     state.update = { data: [{ settings: {} }], error: null }

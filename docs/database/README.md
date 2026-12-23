@@ -25,7 +25,7 @@ This folder is the design record for the schema:
 | 6   | Crews & routing      | crews, crew_members, routes, route_members, route_stops, optimization_runs, saved route definitions and deployments     | [crews-routing.md](tables/crews-routing.md) |
 | 7   | Invoicing & payments | invoices, invoice_line_items, invoice_visits, invoice_line_item_taxes, payments, stripe_events                          | [billing.md](tables/billing.md)             |
 | 8   | Time tracking        | shifts, visit_time_entries                                                                                              | [time.md](tables/time.md)                   |
-| 9   | Requests             | requests, request_items, request_submission_log                                                                         | [requests.md](tables/requests.md)           |
+| 9   | Requests             | requests, request_items, request_submission_log, request_alert_opt_ins, request_alert_attempts                          | [requests.md](tables/requests.md)           |
 | 10  | Service areas        | service_regions, service_areas, service_area_rotations (and the derived `properties.service_area_id`)                   | [service-areas.md](tables/service-areas.md) |
 
 The core business flow is:
@@ -236,3 +236,9 @@ protects the one-off scheduling transition on direct office updates.
 `20261215155158_saved_route_stop_history.sql` resolves stop ownership
 from prior receipts for the same organization, definition and occurrence.
 Reviewing coverage preserves the original edit cutoff.
+
+### Request alerts migration
+
+`request_alerts` adds the
+[opt-ins, send attempts and claim function](tables/requests.md#request_alert_opt_ins)
+behind the new request emails ([ADR 0022](decisions/0022-request-alerts.md)).

@@ -1,13 +1,22 @@
 import { useState } from 'react'
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  Link,
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 import { ArrowRight, LogOut } from 'lucide-react'
 
 import AuthShell, { AuthCard } from '#/components/auth/AuthShell'
 import PasswordInput from '#/components/auth/PasswordInput'
 import { Alert, Btn, Field, TextInput, btnClass } from '#/components/crm/ui'
 import { useAuth } from '#/integrations/auth/context'
+import { safeRedirectPath } from '#/lib/safe-redirect'
 
 export const Route = createFileRoute('/sign-in')({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+    redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
+  }),
   head: () => ({ meta: [{ title: 'Sign in · AbsoluteCRM' }] }),
   component: SignInPage,
 })
@@ -16,6 +25,8 @@ function SignInPage() {
   const { user, isLoading, isAuthenticated, signInWithPassword, signOut } =
     useAuth()
   const navigate = useNavigate()
+  const router = useRouter()
+  const { redirect } = Route.useSearch()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -32,7 +43,8 @@ function SignInPage() {
       setError(authError)
       return
     }
-    navigate({ to: '/dashboard' })
+    // Where the visitor was going, such as a request from an alert email.
+    router.history.push(safeRedirectPath(redirect) ?? '/dashboard')
   }
 
   return (

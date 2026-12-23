@@ -18,6 +18,7 @@ erDiagram
     clients |o--o{ requests : "matched later"
     services ||--o{ requests : "requested"
     requests ||--o{ request_items : includes
+    organization_members ||--o{ request_alert_opt_ins : "opts in"
     services ||--o{ request_items : selected
     requests |o--o{ quotes : "revisions"
 

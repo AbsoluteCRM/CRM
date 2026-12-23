@@ -34,6 +34,7 @@ const CHAIN = [
   'limit',
   'insert',
   'update',
+  'upsert',
   'delete',
 ] as const
 

@@ -1,5 +1,10 @@
 import { useEffect } from 'react'
-import { Outlet, createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  Outlet,
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 
 import { useAuth } from '#/integrations/auth/context'
 import SidePanel from '#/components/layout/SidePanel'
@@ -13,12 +18,16 @@ export const Route = createFileRoute('/_authed')({
 function AuthedLayout() {
   const { isLoading, isAuthenticated } = useAuth()
   const navigate = useNavigate()
+  const router = useRouter()
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      navigate({ to: '/sign-in' })
-    }
-  }, [isLoading, isAuthenticated, navigate])
+    if (isLoading || isAuthenticated) return
+    // The page asked for, so sign-in can return to it. Effects can run twice,
+    // and by then the location may already be the sign-in page.
+    const { pathname, href } = router.latestLocation
+    if (pathname === '/sign-in') return
+    void navigate({ to: '/sign-in', search: { redirect: href } })
+  }, [isLoading, isAuthenticated, navigate, router])
 
   if (isLoading || !isAuthenticated) {
     return <PageLoading />

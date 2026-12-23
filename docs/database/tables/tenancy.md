@@ -44,6 +44,7 @@ A contractor business, and the tenant boundary. There's no
 | `business_hours`                                 | object  | Every day 08:00–17:00 | `{ mon…sun: { closed, open, close } }`, `HH:MM` times                                        |
 | `service_areas`                                  | text[]  | `[]`                  | Up to 50 labels (≤ 80 chars) shown on the request page                                       |
 | `online_requests`                                | object  | see below             | Public request page (`/portal/$orgSlug`) settings                                            |
+| `request_alerts`                                 | object  | `{ enabled: false }`  | Company switch for [request alert emails](requests.md#request_alert_opt_ins)                 |
 
 `online_requests` keys. They are read and written through `src/integrations/settings/schema.ts`, which applies defaults key by key, so one bad or missing key never hides the rest. `src/server/trusted/portal.ts` is the only reader for anonymous visitors, and it returns an allow-list of fields:
 
