@@ -1,5 +1,6 @@
 import CompanyLogo from '#/components/settings/CompanyLogo'
 import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import {
   Building2,
@@ -48,6 +49,7 @@ import {
   useSettingsOverview,
 } from '#/integrations/settings/settings'
 import { useTeamMembers } from '#/integrations/teams/teams'
+import { useTRPC } from '#/integrations/trpc/react'
 import { cn } from '#/lib/utils'
 import type { OrgRole } from '#/integrations/organization/permissions'
 import type {
@@ -555,8 +557,17 @@ function OnlineTab({
   onDirtyChange: (dirty: boolean) => void
 }) {
   const save = useSave()
+  const trpc = useTRPC()
+  const alerts = useQuery(
+    trpc.requests.alertSettings.queryOptions({ organizationId: org.id }),
+  )
   return (
     <OnlineRequestsSettings
+      alerts={{
+        enabled: org.settings.request_alerts.enabled,
+        sending: alerts.data?.sending,
+        onSave: (enabled) => save.settings({ request_alerts: { enabled } }),
+      }}
       orgName={org.name}
       slug={org.slug}
       brandColor={org.settings.brand_color}

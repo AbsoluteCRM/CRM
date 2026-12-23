@@ -44,6 +44,7 @@ const config = defineConfig({
     process.env.VITEST
       ? null
       : nitro({
+          plugins: ['./src/server/request-alerts.plugin.ts'],
           rollupConfig: {
             external: [/^@sentry\//],
           },

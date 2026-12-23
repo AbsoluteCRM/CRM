@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Settings, staff email alerts off</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <div data-theme="{{ theme }}" class="flex h-screen font-sans">
+        <dc-import
+          name="AppHeader"
+          theme="{{ theme }}"
+          company="{{ company }}"
+          role="{{ role }}"
+          person="{{ person }}"
+          count="{{ newCount }}"
+          on-pick="{{ pickCompany }}"
+          hint-size="100%,64px"
+        ></dc-import>
+        <dc-import
+          name="AppRail"
+          theme="{{ theme }}"
+          company="{{ company }}"
+          role="{{ role }}"
+          count="{{ newCount }}"
+          active="settings"
+          requests-href="{{ requestsHref }}"
+          settings-href="{{ settingsHref }}"
+          hint-size="76px,100%"
+        ></dc-import>
+        <div class="w-[76px] shrink-0" aria-hidden="true"></div>
+        <div
+          class="crm-scroll h-screen min-w-0 flex-1 overflow-y-auto bg-(--cream) pt-16 text-(--ink) [scrollbar-gutter:stable]"
+        >
+          <div class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8">
+            <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+              <div class="min-w-0">
+                <p
+                  class="mb-1.5 text-[11px] font-bold tracking-[0.16em] text-(--leaf-600) uppercase"
+                >
+                  {{ company }}
+                </p>
+                <h1
+                  class="crm-display text-[30px] leading-tight font-semibold text-(--ink) sm:text-[36px]"
+                >
+                  Company settings
+                </h1>
+                <p class="mt-1.5 max-w-2xl text-sm text-(--ink-2)">
+                  Your company profile, hours, online requests, plan, and who
+                  can do what.
+                </p>
+              </div>
+            </header>
+            <div
+              role="tablist"
+              class="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]"
+            >
+              <span
+                role="tab"
+                aria-selected="false"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-transparent text-(--ink-3)"
+                >Company profile</span
+              ><span
+                role="tab"
+                aria-selected="false"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-transparent text-(--ink-3)"
+                >Hours &amp; service areas</span
+              ><span
+                role="tab"
+                aria-selected="true"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-(--leaf-700) text-(--ink)"
+                >Online requests</span
+              ><span
+                role="tab"
+                aria-selected="false"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-transparent text-(--ink-3)"
+                >Subscription</span
+              ><span
+                role="tab"
+                aria-selected="false"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-transparent text-(--ink-3)"
+                >Users &amp; roles</span
+              ><span
+                role="tab"
+                aria-selected="false"
+                class="relative cursor-pointer border-b-2 px-3 pt-1 pb-2.5 text-[13px] font-semibold whitespace-nowrap border-transparent text-(--ink-3)"
+                >Data &amp; security</span
+              >
+            </div>
+            <div class="grid gap-5 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+              <div class="flex min-w-0 flex-col gap-5">
+                <div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] p-5"
+                >
+                  <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="min-w-0">
+                      <p class="flex items-center gap-2 text-sm font-bold">
+                        <span
+                          class="icon i-globe size-4 text-(--leaf-600)"
+                        ></span
+                        >Public request page<span
+                          class="inline-flex items-center gap-1.5 rounded-full bg-(--sage) px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-(--leaf-700)"
+                          ><span class="size-1.5 rounded-full bg-current"></span
+                          >Accepting requests</span
+                        >
+                      </p>
+                      <p class="mt-1 max-w-xl text-[13px] text-(--ink-2)">
+                        Customers add services to a cart and send one request
+                        without an account. New requests appear on the Requests
+                        page for your team to estimate.
+                      </p>
+                    </div>
+                    <span
+                      class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--leaf-600) {{ dim }}"
+                      ><span
+                        class="inline-block size-5 translate-x-[22px] rounded-full bg-white shadow"
+                      ></span
+                    ></span>
+                  </div>
+                  <div class="mt-4 flex flex-col gap-1.5">
+                    <label
+                      for="portal-link"
+                      class="text-[13px] font-semibold text-(--ink-2)"
+                      >Your link</label
+                    >
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        id="portal-link"
+                        readonly
+                        value="https://crm.example.com/portal/evergreen-lawn"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10 min-w-0 flex-1 font-mono text-[13px]"
+                      />
+                      <span
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-10 px-4 text-sm gap-2"
+                        ><span class="icon i-copy size-4"></span>Copy</span
+                      >
+                      <span
+                        class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-10 px-4 text-sm gap-2"
+                        ><span class="icon i-external-link size-4"></span
+                        >Open</span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <section
+                  aria-labelledby="alerts-title"
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] p-5"
+                >
+                  <div class="flex items-center justify-between gap-4">
+                    <h3
+                      id="alerts-title"
+                      class="flex items-center gap-2 text-sm font-bold"
+                    >
+                      <span class="icon i-mail size-4 text-(--leaf-600)"></span
+                      >Staff email alerts
+                    </h3>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="{{ on }}"
+                      aria-label="Staff email alerts"
+                      disabled="{{ saving }}"
+                      onClick="{{ toggle }}"
+                      class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 {{ track }}"
+                    >
+                      <span
+                        class="inline-block size-5 rounded-full bg-white shadow transition-transform {{ knob }}"
+                      ></span>
+                    </button>
+                  </div>
+                  <sc-if value="{{ on }}" hint-placeholder-val="{{ false }}"
+                    ><p class="mt-2 text-[13px] text-(--ink-2)">
+                      Owners, managers and dispatchers turn on their own emails
+                      on the
+                      <a
+                        href="RequestsOff.dc.html"
+                        class="font-semibold text-(--leaf-700) underline-offset-4 hover:underline"
+                        >Requests page</a
+                      >.
+                    </p></sc-if
+                  >
+                  <sc-if
+                    value="{{ notSending }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="alert"
+                      class="mt-4 flex items-start gap-3 rounded-2xl border border-[#efd9a1] bg-(--sun-100) px-4 py-3"
+                    >
+                      <span
+                        class="icon i-triangle-alert mt-0.5 size-4 text-(--sun)"
+                      ></span>
+                      <p
+                        class="min-w-0 flex-1 text-sm font-semibold text-(--ink)"
+                      >
+                        Alerts aren’t being sent from this server.
+                      </p>
+                    </div></sc-if
+                  >
+                </section>
+                <div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                >
+                  <div class="px-5 pt-5">
+                    <h3 class="text-[15px] font-bold">Page content</h3>
+                    <p class="mt-0.5 text-[13px] text-(--ink-3)">
+                      What visitors see above your services.
+                    </p>
+                  </div>
+                  <div class="grid gap-4 p-5">
+                    <div class="flex flex-col gap-1.5">
+                      <label
+                        for="portal-tagline"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Tagline</label
+                      ><input
+                        id="portal-tagline"
+                        value="Snow and lawn care in Calgary"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                      <p class="text-xs text-(--ink-3)">
+                        One line under your company name.
+                      </p>
+                    </div>
+                    <div
+                      class="divide-y divide-(--line) rounded-2xl border border-(--line)"
+                    >
+                      <div
+                        class="flex items-center justify-between gap-3 px-4 py-3"
+                      >
+                        <span
+                          ><span class="block text-sm font-semibold"
+                            >Show service prices</span
+                          ><span class="text-xs text-(--ink-3)"
+                            >Off shows “Free estimate” instead of a price.</span
+                          ></span
+                        ><span
+                          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--leaf-600)"
+                          ><span
+                            class="inline-block size-5 rounded-full bg-white shadow translate-x-[22px]"
+                          ></span
+                        ></span>
+                      </div>
+                      <div
+                        class="flex items-center justify-between gap-3 px-4 py-3"
+                      >
+                        <span
+                          ><span class="block text-sm font-semibold"
+                            >Show business hours</span
+                          ><span class="text-xs text-(--ink-3)"
+                            >From the Hours &amp; service areas tab.</span
+                          ></span
+                        ><span
+                          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--leaf-600)"
+                          ><span
+                            class="inline-block size-5 rounded-full bg-white shadow translate-x-[22px]"
+                          ></span
+                        ></span>
+                      </div>
+                      <div
+                        class="flex items-center justify-between gap-3 px-4 py-3"
+                      >
+                        <span
+                          ><span class="block text-sm font-semibold"
+                            >Show service areas</span
+                          ><span class="text-xs text-(--ink-3)"
+                            >So visitors can see if you cover them.</span
+                          ></span
+                        ><span
+                          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--sage-2)"
+                          ><span
+                            class="inline-block size-5 rounded-full bg-white shadow translate-x-0.5"
+                          ></span
+                        ></span>
+                      </div>
+                      <div
+                        class="flex items-center justify-between gap-3 px-4 py-3"
+                      >
+                        <span
+                          ><span class="block text-sm font-semibold"
+                            >Show contact details</span
+                          ><span class="text-xs text-(--ink-3)"
+                            >Email, phone, and address from the Company profile
+                            tab.</span
+                          ></span
+                        ><span
+                          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--leaf-600)"
+                          ><span
+                            class="inline-block size-5 rounded-full bg-white shadow translate-x-[22px]"
+                          ></span
+                        ></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="flex min-w-0 flex-col gap-5">
+                <div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                >
+                  <div class="px-5 pt-5">
+                    <h3 class="flex items-center gap-2 text-[15px] font-bold">
+                      <span
+                        class="icon i-qr-code size-4 text-(--leaf-600)"
+                      ></span
+                      >QR code
+                    </h3>
+                    <p class="mt-0.5 text-[13px] text-(--ink-3)">
+                      For trucks, yard signs, flyers, and invoices.
+                    </p>
+                  </div>
+                  <div class="flex flex-col items-center gap-3 p-5">
+                    <div
+                      class="flex size-[192px] items-center justify-center rounded-2xl border border-(--line) bg-white p-2"
+                    >
+                      <svg
+                        class="size-full"
+                        role="img"
+                        aria-label="QR code for the request page"
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 33 33"
+                        shape-rendering="crispEdges"
+                      >
+                        <path fill="#ffffff" d="M0 0h33v33H0z"></path>
+                        <path
+                          stroke="#11301f"
+                          d="M0 0.5h7m4 0h1m4 0h1m1 0h3m1 0h2m2 0h7M0 1.5h1m5 0h1m2 0h1m1 0h2m2 0h2m1 0h1m1 0h1m1 0h1m3 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h2m3 0h1m1 0h1m4 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m2 0h1m2 0h1m2 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h10m2 0h1m2 0h1m2 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m4 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h1m3 0h1m3 0h1m2 0h3m1 0h1M0 8.5h1m1 0h5m2 0h1m1 0h3m3 0h1m1 0h1m2 0h1m1 0h1m1 0h5M1 9.5h1m1 0h1m5 0h1m3 0h1m2 0h5m2 0h1m2 0h2m1 0h2m1 0h1M2 10.5h1m2 0h2m1 0h1m2 0h5m1 0h1m4 0h1m1 0h2m2 0h1m1 0h2M0 11.5h1m2 0h1m3 0h1m3 0h1m1 0h1m1 0h6m2 0h1m1 0h1m2 0h3m1 0h1M2 12.5h1m2 0h2m1 0h3m1 0h1m1 0h3m2 0h5m1 0h1m1 0h3m1 0h1M2 13.5h2m1 0h1m1 0h2m2 0h2m2 0h1m1 0h2m2 0h1m1 0h1m2 0h1m2 0h4M0 14.5h2m4 0h2m4 0h2m1 0h2m3 0h2m3 0h2m2 0h3M1 15.5h2m1 0h1m2 0h1m2 0h2m2 0h2m5 0h2m1 0h3m2 0h2M1 16.5h2m2 0h4m2 0h1m1 0h6m3 0h1m1 0h2m1 0h3m2 0h1M1 17.5h2m1 0h2m5 0h1m1 0h1m2 0h1m1 0h2m1 0h1m1 0h2m1 0h2m1 0h4M0 18.5h2m1 0h4m2 0h3m3 0h1m2 0h1m1 0h2m3 0h4m1 0h2M1 19.5h1m8 0h3m1 0h1m5 0h3m3 0h6M3 20.5h1m1 0h4m3 0h4m2 0h1m2 0h1m1 0h2m2 0h3m1 0h1M0 21.5h2m5 0h1m2 0h3m2 0h3m2 0h1m1 0h2m2 0h1m3 0h1m1 0h1M0 22.5h1m4 0h2m3 0h1m2 0h1m3 0h1m1 0h1m1 0h2m1 0h1m2 0h2m2 0h1M0 23.5h1m1 0h4m2 0h1m1 0h2m1 0h2m1 0h1m2 0h4m2 0h3m1 0h3M0 24.5h1m3 0h3m1 0h4m4 0h2m1 0h1m2 0h7m2 0h2M8 25.5h2m1 0h1m1 0h1m2 0h2m1 0h2m1 0h1m1 0h1m3 0h1m1 0h1m1 0h1M0 26.5h7m2 0h2m4 0h3m4 0h3m1 0h1m1 0h1m1 0h2M0 27.5h1m5 0h1m1 0h1m1 0h3m3 0h3m1 0h1m2 0h2m3 0h5M0 28.5h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h2m1 0h1m2 0h4m1 0h6m1 0h2M0 29.5h1m1 0h3m1 0h1m1 0h1m1 0h6m2 0h1m2 0h1m3 0h1m2 0h3m1 0h1M0 30.5h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h3m1 0h1m1 0h2m2 0h4m1 0h1M0 31.5h1m5 0h1m2 0h1m1 0h3m1 0h1m2 0h1m2 0h1m3 0h2m1 0h3M0 32.5h7m1 0h1m1 0h1m1 0h4m1 0h1m4 0h4m1 0h1m1 0h1m1 0h1"
+                        ></path>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
+                >
+                  <div class="flex items-start justify-between gap-3 px-5 pt-5">
+                    <div>
+                      <h3 class="flex items-center gap-2 text-[15px] font-bold">
+                        <span
+                          class="icon i-code-xml size-4 text-(--leaf-600)"
+                        ></span
+                        >Embed on your website
+                      </h3>
+                      <p class="mt-0.5 text-[13px] text-(--ink-3)">
+                        Paste the snippet into your site’s HTML.
+                      </p>
+                    </div>
+                    <span
+                      class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-(--sage-2)"
+                      ><span
+                        class="inline-block size-5 translate-x-0.5 rounded-full bg-white shadow"
+                      ></span
+                    ></span>
+                  </div>
+                  <div class="p-5">
+                    <div
+                      role="status"
+                      class="flex items-start gap-3 rounded-2xl border border-(--sage-2) bg-(--sage) px-4 py-3"
+                    >
+                      <span
+                        class="icon i-info mt-0.5 size-4 text-(--leaf-700)"
+                      ></span>
+                      <div class="min-w-0 flex-1 text-sm text-(--ink)">
+                        <div class="font-semibold">Embedding is off</div>
+                        <div class="mt-0.5 text-(--ink-2)">
+                          Other websites can’t show your form. Your link and QR
+                          code still work.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <footer
+              class="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-5 text-xs text-(--ink-3)"
+            >
+              <p>© 2026 AbsoluteCRM · Built for landscaping teams</p>
+              <p class="flex gap-4">
+                <span>Support</span><span>Data is isolated per company</span>
+              </p>
+            </footer>
+          </div>
+        </div>
+        <div
+          aria-live="polite"
+          class="pointer-events-none fixed top-20 right-5 z-[80] flex flex-col items-end gap-2 pl-5"
+        >
+          <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl bg-(--leaf-900) px-4 py-3 text-sm font-medium text-(--cream) shadow-xl"
+            >
+              <span class="icon {{ toast.icon }} size-4"></span>{{ toast.text }}
+            </div></sc-if
+          >
+        </div>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
+    >
+      // `start` picks the state: off, on, saving, save-failed or not-sending.
+      class Component extends DCLogic {
+        state = {
+          on: this.props.start === 'on' || this.props.start === 'not-sending',
+          saving: this.props.start === 'saving',
+          toast: this.props.start === 'save-failed' ? this.failed() : null,
+        }
+        failed() {
+          return {
+            icon: 'i-triangle-alert text-(--sun-100)',
+            text: "Couldn't save your settings: Something went wrong. Please try again.",
+          }
+        }
+        componentWillUnmount() {
+          clearTimeout(this.timer)
+          clearTimeout(this.toastTimer)
+        }
+        show(toast) {
+          clearTimeout(this.toastTimer)
+          this.setState({ toast })
+          this.toastTimer = setTimeout(() => this.setState({ toast: null }), 3800)
+        }
+        toggle() {
+          const on = !this.state.on
+          this.setState({ saving: true, toast: null })
+          this.timer = setTimeout(() => {
+            if (this.props.start === 'save-failed') {
+              this.setState({ saving: false })
+              this.show(this.failed())
+              return
+            }
+            this.setState({ saving: false, on })
+            this.show({
+              icon: 'i-info text-(--lime)',
+              text: on ? 'Staff email alerts turned on' : 'Staff email alerts turned off',
+            })
+          }, 900)
+        }
+        renderVals() {
+          const track = (on) => (on ? 'bg-(--leaf-600)' : 'bg-(--sage-2)')
+          const knob = (on) => (on ? 'translate-x-[22px]' : 'translate-x-0.5')
+          const { on, saving, toast } = this.state
+          return {
+            theme: this.props.theme ?? 'forest',
+            company: 'Evergreen Lawn',
+            role: 'Owner',
+            person: 'DW',
+            newCount: 4,
+            requestsHref: on ? 'RequestsOff.dc.html' : 'RequestsCompanyOff.dc.html',
+            settingsHref: undefined,
+            on,
+            saving,
+            toast,
+            dim: saving ? 'opacity-50' : '',
+            notSending: on && this.props.start === 'not-sending',
+            track: track(on),
+            knob: knob(on),
+            toggle: () => this.toggle(),
+          }
+        }
+      }
+    </script>
+  </body>
+</html>

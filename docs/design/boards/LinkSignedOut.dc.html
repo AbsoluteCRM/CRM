@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Email link, signed out</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/absolutecrm/tokens.css" />
+    <link rel="stylesheet" href="ds/absolutecrm/styles.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet
+        ><style>
+          body {
+            margin: 0;
+          }
+        </style></helmet
+      >
+      <div
+        data-theme="{{ theme }}"
+        class="grid min-h-svh grid-rows-[auto_1fr] bg-(--cream) font-sans text-(--ink) lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-1"
+      >
+        <aside class="relative overflow-hidden bg-(--leaf-900) text-(--cream)">
+          <div
+            class="crm-leaf-pattern pointer-events-none absolute inset-0 opacity-60"
+            aria-hidden="true"
+          ></div>
+          <div
+            class="pointer-events-none absolute -right-24 -bottom-24 size-80 rounded-full bg-(--lime)/15 blur-3xl"
+            aria-hidden="true"
+          ></div>
+          <div
+            class="relative flex h-full flex-col gap-10 px-6 py-5 sm:px-10 lg:py-10"
+          >
+            <span class="inline-flex w-fit items-center gap-2.5"
+              ><svg
+                width="36"
+                height="36"
+                viewBox="0 0 40 40"
+                aria-hidden="true"
+              >
+                <rect width="40" height="40" rx="12" fill="var(--lime)"></rect>
+                <path
+                  d="M11 28c0-9.5 6.8-16 18-17-0.6 11-7.4 17.4-16.6 17.4"
+                  fill="var(--leaf-900)"
+                ></path>
+                <path
+                  d="M11.5 29.5 22 18.5"
+                  stroke="var(--lime)"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                ></path></svg
+              ><span
+                class="crm-display text-[19px] font-semibold tracking-tight"
+                >Absolute<span class="text-(--lime)">CRM</span></span
+              ></span
+            >
+            <div class="hidden flex-1 flex-col justify-center lg:flex">
+              <p
+                class="text-[11px] font-bold tracking-[0.18em] text-(--lime) uppercase"
+              >
+                Built for landscaping teams
+              </p>
+              <h2
+                class="crm-display mt-3 max-w-md text-4xl leading-[1.1] font-semibold xl:text-5xl"
+              >
+                Run the whole season from one place.
+              </h2>
+              <ul class="mt-10 flex max-w-md flex-col gap-6">
+                <li class="flex gap-4">
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-(--lime)"
+                    ><span class="icon i-clipboard-list size-5"></span></span
+                  ><span
+                    ><span class="block font-semibold"
+                      >Requests to quotes in minutes</span
+                    ><span class="text-sm text-(--cream)/65"
+                      >Online requests land in one inbox, ready to estimate and
+                      send.</span
+                    ></span
+                  >
+                </li>
+                <li class="flex gap-4">
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-(--lime)"
+                    ><span class="icon i-calendar-check-2 size-5"></span></span
+                  ><span
+                    ><span class="block font-semibold"
+                      >Crews on the right route</span
+                    ><span class="text-sm text-(--cream)/65"
+                      >Drag-and-drop scheduling with weather and conflicts in
+                      view.</span
+                    ></span
+                  >
+                </li>
+                <li class="flex gap-4">
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-(--lime)"
+                    ><span class="icon i-shield-check size-5"></span></span
+                  ><span
+                    ><span class="block font-semibold"
+                      >Your data stays yours</span
+                    ><span class="text-sm text-(--cream)/65"
+                      >Every company is an isolated workspace with role-based
+                      access.</span
+                    ></span
+                  >
+                </li>
+              </ul>
+            </div>
+            <p class="hidden text-xs text-(--cream)/45 lg:block">
+              © 2026 AbsoluteCRM
+            </p>
+          </div>
+        </aside>
+        <main
+          class="flex items-start justify-center px-4 py-8 sm:px-8 sm:py-12 lg:items-center"
+        >
+          <div class="w-full max-w-md">
+            <div
+              class="rounded-[28px] border border-(--line) bg-(--paper) p-6 shadow-[0_24px_60px_-30px_rgba(17,48,31,0.35)] sm:p-8"
+            >
+              <h1 class="crm-display text-3xl font-semibold">Welcome back</h1>
+              <p class="mt-1.5 text-sm text-(--ink-2)">
+                Sign in to your AbsoluteCRM workspace.
+              </p>
+              <div class="mt-6 flex flex-col gap-4">
+                <div class="flex flex-col gap-1.5">
+                  <label
+                    for="email"
+                    class="text-[13px] font-semibold text-(--ink-2)"
+                    >Email</label
+                  ><input
+                    id="email"
+                    type="email"
+                    value="{{ email }}"
+                    onChange="{{ setEmail }}"
+                    placeholder="you@company.com"
+                    class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-11"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <label
+                    for="password"
+                    class="text-[13px] font-semibold text-(--ink-2)"
+                    >Password</label
+                  >
+                  <div class="relative">
+                    <input
+                      id="password"
+                      type="{{ type }}"
+                      value="{{ password }}"
+                      onChange="{{ setPassword }}"
+                      class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-11 pr-11"
+                    /><button
+                      type="button"
+                      onClick="{{ show }}"
+                      aria-label="{{ showLabel }}"
+                      aria-pressed="{{ visible }}"
+                      class="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-(--ink-3) hover:bg-(--sage) hover:text-(--ink)"
+                    >
+                      <span class="icon {{ eye }} size-4"></span>
+                    </button>
+                  </div>
+                </div>
+                <a
+                  href="{{ next }}"
+                  class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-12 px-6 text-[15px] gap-2 mt-2 w-full"
+                  >Sign in<span class="icon i-arrow-right size-4"></span
+                ></a>
+              </div>
+              <div
+                class="mt-6 border-t border-(--line) pt-5 text-center text-sm text-(--ink-2)"
+              >
+                New to AbsoluteCRM?
+                <span class="font-semibold text-(--leaf-700)"
+                  >Start your free trial</span
+                >
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
+    >
+      class Component extends DCLogic {
+        state = { email: 'dana.whitfield@example.com', password: 'sample-only' }
+        renderVals() {
+          const { email, password, visible = false } = this.state
+          return {
+            theme: this.props.theme ?? 'forest',
+            email,
+            password,
+            visible,
+            type: visible ? 'text' : 'password',
+            eye: visible ? 'i-eye-off' : 'i-eye',
+            showLabel: visible ? 'Hide password' : 'Show password',
+            show: () => this.setState({ visible: !visible }),
+            setEmail: (e) => this.setState({ email: e.target.value }),
+            setPassword: (e) => this.setState({ password: e.target.value }),
+            next: this.props.phone ? 'LinkSignedInPhone.dc.html' : 'LinkSignedIn.dc.html',
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
