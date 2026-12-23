@@ -3,7 +3,7 @@
 - **Slug / branch**: `bulk-routing` / `feat/bulk-routing` (PR #149)
 - **Tier**: full (new tables, RLS, tRPC, routes, UI)
 - **Status**: draft
-- **Confidence**: 92%. Eric approved on 2026-12-21 that this plan counts as approved once its audit passes, unless an outcome he approved changes. The outcome rests on his answers (Q1 to Q13) and on facts read in the repo and the package sources on 2026-12-21. Still assumed: the agent defaults below, and the screens, which Eric reviews as a clickable board before any code.
+- **Confidence**: 95%. Eric approved on 2026-12-21 that this plan counts as approved once its audit passes, unless an outcome he approved changes. The outcome rests on his answers (Q1 to Q14), on the boards he approved the same day, and on facts read in the repo (rechecked on main on 2026-12-23) and the package sources. Still assumed: the agent defaults below.
 - **Plan-mode file**: none (written in a worktree session)
 
 This is PR 1 of epic #123: issue #117, plus the stops table that #118 geocodes into. The design for PRs 2 to 6 is in [bulk-routing-epic.md](bulk-routing-epic.md); each gets its own plan.
@@ -24,21 +24,22 @@ An owner, admin or dispatcher uploads a CSV or xlsx of addresses, checks which c
 
 ## Decisions
 
-| #   | Question                    | Answer                                                                                                                                          |
-| --- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Data model (#123)           | Standalone plan with its own stops. No clients, properties or jobs. Keep the stop shape close to properties so converting later stays possible. |
-| Q2  | Column mapping (#123)       | Auto-detect from headers, show a preview, let the user confirm or fix it.                                                                       |
-| Q3  | Where to parse (7a)         | "Parse in browser, validate on server I'd guess use a seperate thread for it." A Web Worker parses; the server validates the rows again.        |
-| Q4  | Library (7b)                | "Up to you." See D2.                                                                                                                            |
-| Q5  | Sizing method (7c)          | "Up to you." In the epic (PR 3).                                                                                                                |
-| Q6  | What-if runs (7d)           | "keep in browser via IndexDB or something, retention up to you." In the epic (PR 3).                                                            |
-| Q7  | Lunch break, max shift (7e) | "Yes, no." In the epic (PR 3).                                                                                                                  |
-| Q8  | Limit (2026-12-21)          | **1,000 stops per plan.** The design must not block 5,000+ (#123).                                                                              |
-| Q9  | Duplicates (2026-12-21)     | **Kept and flagged.**                                                                                                                           |
-| Q10 | Fixed rows (2026-12-21)     | **They return to the same plan** (built in PR 5; row numbers here never change, which is what it needs).                                        |
-| Q11 | Sample file (2026-12-21)    | **A generated 300-row sample.**                                                                                                                 |
-| Q12 | Later parts (2026-12-21)    | **5,000 lookups a day** (PR 2) and **only the chosen run stored on the server** (PR 6). In the epic.                                            |
-| Q13 | CSV separator (2026-12-21)  | **"Better guess plus a picker."** No guess is right for every file, so the preview shows the separator used and lets the user change it.        |
+| #   | Question                      | Answer                                                                                                                                          |
+| --- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Data model (#123)             | Standalone plan with its own stops. No clients, properties or jobs. Keep the stop shape close to properties so converting later stays possible. |
+| Q2  | Column mapping (#123)         | Auto-detect from headers, show a preview, let the user confirm or fix it.                                                                       |
+| Q3  | Where to parse (7a)           | "Parse in browser, validate on server I'd guess use a seperate thread for it." A Web Worker parses; the server validates the rows again.        |
+| Q4  | Library (7b)                  | "Up to you." See D2.                                                                                                                            |
+| Q5  | Sizing method (7c)            | "Up to you." In the epic (PR 3).                                                                                                                |
+| Q6  | What-if runs (7d)             | "keep in browser via IndexDB or something, retention up to you." In the epic (PR 3).                                                            |
+| Q7  | Lunch break, max shift (7e)   | "Yes, no." In the epic (PR 3).                                                                                                                  |
+| Q8  | Limit (2026-12-21)            | **1,000 stops per plan.** The design must not block 5,000+ (#123).                                                                              |
+| Q9  | Duplicates (2026-12-21)       | **Kept and flagged.**                                                                                                                           |
+| Q10 | Fixed rows (2026-12-21)       | **They return to the same plan** (built in PR 5; row numbers here never change, which is what it needs).                                        |
+| Q11 | Sample file (2026-12-21)      | **A generated 300-row sample.**                                                                                                                 |
+| Q12 | Later parts (2026-12-21)      | **5,000 lookups a day** (PR 2) and **only the chosen run stored on the server** (PR 6). In the epic.                                            |
+| Q13 | CSV separator (2026-12-21)    | **"Better guess plus a picker."** No guess is right for every file, so the preview shows the separator used and lets the user change it.        |
+| Q14 | Leaving the page (2026-12-21) | Leaving while rows are saving **asks first**.                                                                                                   |
 
 Agent defaults (Eric may veto any of them):
 
@@ -59,22 +60,21 @@ Agent defaults (Eric may veto any of them):
 
 ## Open questions
 
-- None. Eric reviews the screens on the clickable board (commit 2) before commit 3. Applying the migration to the hosted project needs its own yes (commit 8).
+- None. Eric approved the boards on 2026-12-21. Applying the migration to the hosted project needs its own yes (commit 8).
 
 ## Assumptions
 
-| Assumption                                                                                                             | User-confirmed?                             |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Q3's "seperate thread" means a Web Worker in the browser                                                               | no (stated in PR #149; no objection)        |
-| Vite bundles `papaparse` and `read-excel-file/universal-single-thread` into a module Worker unchanged                  | no (sources read; checked in commits 4, 6)  |
-| `upsert` with `ignoreDuplicates` works with column-level INSERT grants and RLS on the local stack                      | no (checked in commit 5 on the local stack) |
-| The shared board setup (PR #147, commit dc4c447) is merged into this branch                                            | repo fact                                   |
-| PR #126 is on main (merged 2026-12-21), so `src/types/database.ts`, `rls.md` and `fake-supabase.ts` are free to change | repo fact                                   |
+| Assumption                                                                                            | User-confirmed?                             |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Q3's "seperate thread" means a Web Worker in the browser                                              | no (stated in PR #149; no objection)        |
+| Vite bundles `papaparse` and `read-excel-file/universal-single-thread` into a module Worker unchanged | no (sources read; checked in commits 4, 6)  |
+| `upsert` with `ignoreDuplicates` works with column-level INSERT grants and RLS on the local stack     | no (checked in commit 5 on the local stack) |
+| PR #147 (request alerts) is merged into this branch and lands on main first                           | repo fact; the order is planned             |
 
 ## Design refs
 
-- Mock: clickable boards (commit 2), built from [Routes and UI](#routes-and-ui), shown to Eric as a Design artifact and kept in the shared `docs/design/boards/`.
-- Screens: new `docs/bulk-routes/ui.md` with "Bulk routes", "New from a file" and "Plan"; a row in `docs/design/README.md`; an entry in `docs/design/decisions.md`.
+- Mock: the clickable `BulkRoutes*` boards in `docs/design/boards/`, approved by Eric on 2026-12-21. For wording and layout, the boards and `ui.md` win over this file.
+- Screens: `docs/bulk-routes/ui.md` with "Bulk routes", "New from a file" and "One list"; a row in `docs/design/README.md`; an entry in `docs/design/decisions.md`.
 
 ## Layers touched
 
@@ -99,6 +99,9 @@ Security-gated paths touched: `supabase/migrations/**`, `src/integrations/trpc/*
 
 Migration `bulk_route_plans`, following the conventions in `docs/database/README.md`. No enums, no functions, and no triggers except the standard `set_updated_at` on both tables. Nothing it creates clashes with a name on main or in an open PR.
 
+- **Order**: main's newest migration is `20261223170110_route_value_coverage.sql`. The file's version must sort after it and after `request_alerts`, whose version changes from `20261221190000` when it is applied. It depends on nothing in either.
+- **Messages**: it raises no errors of its own, so `src/integrations/trpc/db-messages/messages.gen.ts` doesn't change. If that changes, run `pnpm db:messages` in the same commit.
+
 - **`bulk_route_plans`**: `id`, `organization_id` (FK `organizations`, cascade), `name text` (trimmed length 1 to 120), `plan_date date not null`, `country text not null` (`^[A-Z]{2}$`), `source_headers text[] not null` (1 to 100 items; `char_length(array_to_string(source_headers, ''))` up to 20,000), `mapping jsonb not null` (an object, up to 8,000 characters as text), `row_total integer not null` (1 to 1,000), `created_by uuid default auth.uid()` (FK `auth.users`, set null), `created_at`, `updated_at`. `unique (organization_id, id)`; indexes `(organization_id, created_at desc)` and `(created_by)`.
   - An import is complete when the stored rows reach `row_total`, so there is no status column.
 - **`bulk_route_stops`**: `id`, `organization_id`, `plan_id`, FK `(organization_id, plan_id)` to the plan, cascade; `row_number integer not null`; `source_row integer not null` (at least 1); `raw_values text[] not null` (up to 100 items; `char_length(array_to_string(raw_values, ''))` up to 16,000); `invalid_reason text` (1 to 200); `address_line1`, `address_line2`, `city`, `region`, `postal_code` with D3's limits; `address_key text` (up to 1,000); `quantity integer not null default 1` (0 to 10,000); `service_minutes integer` (0 to 480); `notes text` (up to 1,000); `created_at`, `updated_at`.
@@ -112,7 +115,7 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
   - stops: SELECT, INSERT (every column above except `id`, `created_at` and `updated_at`). No UPDATE or DELETE: stops leave with their plan. PR 2 adds the update grants it needs;
   - views: SELECT.
   - Policies: one per granted action, office roles, in the array form `organization_id = any (array(select private.my_org_ids('{owner,admin,dispatcher}')))`.
-- **ADR 0021** "Bulk route plans are standalone lists, parsed in the browser". Main ends at 0019; 0020, 0022 and 0023 are named in the plans of #142, #147 and #148; #141 must renumber its 0019. Commit 3 rechecks and takes the next free number.
+- **ADR 0021** "Bulk route plans are standalone lists, parsed in the browser". Main ends at 0020, #147 takes 0022 and #148 claims 0023. 0021 is free, but #142 planned 0020 and now needs another number, so commit 3 rechecks and takes the next free one.
 
 ### Middleware
 
@@ -122,8 +125,8 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 - `src/lib/bulk-routes/`, used by the browser and the server, with no Node or DOM APIs except in the Worker:
   - `limits.ts`: D3's constants and `charLength`.
-  - `parse.ts`: `parseCsv(bytes, separator?)` and `parseXlsx(bytes)` return `{ separator, sheets: [{ name, rows: [{ sourceRow, cells }], rowCount, blankRows, width }] }`. `separator` is the one used, given or guessed, and null for xlsx. Sheets are built by one shared function so both formats behave the same:
-    - Blank rows are kept until rows are numbered, which gives `sourceRow`, then dropped. `blankRows` counts those before the last row with content; trailing ones are not counted.
+  - `parse.ts`: `parseCsv(bytes, separator?)` and `parseXlsx(bytes)` return `{ separator, sheets: [{ name, rows: [{ sourceRow, cells }], rowCount, width }] }`. `separator` is the one used, given or guessed, and null for xlsx. Sheets are built by one shared function so both formats behave the same:
+    - Blank rows are kept until rows are numbered, which gives `sourceRow`, then dropped.
     - `width` is the sheet's last column with content in any row, heading included. Every row is cut to it, so trailing blank columns go per sheet, never per row. An unnamed column with content stays. Short CSV rows stay short, and `mapRow` reads missing cells as blank.
     - Rows are cut off after 1,001 and at 100 columns, while `rowCount` (rows that aren't blank) and `width` describe the whole sheet. Dates become `YYYY-MM-DD`. Cells are cleaned as D5 says.
     - CSV is decoded with `TextDecoder('utf-8', { fatal: true })`, which also drops a BOM.
@@ -156,7 +159,7 @@ Migration `bulk_route_plans`, following the conventions in `docs/database/README
 
 When several headers match one role, the first column wins, except for `address`: with a City column a street header (street, address 1, address line 1, line 1) wins, and without one a full-address header wins.
 
-- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields and notes), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "This row has more columns than the header" (a CSV row with content past the heading's last field; xlsx rows are always full width). A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
+- **Problem reasons**: "Address is missing", "City is missing" (a City column is mapped, the cell is blank and there is no default city), "Street is longer than 200 characters" (and the same for the other fields and notes), "Packages must be a whole number from 0 to 10,000", "Minutes must be a number from 0 to 480", "More columns than the header" (a CSV row with content past the heading's last field; xlsx rows are always full width). A problem row stores `raw_values` and its reason, and no mapped values, so it can't break a length check.
 
 ### Procedures
 
@@ -171,38 +174,41 @@ All in `src/integrations/trpc/bulk-routes.ts`, mounted as `bulkRoutes`. Every in
 | `bulkRoutes.stops`      | `planId`, `filter` (`all`, `problems`, `duplicates`), `cursor` (first row number to return) | Up to 100 rows in row order, and `nextCursor`                                     | owner, admin, dispatcher |
 | `bulkRoutes.delete`     | `planId`                                                                                    | `{ id }`                                                                          | owner, admin, dispatcher |
 
-`appendRows` loads the plan for its headers, mapping and country, runs `mapRow` on each row, and writes usable and problem rows in one `upsert` with `onConflict: 'organization_id,plan_id,row_number'` and `ignoreDuplicates: true`. View rows are parsed with zod, because generated view types are all nullable. `src/integrations/trpc/test/fake-supabase.ts` gains `upsert` in its list of chain methods.
+`appendRows` loads the plan for its headers, mapping and country, runs `mapRow` on each row, and writes usable and problem rows in one `upsert` with `onConflict: 'organization_id,plan_id,row_number'` and `ignoreDuplicates: true`. View rows are parsed with zod, because generated view types are all nullable. `fake-supabase.ts` already has `upsert`. `stops` pages by `row_number`, 100 at a time, `list` reads at most 100 plans, and the counts come from the view, so nothing here passes the Data API's 1,000-row cap and `allRows` isn't needed.
 
 ### Routes and UI
 
 The nav gets "Bulk routes" (icon `Truck`) after Route Builder in `src/components/layout/SidePanel.tsx`, using the existing `route-builder` section, so contractors don't see it and `permissions.ts` is unchanged. Every page uses `PageShell` (kicker "Operations") and shows its no-access card to contractors. Parts come from `src/components/crm/ui.tsx`: `Card`, `Btn`, `Badge`, `Segmented`, `SelectInput`, `Toggle`, `Alert`, `EmptyState`, `Progress`, `ShowMore`, `Modal`. On phones, tables scroll sideways inside their card.
 
-**1. Bulk routes** (`/bulk-routes`): button "New from a file", then a table, newest first: Name (opens the plan), Date, Stops, Problems, Duplicates and a delete button. An unfinished import shows an "Incomplete" badge beside its name. Delete opens a `Modal`: "Delete <name>? Its 300 stops are deleted too."
+**1. Bulk routes** (`/bulk-routes`): button "New from a file", then a table, newest first: Name (opens the plan), Date, Stops, Problems, Duplicates and a delete button. An unfinished import shows an "Incomplete" badge beside its name and "200 of 300" under Stops. Delete opens a `Modal`: "Delete <name>? Its 300 stops are deleted too."
 
-- States: loading; empty ("No bulk routes yet" and the button); error with Retry; populated; deleting; delete failed.
+- States: loading ("Loading…"); empty ("No bulk routes yet" and the button, which then isn't also beside the title); error with Retry; populated; deleting; delete failed.
 
 **2. New from a file** (`/bulk-routes/new`): one page with three steps.
 
-- **File**: a drop area with "Choose file" and "CSV or Excel (.xlsx), up to 1,000 rows".
-  - States: idle; file held over the area; reading ("Reading deliveries.xlsx…"); refused, as an alert above the area, which stays usable. Messages: "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large once unpacked", "Save the file as CSV UTF-8 and try again", "This file is empty", "This file could not be read" (also after 30 seconds, when the Worker is stopped).
-- **Columns**: the plan's details, then the preview.
-  - Details: Name (starts as the file name without its extension, cut to 120 characters), Date (starts as tomorrow), Country (from the organization), Default city and Default province (inputs stop at 120, 100 and 60 characters), Sheet (only when the file has several), Separator (CSV only), and a "First row is a header" toggle (on; off names the columns "Column A", "Column B" and so on).
-  - Separator: a `SelectInput` preset to the one used: Comma, Semicolon, Tab, Vertical bar, or "None (one column)". A one-column file shows the last. When a `sep=` line names another character, the menu also lists it, as "Other (:)", and keeps it after the user picks another, so they can go back.
+- **File**: a drop area with "Choose file" and "CSV or Excel, up to 1,000 rows".
+  - States: idle; file held over the area; reading ("Reading deliveries.xlsx…", with "Change file"); refused, as an alert above the area, which stays usable. Messages: "Choose a .csv or .xlsx file", "This file is larger than 5 MB", "This file is too large. Save it as CSV." (D4), "Save the file as CSV UTF-8", "This file is empty", "Couldn't read this file" (also after 30 seconds, when the Worker is stopped).
+- **Columns**: a card with the plan's details, a card with the file and its preview, and a bar with Import that stays at the bottom.
+  - Details: Name (starts as the file name without its extension, cut to 120 characters), Date (starts as tomorrow), Country (from the organization), Default city and Default province (inputs stop at 120, 100 and 60 characters). Choosing another file keeps a typed name, the date, the country and the defaults.
+  - File: its name and "Change file", then Sheet (only when the file has several), Separator (CSV only), and a "Header row" toggle (on; off names the columns "Column A", "Column B" and so on). Changing the sheet detects the roles again; the toggle keeps them.
+  - Separator: a `SelectInput` preset to the one used: Comma, Semicolon, Tab, Vertical bar, or "None". A one-column file shows the last. When a `sep=` line names another character, the menu also lists it, as "Other (:)", and keeps it after the user picks another, so they can go back.
     - Changing it parses the same bytes again in the Worker, with no upload, and replaces the preview, the roles (D10) and the counts. The rows shown go back to First 20. Name, Date, Country, the default city and province, and the header toggle stay as they were.
-    - While it parses, the menu shows the new choice, "Reading deliveries.csv…" replaces the counts and the preview, and Separator, the header toggle and Import are disabled. "Choose another file" still works and stops the Worker.
-    - If it fails or passes 30 seconds, the previous separator, roles and preview come back under an alert: "The file could not be read with that separator".
+    - While it parses, the menu shows the new choice, "Reading…" replaces the counts and the preview, and Separator, the header toggle and Import are disabled. "Change file" still works and stops the Worker.
+    - If it fails or passes 30 seconds, the previous separator, roles and preview come back under an alert: "Couldn't read the file with that separator".
     - A separator that gives too many rows or columns, or no Address column, only disables Import with its reason, so the user can pick another.
-  - Starting: Separator, Sheet and the header toggle are disabled from pressing Import until the import has started or failed. `useImport` sends the rows as they were when Import was pressed.
-  - Count line: "296 ready, 4 problems, 2 duplicates, 3 blank rows skipped".
-  - Preview table: a role menu on top of each column with the file's header under it; ignored columns are faded. A `Segmented` picks the rows: First 20, Problems (4), Duplicates (2). A Result column shows "Ready", the problem's reason, or "Same address as row 12". Changing a role, sheet, toggle or default updates counts and rows at once. Choosing a role that another column holds sets that other column to Ignore.
-  - Buttons: "Choose another file" and "Import 300 rows". Import is disabled with its reason beside it: "Pick the Address column", "This sheet has 1,240 rows. The limit is 1,000.", "This sheet has 104 columns. The limit is 100.", "No rows can be used", or "Enter a name".
-  - States: detected; one column; `sep=` with another character; reading again after a separator change; separator changed; separator failed; starting (Import shows progress); could not start, an alert "The import could not start" with the server's message (a lost connection, or 100 lists already) and Retry, keeping everything entered; no address column; over the row or column limit; all rows are problems; no City column and no default city (a warning: "No city column. Each address needs its city, or set a default city.").
-- **Saving**: `Progress` with "Saved 400 of 1,000 rows".
-  - States: saving; failed ("Saving stopped after 400 of 1,000 rows" with Retry and "Open the list as it is"); done, which opens the plan.
+  - Starting: every field, menu, toggle and button in both cards, and Import, is disabled from pressing Import until the import has started or failed. `useImport` sends the rows as they were when Import was pressed.
+  - Count: "296 ready", beside the row filter, which counts the problems and duplicates. Without an Address column, or over the row or column limit, the filter, the count and the Result column are all hidden.
+  - Preview table: a role menu on top of each column with the file's header under it; ignored columns are faded. A `Segmented` picks the rows: First 20, Problems (4), Duplicates (2). Row and Result are the first two columns. Result shows a check icon named "Ready", the problem's reason, or "Same address as row 13". Changing a role, sheet, toggle or default updates counts and rows at once. Choosing a role that another column holds sets that other column to Ignore.
+  - Import says "Import 300 rows". It is disabled with its reason beside it: "Pick the Address column", "1,240 rows. The limit is 1,000.", "104 columns. The limit is 100.", "No rows can be used", or "Enter a name".
+  - States: detected; one column; `sep=` with another character; reading again after a separator change; separator changed; separator failed; starting (Import shows progress); could not start, an alert with Retry that keeps everything entered: "Couldn't start the import" with "Check your connection and try again." for a lost connection, or the server's own message alone ("You have 100 lists. Delete an old one first."); no address column; over the row or column limit; all rows are problems; no City column and no default city (a warning: "No city column. Set a default city unless the addresses have one.").
+- **Saving**: `Progress` with "Saved 400 of 1,000".
+  - States: saving; failed ("Saving stopped at 400 of 1,000" with Retry and "Open list"); deleted ("This list was deleted" with "Go to bulk routes"); done, which opens the plan.
+  - Leaving: while rows are saving, following a link or going back opens a `Modal`, "Leave now?" with "400 of 1,000 rows are saved." and the buttons "Stay" and "Leave". Closing or reloading the tab shows the browser's own question. Saving goes on behind the dialog, and the dialog closes if saving finishes or stops. "Leave" sends no more chunks, so the list stays "Incomplete".
+  - It uses `useBlocker` with `withResolver` and `enableBeforeUnload`, as `settings.tsx` does. The check reads a ref that is cleared before the page opens the finished plan, so that navigation is never blocked. Nothing asks in any other state.
 
-**3. Plan** (`/bulk-routes/$planId`): title is the plan's name, subtitle its date, action Delete. A `Segmented` with counts filters the table: All (300), Problems (4), Duplicates (2). Columns: Row (the row in the user's file), Address (street and unit), City, Province, Postal code, Packages, Minutes, Notes, Status. Status is "Not located yet" until PR 2, a problem's reason, or "Same address as row 12". A problem row shows its original cells across the address columns. `ShowMore` loads 100 rows at a time.
+**3. Plan** (`/bulk-routes/$planId`): title is the plan's name, subtitle its date, action Delete. A `Segmented` with counts filters the table: All (300), Problems (4), Duplicates (2). Columns: Row (the row in the user's file), Status, Address (street and unit), City, Province, Postal code, Packages, Minutes, Notes. Status is a check icon named "Ready", a problem's reason, or "Same address as row 13", as in the preview. A problem row shows its original cells across the address columns. `ShowMore` loads 100 rows at a time.
 
-- States: loading; not found; error with Retry; populated; no rows in the filter ("No problems", "No duplicates"); incomplete, an alert above the table: "Import incomplete: 400 of 1,000 rows were saved. Delete this list and upload the file again."
+- States: loading ("Loading…"); not found, for a deleted, missing or another company's list ("List not found" with "Go to bulk routes"); error with Retry; populated; no rows in the filter ("No problems", "No duplicates"); incomplete, an alert above the table: "400 of 1,000 rows saved. Delete this list and upload the file again."
 
 Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bulk-routes.$planId.tsx`; components `BulkRouteList`, `ImportFile`, `ColumnPreview`, `StopsTable` in `src/components/bulk-routes/`; hooks `useParseFile` (the Worker, and the file's bytes for parsing again; each message sends a copy) and `useImport` (chunks, one at a time) in `src/integrations/bulk-routes/`.
 
@@ -217,25 +223,27 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 7. Workers, portal users, non-members and other organizations' staff can't list, read, add or delete anything (procedure tests and pgTAP).
 
 8. (#117) A CSV's preview shows the separator used, and an xlsx has no Separator control. When the guess is wrong, picking the right separator updates the columns, roles and counts without choosing the file again, and Import stores rows split that way. While the file is parsed again, Import can't be pressed.
+9. (Q14) Leaving while rows are saving asks first. "Stay" changes nothing, "Leave" sends no more chunks, and a finished import opens its list without asking.
 
 ## Commits
 
 1. `Refresh the bulk routing plan` (main agent): this file and the epic reference.
-2. `Add the bulk routes design boards` (main agent). It builds on the shared board setup in `docs/design/` (boards, `AppRail`, `AppHeader`, design system, runtime and tools) from PR #147, commit dc4c447. That commit is merged into this branch.
+2. `Add the bulk routes design boards` (main agent; done, approved 2026-12-21). It builds on the shared board setup in `docs/design/` (boards, `AppRail`, `AppHeader`, design system, runtime and tools) from PR #147, commit dc4c447. That commit is merged into this branch.
    - `docs/design/boards/BulkRoutes*.dc.html`, `BulkRoutesNew*.dc.html` and `BulkRoutesPlan*.dc.html`: one per screen and per state listed above, with `Phone` boards for each screen, following that folder's README. They are linked so the whole flow can be clicked, take a `theme`, and are placed in `canvas.json`. `AppRail` gains the "Bulk routes" entry. The Separator menu works on the board: changing it goes through reading to the new columns.
    - A shot of each in `docs/bulk-routes/shots/`, from `node docs/design/tools/shots.mjs docs/bulk-routes/shots BulkRoutes`.
    - `docs/bulk-routes/ui.md`: a spec section per board with purpose, route, who may use it, layout, states, interactions, and what each control sends or reads. For Separator: it sends nothing to the server.
    - `docs/design/decisions.md`: dated entries with Eric's reasons, including Q13, and the exception to principle 4: Import stays visible but disabled, with its reason.
    - Boards and shots use invented rows, never real streets.
-   - No explanatory sub-text in the UI. The same boards go to Eric as a Design artifact, and he reviews them before any code or migration (commit 3).
+   - No explanatory sub-text in the UI. The same boards are in a Design artifact for Eric.
 
 3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack once it holds this migration:
    `devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; supabase gen types --lang typescript --local --schema public > src/types/database.ts.tmp && mv src/types/database.ts.tmp src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
+   The local stack also holds `request_alerts`. If `src/types/database-pending.ts` is still there, delete it and its use in `database-client.ts`, because the generated file then has those types.
 4. `Parse and validate address files` (implementer): `package.json`, `pnpm-lock.yaml`, `src/lib/bulk-routes/*`, `src/lib/geo/address-key.ts`, unit tests. The PR records `pnpm audit`'s result.
-5. `Add bulk route procedures` (implementer): `bulk-routes.ts`, `router.ts`, the `upsert` line in the fake, procedure tests.
-6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests. `useParseFile` tests cover a late reply for an older request. `ColumnPreview` stories cover each Separator state: the preset, one column, a change that replaces hand-picked roles and keeps the other details, reading and starting with the controls disabled, failure returning to the previous preview, and no control for xlsx.
+5. `Add bulk route procedures` (implementer): `bulk-routes.ts`, `router.ts`, procedure tests.
+6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests. `useParseFile` tests cover a late reply for an older request. `ColumnPreview` stories cover each Separator state: the preset, one column, a change that replaces hand-picked roles and keeps the other details, reading and starting with the controls disabled, failure returning to the previous preview, and no control for xlsx. The saving stories cover asking before leaving: "Stay", "Leave", and finishing without a question.
 7. `Add the 300-row sample list` (main agent): `docs/bulk-routes/sample-300.csv`, generated. Real Calgary numbered streets and avenues with a quadrant, plausible house numbers, no names or phones, and a few deliberate problems (a blank street, a bad quantity, two duplicates).
-8. `Apply the bulk route plans migration` (main agent), **only after Eric's yes**: compare `list_migrations` with main plus this branch and open PRs, `apply_migration`, rename the file to the assigned version, run the advisors, `pnpm db:types`.
+8. `Apply the bulk route plans migration` (main agent), **only after Eric's yes**: compare `list_migrations` with main plus this branch and open PRs, check that `request_alerts` is already applied (otherwise `pnpm db:types` would drop its types), `apply_migration`, rename the file to the assigned version, run the advisors, `pnpm db:types`.
 9. `Record the bulk routes design` (main agent): shots from the running app beside the boards', `docs/bulk-routes/ui.md` brought in line with what was built, the design README row, status `implemented`, and this file moved to `docs/plans/archive/` with the links to and from it fixed.
 
 ## Unhappy paths
@@ -244,8 +252,10 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 - **Wrong separator guess**: the preview shows it, and the user picks another. Nothing is stored before Import.
 - **`create` fails**: the import doesn't start, and Retry sends it again. If only the reply was lost, the first plan stays in the list as an empty "Incomplete" one that can be deleted.
 - **A chunk fails** (network, server): saving stops at that chunk and offers Retry. Rows already saved stay, and a repeat adds nothing (D7).
-- **Tab closed while saving**: the plan shows as incomplete, with Delete. The browser no longer has the file, so it can't resume.
-- **Plan deleted elsewhere while saving**: the next chunk gets NOT_FOUND and the page says the list was deleted.
+- **Left or tab closed while saving**: the page asks first (Q14). After leaving, the plan shows as incomplete, with Delete. The browser no longer has the file, so it can't resume.
+- **Company switched while saving**: the page is keyed by the organization, as `requests.tsx` is, so the switch resets it and the list stays incomplete. The switcher isn't a navigation and asks nothing on any page today.
+- **Left while the import starts**: `create` may still finish, leaving an empty "Incomplete" list. No chunk is sent.
+- **Plan deleted elsewhere while saving**: the next chunk gets NOT_FOUND, and the page says "This list was deleted" with "Go to bulk routes".
 - **Two people create the 100th plan at once**: both can succeed, leaving 101. That is harmless, so no lock is added.
 - **Direct API writes**: grants, RLS, the checks and the unique key hold. Staff can skip `mapRow` this way, but only for their own organization's list.
 - **Signed out or role lost midway**: the procedure returns UNAUTHORIZED or FORBIDDEN, and saving stops with that message.
@@ -278,7 +288,7 @@ The Supabase variables are unset because the dev shell can export the hosted pro
 
 The Definition of done from the workflow, plus:
 
-- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; `separatorOf` on the cases below; `parseCsv` with a separator that overrides the guess, and with a `sep=` line (dropped, counted in `sourceRow`); `sourceRow`, `blankRows` and `width` with leading, inner and trailing blank rows and columns, the same table giving the same result as CSV and xlsx; a cell with a space at position 1,001; `headersOf`; and the size check, with crafted fixtures: a deflated entry declaring more than 25 MB, one stored entry declaring 0, and many stored entries declaring 0 on the same bytes.
+- **Unit tests**: every synonym and the two `address` rules; each problem reason and limit; code-point counting with astral characters; `packRow`; `duplicateKey` with and without a unit, and its length at the field limits with `İ` in every position; CSV and xlsx parsing, with xlsx fixtures from `write-excel-file/node`; `separatorOf` on the cases below; `parseCsv` with a separator that overrides the guess, and with a `sep=` line (dropped, counted in `sourceRow`); `sourceRow` and `width` with leading, inner and trailing blank rows and columns, the same table giving the same result as CSV and xlsx; a cell with a space at position 1,001; `headersOf`; and the size check, with crafted fixtures: a deflated entry declaring more than 25 MB, one stored entry declaring 0, and many stored entries declaring 0 on the same bytes.
 - **`separatorOf` fixtures**, 12 rows unless noted:
   - Semicolon: two columns with 1, 5 and 8 rows and a final newline; a blank line at line 5; 200 blank lines after the heading; commas in addresses and in notes; `Address, City;Packages`; no heading with `100 5 Ave SW, Calgary, AB;0`, with two and three columns; `Address;Packages` with one of the first ten rows missing its `;`.
   - Tab and `|`: the same no-heading and comma-in-heading files.

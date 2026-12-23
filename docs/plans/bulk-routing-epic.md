@@ -1,6 +1,6 @@
 # Design reference: bulk routing, parts 2 to 6 (epic #123)
 
-This is the shared design for the later parts of the bulk routing epic. It is not a plan and has no status. Each part gets its own plan from [\_template.md](_template.md), which restates what it builds, is audited, and then becomes the authority for it. A part that changes something here updates this file in the same commit. Part 1 is [bulk-routing.md](bulk-routing.md). Facts about main, npm and the solver config were checked on 2026-12-21.
+This is the shared design for the later parts of the bulk routing epic. It is not a plan and has no status. Each part gets its own plan from [\_template.md](_template.md), which restates what it builds, is audited, and then becomes the authority for it. A part that changes something here updates this file in the same commit. Part 1 is [bulk-routing.md](bulk-routing.md). Facts about npm and the solver config were checked on 2026-12-21, and about main on 2026-12-23.
 
 | PR  | Issue           | Ships                                                                                  | Branch                      |
 | --- | --------------- | -------------------------------------------------------------------------------------- | --------------------------- |
@@ -54,7 +54,7 @@ No provider call happens without a grant, and a failed reservation grants 0. Whe
 
 **Procedures.** `geocodeNext`; `retryFailed`; `fixStop` (address, packages, minutes, notes: validated by `mapRow`'s rules, geocoded in the same order for its one address, and written with its new location in one update, so an old location never stays on a new address); `pinStop` (`geocode_source = 'manual'`, which wins until the address changes).
 
-**Screens.** Progress ("412 of 1,000 located"), "Fix address" and "Place on map" per stop. The pin control is built on `MapView`.
+**Screens.** Progress ("412 of 1,000 located"), a status for stops that aren't located in place of part 1's check icon, "Fix address" and "Place on map" per stop. The pin control is built on `MapView`.
 
 **Accepted when** a 1,000-row plan geocodes with progress and no request over about 20 seconds; reopening resumes; one failing row stops nothing; approximate stops are flagged as `isLowConfidence` defines; a fixed or pinned stop becomes usable; a grant of 0 makes no provider call.
 
@@ -138,7 +138,7 @@ On the plan page: drivers needed, stops not served, latest finish, total driving
 
 ## Notes for later parts
 
-- **Reads over 1,000 rows**: PostgREST returns at most 1,000 (`max_rows` in `supabase/config.toml`), so runs read stops in pages of 500.
+- **Reads over 1,000 rows**: PostgREST returns at most 1,000 (`max_rows` in `supabase/config.toml`), so runs read stops with `allRows` (`src/integrations/trpc/paging.ts`), which pages by id. Order by `row_number` afterwards.
 - **Shared MapTiler account**: every organization uses the same keys, so 5,000 lookups a day bounds one organization and not the account. PR 2's ops note says to watch usage.
 - **Access**: every procedure uses `requireOrgPermission('manageJobs')`. When PR #142 lands, they move to its `routes.manage` key, and PR 3's runner uses the same key.
 - **Database messages**: run `pnpm db:messages` after any migration that raises an error; CI fails until its output is committed.
