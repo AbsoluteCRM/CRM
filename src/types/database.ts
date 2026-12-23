@@ -112,6 +112,136 @@ export type Database = {
           },
         ]
       }
+      bulk_route_plans: {
+        Row: {
+          country: string
+          created_at: string
+          created_by: string | null
+          id: string
+          mapping: NonNullable<Json>
+          name: string
+          organization_id: string
+          plan_date: string
+          row_total: number
+          source_headers: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          country: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          mapping: NonNullable<Json>
+          name: string
+          organization_id: string
+          plan_date: string
+          row_total: number
+          source_headers: string[]
+          updated_at?: string
+        }
+        Update: {
+          country?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          mapping?: NonNullable<Json>
+          name?: string
+          organization_id?: string
+          plan_date?: string
+          row_total?: number
+          source_headers?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'bulk_route_plans_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      bulk_route_stops: {
+        Row: {
+          address_key: string | null
+          address_line1: string | null
+          address_line2: string | null
+          city: string | null
+          created_at: string
+          id: string
+          invalid_reason: string | null
+          notes: string | null
+          organization_id: string
+          plan_id: string
+          postal_code: string | null
+          quantity: number
+          raw_values: string[]
+          region: string | null
+          row_number: number
+          service_minutes: number | null
+          source_row: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address_key?: string | null
+          address_line1?: string | null
+          address_line2?: string | null
+          city?: string | null
+          created_at?: string
+          id?: string
+          invalid_reason?: string | null
+          notes?: string | null
+          organization_id: string
+          plan_id: string
+          postal_code?: string | null
+          quantity?: number
+          raw_values: string[]
+          region?: string | null
+          row_number: number
+          service_minutes?: number | null
+          source_row: number
+          updated_at?: string
+        }
+        Update: {
+          address_key?: string | null
+          address_line1?: string | null
+          address_line2?: string | null
+          city?: string | null
+          created_at?: string
+          id?: string
+          invalid_reason?: string | null
+          notes?: string | null
+          organization_id?: string
+          plan_id?: string
+          postal_code?: string | null
+          quantity?: number
+          raw_values?: string[]
+          region?: string | null
+          row_number?: number
+          service_minutes?: number | null
+          source_row?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'bulk_route_stops_organization_id_plan_id_fkey'
+            columns: ['organization_id', 'plan_id']
+            isOneToOne: false
+            referencedRelation: 'bulk_route_plan_overview'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'bulk_route_stops_organization_id_plan_id_fkey'
+            columns: ['organization_id', 'plan_id']
+            isOneToOne: false
+            referencedRelation: 'bulk_route_plans'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       client_contacts: {
         Row: {
           client_id: string
@@ -3512,6 +3642,74 @@ export type Database = {
       }
     }
     Views: {
+      bulk_route_plan_overview: {
+        Row: {
+          country: string | null
+          created_at: string | null
+          created_by: string | null
+          duplicates: number | null
+          id: string | null
+          mapping: NonNullable<Json> | null
+          name: string | null
+          organization_id: string | null
+          plan_date: string | null
+          problems: number | null
+          row_total: number | null
+          source_headers: string[] | null
+          stored: number | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: 'bulk_route_plans_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      bulk_route_stop_rows: {
+        Row: {
+          address_key: string | null
+          address_line1: string | null
+          address_line2: string | null
+          city: string | null
+          created_at: string | null
+          duplicate_of_row: number | null
+          id: string | null
+          invalid_reason: string | null
+          notes: string | null
+          organization_id: string | null
+          plan_id: string | null
+          postal_code: string | null
+          quantity: number | null
+          raw_values: string[] | null
+          region: string | null
+          row_number: number | null
+          service_minutes: number | null
+          source_row: number | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: 'bulk_route_stops_organization_id_plan_id_fkey'
+            columns: ['organization_id', 'plan_id']
+            isOneToOne: false
+            referencedRelation: 'bulk_route_plan_overview'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'bulk_route_stops_organization_id_plan_id_fkey'
+            columns: ['organization_id', 'plan_id']
+            isOneToOne: false
+            referencedRelation: 'bulk_route_plans'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       labor_cost_report: {
         Row: {
           approved_at: string | null

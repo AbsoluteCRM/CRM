@@ -386,6 +386,37 @@ erDiagram
     service_areas |o--o{ properties : "covers (ST_Covers)"
 ```
 
+## Bulk routes
+
+```mermaid
+erDiagram
+    organizations ||--o{ bulk_route_plans : ""
+    bulk_route_plans {
+        uuid id PK
+        text name
+        date plan_date
+        text country
+        text_array source_headers
+        jsonb mapping
+        int row_total "1-1000"
+        uuid created_by FK "nullable"
+    }
+    bulk_route_stops {
+        uuid id PK
+        uuid plan_id FK
+        int row_number "unique per plan, 1-1000"
+        int source_row
+        text_array raw_values
+        text invalid_reason "null = usable"
+        text address_line1
+        text address_key "same address, same key"
+        int quantity
+        int service_minutes
+    }
+
+    bulk_route_plans ||--o{ bulk_route_stops : lists
+```
+
 ## Saved route deployments
 
 ```mermaid

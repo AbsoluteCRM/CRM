@@ -26,4 +26,5 @@ rewrite history.
 | 0018 | [pgTAP tests run on a disposable local database](0018-local-database-tests.md)                                       | Accepted            |
 | 0019 | [Flatten the migrations a second time, before launch](0019-second-flatten.md)                                        | Accepted            |
 | 0020 | [Service-role RPCs behind staff procedures](0020-service-role-rpcs-behind-staff-procedures.md)                       | Accepted 2026-12-21 |
+| 0021 | [Bulk route plans are standalone lists, parsed in the browser](0021-bulk-route-plans.md)                             | Accepted            |
 | 0022 | [Request alerts: a polling sender](0022-request-alerts.md)                                                           | Accepted            |
