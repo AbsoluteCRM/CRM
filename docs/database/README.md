@@ -81,6 +81,8 @@ These rules apply to every table unless its reference doc says otherwise.
   [ADR 0004](decisions/0004-money-integer-cents.md).
 - **Time**: all instants are `timestamptz`. Calendar days (a visit's day, a
   route's day) are `date`, interpreted in `organizations.timezone`.
+  Wall times become instants through the database's own zone data, so a change
+  in a zone's rules needs a Postgres upgrade and a check of stored rows.
 - **Soft delete**: only `clients`, `properties`, `services`, and `crews` get
   `archived_at timestamptz`, because historical documents reference them.
   Other rows are hard-deleted or moved to a terminal status.

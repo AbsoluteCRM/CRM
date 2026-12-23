@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `alberta-time` / `fix/alberta-time`
 - **Tier**: full (live customer data)
-- **Status**: approved (Eric, 2026-12-23, after the fifth audit)
+- **Status**: implemented
 - **Confidence**: 95%, because Eric settled both choices and the script ran on current migrations and demo data that a Postgres with the same old zone data wrote. Still assumed: the hosted facts below. `check` prints each one, and each can only stop the run, not change what it does.
 
 ## Original request
@@ -135,7 +135,7 @@ A stop that Jobs' "Optimize route" timed is right or an hour late, depending on 
 
 ### Script
 
-[`scripts/alberta-time-repair.sql`](../../scripts/alberta-time-repair.sql).
+[`scripts/alberta-time-repair.sql`](../../../scripts/alberta-time-repair.sql).
 
 ### Correct a listed stop
 
@@ -353,7 +353,7 @@ It must print `success success success`. If it still says `running` after 25 min
 
 ## Verification
 
-Done while planning, on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 34 of ours, `supabase/seed.sql` and about 90 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the repair script and the stop correction above, each sent as one query string.
+Done on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 34 of ours, `supabase/seed.sql` and about 90 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the repair script and the stop correction above, each sent as one query string.
 
 - `check` changes nothing and gives the same classes on both versions and after both moves. Nothing in Toronto, Regina, Denver or Vancouver is classed.
 - `repair` changed 3,320 rows (1,520 visits, 319 routes, 1,481 stops) in under a second. Against a full snapshot, only their time columns differ, by one hour; all other tables are unchanged; every repaired visit reads its job's time.
@@ -371,11 +371,11 @@ Done while planning, on throwaway containers. The old rows were written on `supa
 - Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, run through `pnpm dlx`, using a database URL in place of `--remote`. devenv's CLI 2.111.0 dumped the same data from an empty folder. The restore above loaded it into a new 17.6.1.156 and a new 17.12.0.006, each with the same real Auth and Storage migrations, then ours. Row counts and checksums match for every table in `public`, `private`, `auth`, `storage` and the migration history, except the run times in Storage's own migration log. So do grants, triggers, cron jobs and storage policies. With the delete before the `SET`, the restore stops with nothing loaded.
 - The pgTAP assertion is true on 17.12.0.006 and false on 17.6.1.156.
 - The verify command passes on this branch as written.
-- The clock check prints 7:00 with the Node that `devenv.lock`'s nixpkgs builds, and 8:00 when it is pointed at the pinned zone files, whose hash matches the devenv block. The devenv change itself and the new Node test passed on an earlier `main`.
+- The clock check prints 7:00 with the Node that `devenv.lock`'s nixpkgs builds, and 8:00 when it is pointed at the pinned zone files, whose hash matches the devenv block. After the change, the real `devenv shell` (devenv 2.3.1, from the locked inputs) sets the path and prints 8:00. The zone files were already in its store, so their download through `fetchFromGitHub` is untested.
 
-Not tested, because it needs the hosted project or Eric's computer: which rules Node has there; whether `pnpm dlx supabase@3.6.0` starts on NixOS; `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
+Also not tested, because it needs the hosted project or Eric's computer: which rules Node has there; whether `pnpm dlx supabase@3.6.0` starts on NixOS; `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
 
-Still to do in the build: the verify command with the new tests and devenv change, then the hosted run after the merge.
+The 17 harness tests passed again on the committed script. Still to do: the hosted run after the merge.
 
 ## Scope-change log
 
