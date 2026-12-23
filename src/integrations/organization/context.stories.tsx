@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
-import { expect, mocked, waitFor } from 'storybook/test'
+import { expect, fn, mocked, waitFor } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { OrganizationProvider, useOrganization } from './context'
@@ -391,5 +391,146 @@ export const SetActiveIgnoresUnknown: Story = {
     await settled(canvasElement)
     await expect(now().organization?.id).toBe('b')
     await expect(window.localStorage.getItem(SAVED)).toBe('b')
+  },
+}
+
+/** Signs u1 into companies a and b, then asks for b with a hold set. */
+async function holding() {
+  await ready('a', 'b')
+  const hold = fn<(proceed: () => void) => void>()
+  const release = now().holdSwitch(hold)
+  now().setActiveOrganization('b')
+  await expect(hold).toHaveBeenCalledOnce()
+  return { hold, release, proceed: hold.mock.calls[0][0] }
+}
+
+export const HeldSwitchWaits: Story = {
+  play: async ({ canvasElement }) => {
+    const { proceed } = await holding()
+    await settled(canvasElement)
+    await expect(now().organization?.id).toBe('a')
+    await expect(window.localStorage.getItem(SAVED)).toBeNull()
+    proceed()
+    await waitFor(() => expect(now().organization?.id).toBe('b'))
+    await expect(window.localStorage.getItem(SAVED)).toBe('b')
+  },
+}
+
+export const HoldSkipsCurrentAndUnknown: Story = {
+  play: async () => {
+    await ready('a', 'b')
+    const hold = fn()
+    now().holdSwitch(hold)
+    now().setActiveOrganization('a')
+    now().setActiveOrganization('unknown')
+    await expect(hold).not.toHaveBeenCalled()
+    await expect(now().organization?.id).toBe('a')
+    await expect(window.localStorage.getItem(SAVED)).toBe('a')
+  },
+}
+
+export const ReleasedHold: Story = {
+  play: async () => {
+    await ready('a', 'b')
+    const hold = fn()
+    now().holdSwitch(hold)()
+    now().setActiveOrganization('b')
+    await waitFor(() => expect(now().organization?.id).toBe('b'))
+    await expect(hold).not.toHaveBeenCalled()
+  },
+}
+
+export const StaleReleaseKeepsNewerHold: Story = {
+  play: async () => {
+    await ready('a', 'b')
+    const older = fn()
+    const newer = fn()
+    const releaseOlder = now().holdSwitch(older)
+    now().holdSwitch(newer)
+    releaseOlder()
+    now().setActiveOrganization('b')
+    await expect(older).not.toHaveBeenCalled()
+    await expect(newer).toHaveBeenCalledOnce()
+    await expect(now().organization?.id).toBe('a')
+  },
+}
+
+export const ProceedAfterSignOut: Story = {
+  play: async ({ canvasElement }) => {
+    const { proceed } = await holding()
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().organization).toBeNull())
+    proceed()
+    await settled(canvasElement)
+    await expect(now().organization).toBeNull()
+    await expect(window.localStorage.getItem(SAVED)).toBeNull()
+  },
+}
+
+export const ProceedAfterUserChange: Story = {
+  play: async ({ canvasElement }) => {
+    const { proceed } = await holding()
+    await signIn('u2')
+    await loads(2)
+    fake.loads[1].resolve(rows('a', 'b'))
+    await waitFor(() => expect(now().organization?.id).toBe('a'))
+    proceed()
+    await settled(canvasElement)
+    await expect(now().organization?.id).toBe('a')
+    await expect(window.localStorage.getItem(SAVED)).toBeNull()
+  },
+}
+
+export const ProceedForCompanyGone: Story = {
+  play: async ({ canvasElement }) => {
+    const { proceed } = await holding()
+    await forbidden()
+    await loads(2)
+    fake.loads[1].resolve(rows('a'))
+    await waitFor(() => expect(now().organizations).toHaveLength(1))
+    proceed()
+    await settled(canvasElement)
+    await expect(now().organization?.id).toBe('a')
+    await expect(window.localStorage.getItem(SAVED)).toBeNull()
+  },
+}
+
+export const HoldDoesNotStopSignOut: Story = {
+  play: async () => {
+    await ready('a', 'b')
+    const hold = fn()
+    now().holdSwitch(hold)
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().organization).toBeNull())
+    await expect(hold).not.toHaveBeenCalled()
+  },
+}
+
+export const HoldDoesNotStopLostMembership: Story = {
+  play: async () => {
+    await ready('a', 'b')
+    const hold = fn()
+    now().holdSwitch(hold)
+    await forbidden()
+    await loads(2)
+    fake.loads[1].resolve(rows('b'))
+    await waitFor(() => expect(now().organization?.id).toBe('b'))
+    await expect(hold).not.toHaveBeenCalled()
+  },
+}
+
+export const HoldDoesNotStopReloadAndSelect: Story = {
+  play: async () => {
+    await ready('a')
+    const hold = fn()
+    now().holdSwitch(hold)
+    const reload = now().reloadAndSelectOrganization('b')
+    await loads(2)
+    fake.loads[1].resolve(rows('a', 'b'))
+    await answerUserCheck('u1')
+    await reload
+    await waitFor(() => expect(now().organization?.id).toBe('b'))
+    await expect(window.localStorage.getItem(SAVED)).toBe('b')
+    await expect(hold).not.toHaveBeenCalled()
   },
 }
