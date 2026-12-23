@@ -314,7 +314,7 @@ Signing out opened the home page or the sign-in page, whichever won. Eric
 chose the sign-in page. When the server can't be reached, it says "Signed out
 on this device. We couldn't reach the server, so other devices may still be
 signed in.", because "Could not sign out. Try again." was untrue. See
-[Sign in](../team/ui.md#sign-in) and the [plan](../plans/session-races.md).
+[Sign in](../team/ui.md#sign-in) and the [plan](../plans/archive/session-races.md).
 
 Agent defaults, which Eric can change:
 

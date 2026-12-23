@@ -2,9 +2,9 @@
 
 - **Slug / branch**: `session-races` / `fix/session-races`
 - **Tier**: full (auth and organization context, both security-gated)
-- **Status**: draft
+- **Status**: implemented (2026-12-23; Eric waived the re-audit of the last fix)
 - **Confidence**: 95%. The bugs, fixes, landing page and message rest on user
-  decisions. Everything below runs in the prototype on this branch. D2, D4 and D6
+  decisions. Everything below is built. D2, D4 and D6
   are agent defaults the user can veto.
 
 ## Original request
@@ -158,10 +158,7 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 
 ## Commits
 
-The prototype commits on this branch are kept and are the build: B1 to B4, their stories, the decision entry and the screen record. What is left:
-
-1. Fixes the reviews ask for (implementer)
-2. `Archive the session races plan` (main agent, after the reviews pass): status `implemented`, file moved to `docs/plans/archive/`
+The prototype commits on this branch were kept and are the build: B1 to B4, their stories, the decision entry and the screen record. The last commit archives this plan.
 
 ## Unhappy paths
 
@@ -211,4 +208,4 @@ On NixOS, set `PLAYWRIGHT_LIBS` to the library folders Chromium needs. Leave it 
 
 ## Scope-change log
 
-_None._
+- **2026-12-23**: the third audit found that a tab already on `/sign-in` kept its `redirect` after Sign out in another tab. Fixed under D6. Eric waived a fourth audit and sent the work to code review.
