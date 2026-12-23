@@ -64,6 +64,11 @@ values ((select id from _ids where key = 'org'), (select id from _ids where key 
 insert into public.route_stops (organization_id, route_id, visit_id, sequence)
 values ((select id from _ids where key = 'org'), (select id from _ids where key = 'route'), (select id from _ids where key = 'visit'), 1);
 
+-- Alberta stays at UTC-6 in winter: fails on a Postgres with old zone data ---------------
+insert into _tap (line) select is(
+  lower(private.visit_window('2027-01-12', '08:00', 120, 'America/Edmonton')), '2027-01-12 14:00Z'::timestamptz,
+  'an 08:00 winter visit in Alberta starts at 14:00 UTC');
+
 -- Office staff can generate and reset visits with their own session -------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true),
        set_config('role', 'authenticated', true);

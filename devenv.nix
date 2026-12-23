@@ -1,5 +1,17 @@
 { pkgs, ... }:
+let
+  # nixpkgs' ICU carries 2026a, from before Alberta stopped changing its clocks.
+  icuTimeZones = pkgs.fetchFromGitHub {
+    owner = "unicode-org";
+    repo = "icu-data";
+    rev = "6eac2f4d349d9f4a0825103bb41845d8e5ab7add";
+    sparseCheckout = [ "tzdata/icunew/2026f/44/le" ];
+    hash = "sha256-1esVALL252zQSFlQfl3HJLp4OCkA0paMsKUhObrGpVM=";
+  };
+in
 {
+  env.ICU_TIMEZONE_FILES_DIR = "${icuTimeZones}/tzdata/icunew/2026f/44/le";
+
   packages = [
     pkgs.git-lfs
     pkgs.supabase-cli
