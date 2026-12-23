@@ -145,7 +145,7 @@ describe('mapRow', () => {
     )
   })
 
-  it.each(['-1', '1.5', 'two', '10001', '1e3', '1,000'])(
+  it.each(['-1', '1.5', '2.5', '2.01', '.0', 'two', '10001', '1e3', '1,000'])(
     'refuses %s packages',
     (quantity) => {
       expect(reason(map({ quantity }))).toBe(
@@ -157,6 +157,8 @@ describe('mapRow', () => {
   it.each([
     ['0', 0],
     ['10000', 10000],
+    ['2.0', 2],
+    ['2.00', 2],
   ])('takes %s packages', (quantity, expected) => {
     expect(stop(map({ quantity })).quantity).toBe(expected)
   })

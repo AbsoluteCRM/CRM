@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server'
 
 import { availabilityRouter } from './availability'
+import { bulkRoutesRouter } from './bulk-routes'
 import { clientsRouter } from './clients'
 import { propertiesRouter } from './properties'
 import { crewsRouter } from './crews'
@@ -55,6 +56,7 @@ export const trpcRouter = createTRPCRouter({
   weather: weatherRouter,
   teams: teamsRouter,
   availability: availabilityRouter,
+  bulkRoutes: bulkRoutesRouter,
   auth: authRouter,
   organization: organizationRouter,
   clients: clientsRouter,

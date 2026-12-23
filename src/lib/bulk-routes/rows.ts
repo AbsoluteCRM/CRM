@@ -76,7 +76,8 @@ export function mapRow(
 
     const packages = read('quantity').value
     const quantity = packages === '' ? 1 : Number(packages)
-    if (!/^\d*$/.test(packages) || quantity > 10_000)
+    // "2.00" is a whole number too, as a spreadsheet may write it.
+    if (!/^(\d+(\.0+)?)?$/.test(packages) || quantity > 10_000)
       throw new Problem('Packages must be a whole number from 0 to 10,000')
 
     const minutes = read('service_minutes').value
