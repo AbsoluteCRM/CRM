@@ -1908,6 +1908,64 @@ export type Database = {
           },
         ]
       }
+      request_alert_attempts: {
+        Row: {
+          attempted_at: string
+          failed: boolean
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          failed?: boolean
+          id?: string
+          user_id: string
+        }
+        Update: {
+          attempted_at?: string
+          failed?: boolean
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      request_alert_opt_ins: {
+        Row: {
+          alerted_through: string
+          created_at: string
+          last_attempt_at: string | null
+          member_id: string
+          organization_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alerted_through?: string
+          created_at?: string
+          last_attempt_at?: string | null
+          member_id: string
+          organization_id: string
+          user_id: string
+        }
+        Update: {
+          alerted_through?: string
+          created_at?: string
+          last_attempt_at?: string | null
+          member_id?: string
+          organization_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'request_alert_opt_ins_organization_id_member_id_fkey'
+            columns: ['organization_id', 'member_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       request_items: {
         Row: {
           organization_id: string
@@ -3557,6 +3615,23 @@ export type Database = {
           p_route_id: string
         }
         Returns: string
+      }
+      claim_request_alert: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          alerted_through: string
+          attempt_id: string
+          company_name: string
+          email: string
+          member_id: string
+          organization_id: string
+          request_count: number
+          request_id: string
+          service_names: string[]
+          submitted_at: string
+          time_zone: string
+          user_id: string
+        }[]
       }
       clear_time_off: {
         Args: { p_end: string; p_member_id: string; p_start: string }
