@@ -10,6 +10,8 @@ import { useAuth } from '#/integrations/auth/context'
 export const Route = createFileRoute('/sign-in')({
   head: () => ({ meta: [{ title: 'Sign in · AbsoluteCRM' }] }),
   component: SignInPage,
+  // In the main bundle, so signing out offline can still show this page.
+  codeSplitGroupings: [],
 })
 
 function SignInPage() {
