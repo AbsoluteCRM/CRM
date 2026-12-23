@@ -54,6 +54,7 @@ default.
 | `member_id`       | `uuid`        | no   |         |                                                                   |
 | `user_id`         | `uuid`        | no   |         | FK to `auth.users`, cascade. Indexed                              |
 | `alerted_through` | `timestamptz` | no   | `now()` | How far this person has been told. Only the sender moves it       |
+| `last_attempt_at` | `timestamptz` | yes  |         | When this company last had this person's turn, sent or not        |
 | `created_at`      | `timestamptz` | no   | `now()` |                                                                   |
 
 The primary key is `(organization_id, member_id, user_id)`. `user_id` keeps the
@@ -98,7 +99,8 @@ an attempt for every row it returns. A person is due when:
 - their last attempt was more than 10 minutes 30 seconds ago, and fewer than 24
   attempts not marked `failed` are in the last 24 hours 30 seconds.
 
-The company that has waited longest goes first. A claim that runs while another
+For someone in several companies, the one tried least recently goes first, then
+the one that has waited longest. A claim that runs while another
 holds the advisory lock returns nothing.
 
 `get_portal` and `submit_request` are `security invoker`, have an empty `search_path`, and are executable by

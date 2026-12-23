@@ -13,6 +13,8 @@ create table public.request_alert_opt_ins (
   user_id uuid not null references auth.users (id) on delete cascade,
   -- How far this person has been told.
   alerted_through timestamptz not null default now(),
+  -- When this company last had this person's turn, sent or not.
+  last_attempt_at timestamptz,
   created_at timestamptz not null default now(),
   primary key (organization_id, member_id, user_id),
   foreign key (organization_id, member_id)
@@ -137,7 +139,8 @@ begin
       where a.user_id = u.id and not a.failed
         and a.attempted_at > v_now - interval '24 hours 30 seconds'
     ) < 24
-  order by w.oldest, m.id
+  -- Turns, so a company whose emails keep failing can't hold back the others.
+  order by i.last_attempt_at nulls first, w.oldest, m.id
   limit 1;
   if not found then
     return;
@@ -150,6 +153,11 @@ begin
   insert into public.request_alert_attempts (user_id, attempted_at)
   values (v_due.user_id, v_now)
   returning id into v_attempt;
+
+  update public.request_alert_opt_ins i
+  set last_attempt_at = v_now
+  where i.organization_id = v_due.organization_id
+    and i.member_id = v_due.member_id and i.user_id = v_due.user_id;
 
   return query
   select v_attempt, v_due.organization_id, v_due.member_id, v_due.user_id,

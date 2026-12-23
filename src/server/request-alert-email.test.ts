@@ -75,6 +75,17 @@ describe('requestAlertMessage', () => {
     expect(message.html).toContain('&quot;&amp;&#39;&lt;i&gt;')
   })
 
+  it.each(['Factory', 'posix/America/Edmonton'])(
+    'reads in UTC when Node rejects the time zone %s',
+    (time_zone) => {
+      const message = requestAlertMessage(
+        { ...alert, time_zone },
+        config.origin,
+      )
+      expect(message.text).toContain('Submitted Jul 21, 2026, 9:15 p.m. UTC')
+    },
+  )
+
   it('uses nothing about the customer', () => {
     const customer = {
       contact_name: 'Maya Lindqvist',

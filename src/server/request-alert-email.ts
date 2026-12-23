@@ -37,6 +37,21 @@ function oneLine(value: string, max: number) {
     .join('')
 }
 
+/** Postgres accepts time zone names that Node rejects; those read in UTC. */
+function submittedAt(iso: string, timeZone: string) {
+  const format = (zone: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: zone,
+    }).format(new Date(iso))
+  try {
+    return format(timeZone)
+  } catch {
+    return `${format('UTC')} UTC`
+  }
+}
+
 export function requestAlertMessage(alert: RequestAlert, origin: string) {
   const company = oneLine(alert.company_name, 80)
   const count = alert.request_count
@@ -46,11 +61,7 @@ export function requestAlertMessage(alert: RequestAlert, origin: string) {
   const names = alert.service_names.map((name) => oneLine(name, 60))
   const more = names.length > 3 ? ` +${names.length - 3} more` : ''
   const services = `${several ? 'Latest: ' : ''}${names.slice(0, 3).join(', ')}${more}`
-  const submitted = new Intl.DateTimeFormat('en-CA', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: alert.time_zone,
-  }).format(new Date(alert.submitted_at))
+  const submitted = submittedAt(alert.submitted_at, alert.time_zone)
   const button = several ? 'Open the latest request' : 'Open the request'
 
   const offUrl = new URL('/requests', origin)

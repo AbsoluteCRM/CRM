@@ -114,6 +114,11 @@ insert into _tap (line) select ok(
   not has_column_privilege('authenticated', 'public.request_alert_opt_ins', 'alerted_through', 'insert')
   and not has_column_privilege('authenticated', 'public.request_alert_opt_ins', 'alerted_through', 'update'),
   'staff can''t write alerted_through');
+insert into _tap (line) select ok(
+  not has_column_privilege(r, 'public.request_alert_opt_ins', 'last_attempt_at', p),
+  r || ' can''t ' || p || ' last_attempt_at')
+from (values ('anon'), ('authenticated'), ('service_role')) a(r),
+  (values ('insert'), ('update')) b(p);
 
 -- Opt-in per role -----------------------------------------------------------------
 select pg_temp.act('owner');
@@ -284,7 +289,7 @@ update public.request_alert_opt_ins set alerted_through = now() - interval '31 d
 where user_id = pg_temp.id('owner');
 insert into _tap (line) select is(pg_temp.claim(), 0, 'switching off and on keeps the gap');
 
--- One person in two companies: one limit, oldest waiting first ------------------
+-- One person in two companies: one limit, in turns ------------------
 update public.organization_members set status = 'active' where id = pg_temp.id('dispatcher-a');
 update public.organizations set settings = '{"request_alerts": {"enabled": true}}'
 where id = pg_temp.id('b');
@@ -302,6 +307,16 @@ insert into _tap (line) select results_eq(
   $$values ('PgTap RA B', 1, pg_temp.id('b-new'), array['Plowing'])$$,
   'the company that has waited longest goes first, with only its requests');
 insert into _tap (line) select is(pg_temp.claim(), 0, 'the other company waits out the same gap');
+
+-- B's email never goes out, so its request stays the oldest
+update public.request_alert_attempts set attempted_at = clock_timestamp() - interval '11 minutes';
+insert into _tap (line) select is(pg_temp.claim(), 1, 'the person is claimed again after the gap');
+insert into _tap (line) select is((select company_name from _claim), 'PgTap RA A',
+  'a company whose emails keep failing doesn''t hold back the other');
+update public.request_alert_attempts set attempted_at = clock_timestamp() - interval '11 minutes';
+insert into _tap (line) select is(pg_temp.claim(), 1, 'and they are claimed once more');
+insert into _tap (line) select is((select company_name from _claim), 'PgTap RA B',
+  'then the first company gets another turn');
 
 -- Demotion, removal, deleted login ----------------------------------------------
 delete from public.request_alert_attempts;

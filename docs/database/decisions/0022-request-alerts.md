@@ -25,6 +25,9 @@ job library or email SDK.
 - **Progress is per person**, as `alerted_through` on the opt-in. It moves only
   after Resend accepts the email, so a failed or unknown send is covered by a
   later one.
+- **Companies take turns.** For someone in several companies, the one tried
+  least recently goes first, so one whose emails keep failing can't hold back
+  the others.
 - **Failures are classed.** A send known not to have happened is marked
   `failed` and doesn't use up one of the 24. An unknown outcome does, because
   the email may have arrived.

@@ -44,7 +44,8 @@ EC2, Azure). 1 vCPU and 2 GB RAM is enough. Open ports 22, 80 and 443.
    `REQUEST_ALERTS_SENDER=1` makes the server email staff about new online
    requests ([ADR 0022](database/decisions/0022-request-alerts.md)). Add it only
    after "Confirm email" is on in Supabase Auth, and only on the production
-   server.
+   server. Accounts made while it was off count as confirmed without proof, so
+   check those addresses first.
 
 4. Point the domain's DNS A record at the server's IP.
 5. In Supabase, add the site URL and redirect URLs (Authentication > URL

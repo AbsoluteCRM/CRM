@@ -88,7 +88,8 @@ Migration `request_alerts` only adds objects, so it is safe before the merge.
   `organization_members (organization_id, id)` on delete cascade), `user_id` (FK
   to `auth.users` on delete cascade, indexed), all three the primary key;
   `alerted_through timestamptz not null default now()` (how far this person has
-  been told); `created_at`.
+  been told); `last_attempt_at timestamptz` (when this company last had this
+  person's turn, sent or not); `created_at`.
 - `user_id` keeps the opt-in with the person: a deleted login empties
   `organization_members.user_id`, and `accept_invitation` can link a new one.
 - `revoke all` from `anon`, `authenticated` and `service_role`. Then `select`,
@@ -122,7 +123,8 @@ request's id, `submitted_at` and service names in cart order, and the new
    slow send, so two emails are never less than 10 minutes apart. So do the 30
    seconds on the daily window.
 4. Delete attempts older than that same window (sooner, and another person's
-   claim could free a place early), insert this one, return the row.
+   claim could free a place early), insert this one, set the opt-in's
+   `last_attempt_at`, return the row.
 
 ```sql
 from public.request_alert_opt_ins i
@@ -144,7 +146,7 @@ where w.waiting > 0
     where a.user_id = u.id and a.attempted_at > v_now - interval '10 minutes 30 seconds')
   and (select count(*) from public.request_alert_attempts a
     where a.user_id = u.id and not a.failed and a.attempted_at > v_now - interval '24 hours 30 seconds') < 24
-order by w.oldest, m.id limit 1
+order by i.last_attempt_at nulls first, w.oldest, m.id limit 1
 ```
 
 ### Sender
@@ -174,7 +176,8 @@ order by w.oldest, m.id limit 1
   `startRequestAlerts()` at boot, before the first request, registered with
   `plugins` in the `nitro()` call in `vite.config.ts`.
 - **`src/server/request-alert-email.ts`** (new): the message and one `fetch` to
-  Resend with a 10-second timeout and no retry. `escapeHtml` is exported from
+  Resend with a 10-second timeout and no retry. A time zone Postgres accepts but
+  Node rejects reads in UTC. `escapeHtml` is exported from
   `src/server/quote-email.ts` and reused. Names lose line breaks and are cut
   (company 80, service 60). For several requests:
 
@@ -247,8 +250,9 @@ saves at once, like the switch above it, and a save also invalidates
 
 `safeRedirectPath` (new, `src/lib/safe-redirect.ts`) accepts only a string of at
 most 2,048 characters matching `^/[a-z][a-z-]*(\?[\w.~%=&+-]*)?$`: one path
-segment and an optional query, which covers every `_authed` route. #46 needs
-`/account/…` and extends it.
+segment and an optional query, which covers `/requests`. The nested
+`/route-builder/saved/<id>` falls back to `/dashboard`. #46 needs `/account/…`
+and extends it.
 
 ### Acceptance criteria
 

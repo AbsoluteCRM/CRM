@@ -29,6 +29,7 @@ export type PendingTables = {
     Row: {
       alerted_through: string
       created_at: string
+      last_attempt_at: string | null
       member_id: string
       organization_id: string
       user_id: string
@@ -36,6 +37,7 @@ export type PendingTables = {
     Insert: {
       alerted_through?: string
       created_at?: string
+      last_attempt_at?: string | null
       member_id: string
       organization_id: string
       user_id: string
@@ -43,6 +45,7 @@ export type PendingTables = {
     Update: {
       alerted_through?: string
       created_at?: string
+      last_attempt_at?: string | null
       member_id?: string
       organization_id?: string
       user_id?: string
