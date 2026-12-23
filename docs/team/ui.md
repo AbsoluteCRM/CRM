@@ -31,11 +31,32 @@ The acceptance screen uses the application's cream canvas and paper card, forest
 - Confirmation required: Check your email instructions retain the original invitation URL. After confirming, sign in and explicitly accept.
 - Authenticated: current email, Accept invitation, and Use another account (signs out while retaining the token).
 - Accepting: duplicate clicks disabled.
+- Signed out without reaching the server, after Use another account: "Signed out on this device. We couldn't reach the server, so other devices may still be signed in." under the form, until the next sign-in.
 - Invalid, expired, rotated, used or mismatched email: safe combined error with account-switch and request-new-invite recovery.
 - Already a member: explanation and Open dashboard link; no role mutation.
 - Joined successfully but opening failed: Retry opening team reloads/selects the accepted organization and navigates, without calling acceptance again.
 
 Success reloads memberships, selects the accepted team, invalidates caches, and opens `/dashboard`, including when the recipient previously had no memberships or belongs to other teams. Reload guards account switches and sign-out races.
+
+<img src="shots/accept-invite-server-unreachable.png" alt="The invitation page after signing out without reaching the server" width="620">
+
+<img src="shots/accept-invite-server-unreachable-phone.png" alt="The same page on a phone" width="260">
+
+## Sign in
+
+**Route**: public `/sign-in`. Every Sign out in the app and on the sign-in and sign-up pages lands here, without the last page in the address.
+
+**States**: loading, already signed in, form, sign-in failed, and:
+
+- Signed out without reaching the server: the same sentence, above the form, until the next sign-in or a reload.
+
+<img src="shots/sign-in-server-unreachable.png" alt="The sign-in page after signing out without reaching the server" width="620">
+
+<img src="shots/sign-in-server-unreachable-phone.png" alt="The same page on a phone" width="260">
+
+**Origin**: existing sign-in page and alert, without a separate mock. The shots are the production build with a stand-in for Supabase Auth.
+
+**Code**: [`sign-in.tsx`](../../src/routes/sign-in.tsx), [`_authed.tsx`](../../src/routes/_authed.tsx) and [`sign-out.ts`](../../src/integrations/auth/sign-out.ts).
 
 ## Confirmation callback
 
