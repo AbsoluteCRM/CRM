@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `saved-route-value` / `feat/saved-route-value`
 - **Tier**: full, schema through UI
-- **Status**: approved
+- **Status**: implemented
 - **Confidence**: 96%, with pricing, access, periods and persistence confirmed and scheduling and permissions verified in the repo.
 - **Plan-mode file**: `docs/plans/saved-route-value.md`
 
@@ -29,7 +29,7 @@ Let the contract owner estimate pre-tax revenue, try a subcontract offer and see
 
 ## Open questions
 
-None for implementation. Awaiting plan approval in chat.
+None for implementation. Approved in chat.
 
 ## Assumptions
 

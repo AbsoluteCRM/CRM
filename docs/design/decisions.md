@@ -269,3 +269,12 @@ by phone" so a false entry is visible to them. An approval from the network
 the link was sent from is worded as worth checking, not as proof. See the
 [quote screens](../quotes/ui.md) and the
 [plan](../plans/archive/quote-approval-guard.md).
+
+## 2026-12-23 · Compare subcontract offers on saved routes
+
+Owners and admins use live pre-tax estimates to decide what to offer for a
+route. A fixed monthly fee applies for any overlap with the service agreement,
+even in a month with no visits. Rate changes follow the route job and count
+changes follow that job and month. An offer belongs to the selected period
+so a seasonal amount never silently becomes a monthly commitment. Retained
+revenue excludes other costs. See the [Route Value plan](../plans/archive/saved-route-value.md).
