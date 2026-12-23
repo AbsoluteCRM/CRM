@@ -110,7 +110,7 @@ The existing no-access card.
     show 100 at a time.
   - **Import** starts the import. When it can't be used it stays in view,
     disabled, with the reason beside it.
-  - Leaving while rows are saving asks first.
+  - Leaving, or switching company, while rows are saving asks first.
 - **Data**: nothing is sent before **Import**: Sheet, Separator, the header
   switch and the column menus work in the browser. **Import** sends
   `bulkRoutes.create` with the name, date, country, headers, columns and row
@@ -156,13 +156,13 @@ The area stays usable. The messages are "Choose a .csv or .xlsx file", "This fil
 
 <img src="shots/bulk-routes-new-columns-phone-mock.png" alt="The details and the Import bar on a phone" width="260">
 
-Name starts as the file's name and Date as tomorrow. "296 ready" counts the rows that can be used; Problems and Duplicates have their own counts. A check icon, named "Ready", marks each usable row. Ignored columns are grey. Choosing another file keeps a name that was typed in, the date, the country and the defaults.
+Name starts as the file's name, Date as tomorrow in the company's time zone, and Country as the company's. "296 ready" counts the rows that can be used; Problems and Duplicates have their own counts. A check icon, named "Ready", marks each usable row. Ignored columns are grey. Choosing another file keeps a name that was typed in, the date, the country and the defaults.
 
 ### Problems (`BulkRoutesNewProblems`)
 
 <img src="shots/bulk-routes-new-problems-mock.png" alt="The four rows that can't be used, each with its reason" width="620">
 
-The Result column gives the reason. A default city fixes "City is missing" at once.
+The Result column gives the reason. An Excel error in a used column is one too: "Packages is #N/A". A default city fixes "City is missing" at once.
 
 ### Duplicates (`BulkRoutesNewDuplicates`)
 
@@ -284,7 +284,7 @@ Then the new list opens.
 
 <img src="shots/bulk-routes-new-leave-phone-mock.png" alt="The dialog at the bottom of a phone" width="260">
 
-Any link, and the browser's back button, opens it. Saving goes on behind it, and it closes if saving finishes or stops. **Stay**, the close button and a click outside close it. **Leave** stops saving and leaves the list incomplete. Closing the tab shows the browser's own question.
+Any link, the browser's back button, and choosing another company in the header open it. Saving goes on behind it. If saving finishes, the new list opens; if it stops, the dialog closes. **Stay**, the close button and a click outside close it. **Leave** stops saving, leaves the list incomplete, and goes to the page or company chosen. Signing out never asks. Closing the tab shows the browser's own question.
 
 ### Saving stopped (`BulkRoutesNewSaveFailed`, `BulkRoutesNewSaveFailedPhone`)
 

@@ -309,6 +309,9 @@ Eric's answers for [bulk routes, part 1](../plans/bulk-routing.md):
   for every file.
 - Duplicates are kept and flagged, and a list holds up to 1,000 stops.
 - Leaving while rows are saving asks first.
+- On 2026-12-23 Eric approved the "Leave now?" dialog and the check icon for ready
+  rows, and chose that switching company while rows are saving asks first too,
+  with the same dialog.
 - Words on screen are the fewest plain ones: no hints, no text that repeats a
   control, and an icon where it does the job. So the count says only how many
   rows are ready, and a check icon marks them.
