@@ -99,7 +99,7 @@ Security-gated paths touched: `supabase/migrations/**`, `src/integrations/trpc/*
 
 Migration `bulk_route_plans`, following the conventions in `docs/database/README.md`. No enums, no functions, and no triggers except the standard `set_updated_at` on both tables. Nothing it creates clashes with a name on main or in an open PR.
 
-- **Order**: main's newest migration is `20261223170110_route_value_coverage.sql`. The file's version must sort after it and after `request_alerts`, whose version changes from `20261221190000` when it is applied. It depends on nothing in either.
+- **Order**: the newest migrations are `20261223170110_route_value_coverage.sql` on main and `20261223203725_request_alerts.sql` from #147, both applied to the hosted project. This file's version must sort after both. It depends on nothing in either.
 - **Messages**: it raises no errors of its own, so `src/integrations/trpc/db-messages/messages.gen.ts` doesn't change. If that changes, run `pnpm db:messages` in the same commit.
 
 - **`bulk_route_plans`**: `id`, `organization_id` (FK `organizations`, cascade), `name text` (trimmed length 1 to 120), `plan_date date not null`, `country text not null` (`^[A-Z]{2}$`), `source_headers text[] not null` (1 to 100 items; `char_length(array_to_string(source_headers, ''))` up to 20,000), `mapping jsonb not null` (an object, up to 8,000 characters as text), `row_total integer not null` (1 to 1,000), `created_by uuid default auth.uid()` (FK `auth.users`, set null), `created_at`, `updated_at`. `unique (organization_id, id)`; indexes `(organization_id, created_at desc)` and `(created_by)`.
@@ -228,7 +228,7 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 ## Commits
 
 1. `Refresh the bulk routing plan` (main agent): this file and the epic reference.
-2. `Add the bulk routes design boards` (main agent; done, approved 2026-12-21). It builds on the shared board setup in `docs/design/` (boards, `AppRail`, `AppHeader`, design system, runtime and tools) from PR #147, commit dc4c447. That commit is merged into this branch.
+2. `Add the bulk routes design boards` (main agent; done, approved 2026-12-21). It builds on the shared board setup in `docs/design/` (boards, `AppRail`, `AppHeader`, design system, runtime and tools) from PR #147, which is merged into this branch.
    - `docs/design/boards/BulkRoutes*.dc.html`, `BulkRoutesNew*.dc.html` and `BulkRoutesPlan*.dc.html`: one per screen and per state listed above, with `Phone` boards for each screen, following that folder's README. They are linked so the whole flow can be clicked, take a `theme`, and are placed in `canvas.json`. `AppRail` gains the "Bulk routes" entry. The Separator menu works on the board: changing it goes through reading to the new columns.
    - A shot of each in `docs/bulk-routes/shots/`, from `node docs/design/tools/shots.mjs docs/bulk-routes/shots BulkRoutes`.
    - `docs/bulk-routes/ui.md`: a spec section per board with purpose, route, who may use it, layout, states, interactions, and what each control sends or reads. For Separator: it sends nothing to the server.
@@ -238,12 +238,11 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 
 3. `Add bulk route plan tables` (main agent): the migration file, pgTAP tests, `docs/database` with `rls.md` and the ADR, and types generated from the local stack once it holds this migration:
    `devenv shell -- bash -c 'export PATH="${SUPABASE_CLI_DIR:+$SUPABASE_CLI_DIR:}$PATH"; supabase gen types --lang typescript --local --schema public > src/types/database.ts.tmp && mv src/types/database.ts.tmp src/types/database.ts && pnpm exec prettier --write src/types/database.ts'`
-   The local stack also holds `request_alerts`. If `src/types/database-pending.ts` is still there, delete it and its use in `database-client.ts`, because the generated file then has those types.
 4. `Parse and validate address files` (implementer): `package.json`, `pnpm-lock.yaml`, `src/lib/bulk-routes/*`, `src/lib/geo/address-key.ts`, unit tests. The PR records `pnpm audit`'s result.
 5. `Add bulk route procedures` (implementer): `bulk-routes.ts`, `router.ts`, procedure tests.
 6. `Add the bulk routes pages` (implementer): routes, components, hooks, nav entry, stories with `play` tests. `useParseFile` tests cover a late reply for an older request. `ColumnPreview` stories cover each Separator state: the preset, one column, a change that replaces hand-picked roles and keeps the other details, reading and starting with the controls disabled, failure returning to the previous preview, and no control for xlsx. The saving stories cover asking before leaving: "Stay", "Leave", and finishing without a question.
 7. `Add the 300-row sample list` (main agent): `docs/bulk-routes/sample-300.csv`, generated. Real Calgary numbered streets and avenues with a quadrant, plausible house numbers, no names or phones, and a few deliberate problems (a blank street, a bad quantity, two duplicates).
-8. `Apply the bulk route plans migration` (main agent), **only after Eric's yes**: compare `list_migrations` with main plus this branch and open PRs, check that `request_alerts` is already applied (otherwise `pnpm db:types` would drop its types), `apply_migration`, rename the file to the assigned version, run the advisors, `pnpm db:types`.
+8. `Apply the bulk route plans migration` (main agent), **only after Eric's yes**: compare `list_migrations` with main plus this branch and open PRs, `apply_migration`, rename the file to the assigned version, run the advisors, `pnpm db:types`.
 9. `Record the bulk routes design` (main agent): shots from the running app beside the boards', `docs/bulk-routes/ui.md` brought in line with what was built, the design README row, status `implemented`, and this file moved to `docs/plans/archive/` with the links to and from it fixed.
 
 ## Unhappy paths
