@@ -6,7 +6,6 @@ import AuthShell, { AuthCard } from '#/components/auth/AuthShell'
 import PasswordInput from '#/components/auth/PasswordInput'
 import { Alert, Btn, Field, TextInput, btnClass } from '#/components/crm/ui'
 import { useAuth } from '#/integrations/auth/context'
-import { toast } from '#/lib/toast'
 
 export const Route = createFileRoute('/sign-up')({
   head: () => ({ meta: [{ title: 'Start your free trial · AbsoluteCRM' }] }),
@@ -63,7 +62,7 @@ function SignUpPage() {
               icon={LogOut}
               className="w-full"
               onClick={async () => {
-                await signOut().catch((e: Error) => toast(e.message, 'warning'))
+                await signOut()
                 navigate({ to: '/sign-in' })
               }}
             >

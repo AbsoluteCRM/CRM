@@ -6,7 +6,6 @@ import AuthShell, { AuthCard } from '#/components/auth/AuthShell'
 import PasswordInput from '#/components/auth/PasswordInput'
 import { Alert, Btn, Field, TextInput, btnClass } from '#/components/crm/ui'
 import { useAuth } from '#/integrations/auth/context'
-import { Toaster, toast } from '#/lib/toast'
 
 export const Route = createFileRoute('/sign-in')({
   head: () => ({ meta: [{ title: 'Sign in · AbsoluteCRM' }] }),
@@ -14,8 +13,14 @@ export const Route = createFileRoute('/sign-in')({
 })
 
 function SignInPage() {
-  const { user, isLoading, isAuthenticated, signInWithPassword, signOut } =
-    useAuth()
+  const {
+    user,
+    isLoading,
+    isAuthenticated,
+    signInWithPassword,
+    signOut,
+    signOutWarning,
+  } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
@@ -38,7 +43,6 @@ function SignInPage() {
 
   return (
     <AuthShell>
-      <Toaster />
       {isLoading ? (
         <p role="status" className="text-center text-sm text-(--ink-3)">
           Loading…
@@ -63,9 +67,7 @@ function SignInPage() {
               variant="ghost"
               icon={LogOut}
               className="w-full"
-              onClick={() => {
-                signOut().catch((e: Error) => toast(e.message, 'warning'))
-              }}
+              onClick={() => void signOut()}
             >
               Sign out
             </Btn>
@@ -88,6 +90,7 @@ function SignInPage() {
           }
         >
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {signOutWarning && <Alert title={signOutWarning} />}
             {error && (
               <Alert tone="danger" title="We couldn’t sign you in">
                 {error}

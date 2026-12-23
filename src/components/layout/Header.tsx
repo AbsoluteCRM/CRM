@@ -26,7 +26,7 @@ import { ROLE_LABEL } from '#/integrations/organization/permissions'
 import { useRole } from '#/integrations/organization/use-role'
 import { useTRPC } from '#/integrations/trpc/react'
 import { useOrgScope } from '#/integrations/organization/org-query'
-import { Toaster, toast } from '#/lib/toast'
+import { Toaster } from '#/lib/toast'
 import { fmtDate } from '#/components/crm/format'
 import AppThemeStyles from './AppTheme'
 import { searchResults } from './global-search'
@@ -418,7 +418,7 @@ export default function Header() {
                 className={menuItem}
                 onClick={() => {
                   close()
-                  signOut().catch((e: Error) => toast(e.message, 'warning'))
+                  void signOut()
                 }}
               >
                 <LogOut className="size-4 text-(--ink-3)" /> Sign out

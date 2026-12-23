@@ -1,6 +1,8 @@
+import { AuthRetryableFetchError } from '@supabase/supabase-js'
 import { expect, waitFor } from 'storybook/test'
 import type { AuthChangeEvent, User } from '@supabase/supabase-js'
 
+import { SESSION_COOKIE } from '#/integrations/auth/sign-out'
 import type { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
 type Listener = (event: AuthChangeEvent, session: unknown) => void
@@ -51,7 +53,7 @@ export function createFakeBrowserSupabase() {
   const listeners = new Set<Listener>()
   const users: Array<{ resolve: (answer: UserAnswer) => void }> = []
   const queries: Array<Query> = []
-  let signOutError: { message: string } | null = null
+  let signOutError: AuthRetryableFetchError | null = null
   let signIn: SignInAnswer = {
     data: { user: null, session: null },
     error: null,
@@ -68,6 +70,11 @@ export function createFakeBrowserSupabase() {
     return signIn
   }
 
+  const expiredOffline = () =>
+    document.cookie.includes(`${SESSION_COOKIE}=expired`)
+      ? new AuthRetryableFetchError('Failed to fetch', 0)
+      : null
+
   const client = {
     auth: {
       getUser: () => {
@@ -80,9 +87,16 @@ export function createFakeBrowserSupabase() {
         const unsubscribe = () => listeners.delete(listener)
         return { data: { subscription: { unsubscribe } } }
       },
-      // A failed sign-out still drops the local session (auth-js _signOut).
+      getSession: async () => {
+        await Promise.resolve()
+        return { data: { session: null }, error: expiredOffline() }
+      },
+      // A failed sign-out still drops the local session, unless the token had
+      // expired (auth-js _signOut).
       signOut: async () => {
         await Promise.resolve()
+        const expired = expiredOffline()
+        if (expired) return { error: expired }
         emit('SIGNED_OUT', null)
         return { error: signOutError }
       },
@@ -122,8 +136,16 @@ export function createFakeBrowserSupabase() {
     get loads() {
       return queries.filter((q) => q.calls.some((c) => c[1] === 'user_id'))
     },
-    failSignOut(message: string) {
-      signOutError = { message }
+    /** The server can't be reached; the token is still valid. */
+    failSignOut() {
+      signOutError = new AuthRetryableFetchError('Failed to fetch', 0)
+    },
+    /**
+     * The server can't be reached and the token has expired: signing out fails
+     * without an event for as long as the session cookie is there.
+     */
+    expireOffline() {
+      document.cookie = `${SESSION_COOKIE}=expired; Path=/`
     },
     answerSignInWith(answer: SignInAnswer) {
       signIn = answer

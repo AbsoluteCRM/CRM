@@ -202,14 +202,14 @@ export const SignOutFromMenu: Story = {
 export const SignOutFailureShows: Story = {
   play: async () => {
     await signedIn()
-    fake.failSignOut('Failed to fetch')
+    fake.expireOffline()
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     await userEvent.click(
       await screen.findByRole('button', { name: /sign out/i }),
     )
-    await expect(
-      await screen.findByText('Could not sign out. Try again.'),
-    ).toBeInTheDocument()
+    await expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
+    )
     await expect(router.state.location.pathname).toBe('/sign-in')
   },
 }

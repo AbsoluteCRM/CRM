@@ -127,13 +127,31 @@ export const SwitchUserClearsCache: Story = {
   },
 }
 
+const warning =
+  "Signed out on this device. We couldn't reach the server, so other devices may still be signed in."
+
 export const SignOutFails: Story = {
   play: async () => {
     await signedIn('u1')
-    fake.failSignOut('Failed to fetch')
-    await expect(now().signOut()).rejects.toThrow(
-      'Could not sign out. Try again.',
-    )
+    fake.failSignOut()
+    await now().signOut()
+    await waitFor(() => expect(now().signOutWarning).toBe(warning))
+    await expect(now().user).toBeNull()
+    fake.emit('SIGNED_IN', fakeUser('u1'))
+    await waitFor(() => expect(now().user?.id).toBe('u1'))
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().user).toBeNull())
+    await expect(now().signOutWarning).toBeNull()
+  },
+}
+
+export const SignOutFailsWithoutEvent: Story = {
+  play: async () => {
+    await signedIn('u1')
+    fake.expireOffline()
+    await now().signOut()
+    await waitFor(() => expect(now().signOutWarning).toBe(warning))
+    await expect(now().user).toBeNull()
   },
 }
 

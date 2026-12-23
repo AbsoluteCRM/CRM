@@ -9,6 +9,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { signOutOfDevice } from './sign-out'
 import { createUserChangeTracker } from './user-change'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
@@ -30,6 +31,8 @@ interface AuthContextValue {
     options?: { emailRedirectTo?: string },
   ) => Promise<AuthResult & { hasSession: boolean }>
   signOut: () => Promise<void>
+  /** Set after a sign-out that never reached the server, until a sign-in. */
+  signOutWarning: string | null
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -37,6 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [signOutWarning, setSignOutWarning] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const userChanges = useRef(0)
   const trackUser = useRef(
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function applyUser(next: User | null) {
       trackUser.current(next?.id ?? null)
       setUser(next)
+      if (next) setSignOutWarning(null)
       setIsLoading(false)
     }
 
@@ -101,12 +106,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       signOut: async () => {
-        const supabase = createSupabaseBrowserClient()
-        const { error } = await supabase.auth.signOut()
-        if (error) throw new Error('Could not sign out. Try again.')
+        const reached = await signOutOfDevice(createSupabaseBrowserClient())
+        if (!reached)
+          setSignOutWarning(
+            "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
+          )
       },
+      signOutWarning: user ? null : signOutWarning,
     }),
-    [user, isLoading],
+    [user, isLoading, signOutWarning],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>
