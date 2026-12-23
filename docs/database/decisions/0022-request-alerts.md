@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-12-21)
 - **Date**: 2026-12-21
-- **Plan**: [request-alerts.md](../../plans/request-alerts.md) (issue #45)
+- **Plan**: [request-alerts.md](../../plans/archive/request-alerts.md) (issue #45)
 
 ## Context
 

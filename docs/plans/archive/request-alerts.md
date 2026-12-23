@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `request-alerts` / `feat/request-alerts` (PR #147)
 - **Tier**: full (migration, RLS, trusted server code, tRPC, routes and UI)
-- **Status**: approved (2026-12-21, when Eric approved the design boards in
+- **Status**: implemented (approved 2026-12-21, when Eric approved the design boards in
   `docs/design/boards/`; the boards win over this plan's wording)
 - **Confidence**: 95%, because the behaviour rests on Eric's answers, and the
   boot plugin (production build, dev server) and the claim rules (Postgres 17,
@@ -360,3 +360,6 @@ Definition of done, plus:
 
 - 2026-12-21: plan corrections to match the approved boards (the company
   card's line, the failed company save, the singular email, commit 9).
+- 2026-12-23: companies take turns (`last_attempt_at`), and a time zone Node
+  rejects reads in UTC, after the security review found that one company's
+  failing alerts could hold back another's.
