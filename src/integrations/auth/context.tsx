@@ -5,6 +5,7 @@
  * Provides authentication-related utilities and state.
  * Wraps the application with the authentication context.
  */
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -37,7 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const queryClient = useQueryClient()
-  const trackUser = useRef(createUserChangeTracker(() => queryClient.clear()))
+  const userChanges = useRef(0)
+  const trackUser = useRef(
+    createUserChangeTracker(() => {
+      userChanges.current += 1
+      queryClient.clear()
+    }),
+  )
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient()
@@ -49,8 +56,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false)
     }
 
-    supabase.auth.getUser().then(({ data }) => {
-      applyUser(data.user ?? null)
+    // Checks the stored session with the server. A sign-out or another sign-in
+    // since then is newer than this answer, and an unreachable server says
+    // nothing about the session. Any other error means it is not valid.
+    const changesBefore = userChanges.current
+    supabase.auth.getUser().then(({ data, error }) => {
+      if (userChanges.current !== changesBefore) return
+      if (isAuthRetryableFetchError(error)) return
+      applyUser(data.user)
     })
 
     const {

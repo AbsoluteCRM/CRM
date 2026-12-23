@@ -6,6 +6,7 @@ import AuthShell, { AuthCard } from '#/components/auth/AuthShell'
 import PasswordInput from '#/components/auth/PasswordInput'
 import { Alert, Btn, Field, TextInput, btnClass } from '#/components/crm/ui'
 import { useAuth } from '#/integrations/auth/context'
+import { Toaster, toast } from '#/lib/toast'
 
 export const Route = createFileRoute('/sign-in')({
   head: () => ({ meta: [{ title: 'Sign in · AbsoluteCRM' }] }),
@@ -37,6 +38,7 @@ function SignInPage() {
 
   return (
     <AuthShell>
+      <Toaster />
       {isLoading ? (
         <p role="status" className="text-center text-sm text-(--ink-3)">
           Loading…
@@ -61,9 +63,8 @@ function SignInPage() {
               variant="ghost"
               icon={LogOut}
               className="w-full"
-              onClick={async () => {
-                await signOut()
-                navigate({ to: '/' })
+              onClick={() => {
+                signOut().catch((e: Error) => toast(e.message, 'warning'))
               }}
             >
               Sign out

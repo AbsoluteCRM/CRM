@@ -26,7 +26,7 @@ import { ROLE_LABEL } from '#/integrations/organization/permissions'
 import { useRole } from '#/integrations/organization/use-role'
 import { useTRPC } from '#/integrations/trpc/react'
 import { useOrgScope } from '#/integrations/organization/org-query'
-import { Toaster } from '#/lib/toast'
+import { Toaster, toast } from '#/lib/toast'
 import { fmtDate } from '#/components/crm/format'
 import AppThemeStyles from './AppTheme'
 import { searchResults } from './global-search'
@@ -196,7 +196,6 @@ export default function Header() {
   } = useOrganization()
   const orgName = organization?.name ?? (orgLoading ? 'Loading…' : 'No company')
   const { user, signOut } = useAuth()
-  const navigate = useNavigate()
   const { count: newRequests, latest } = useNewRequests()
   const { me } = useMyMember()
   const accountEmail = user?.email ?? me?.email ?? null
@@ -417,10 +416,9 @@ export default function Header() {
               <button
                 type="button"
                 className={menuItem}
-                onClick={async () => {
+                onClick={() => {
                   close()
-                  await signOut()
-                  navigate({ to: '/' })
+                  signOut().catch((e: Error) => toast(e.message, 'warning'))
                 }}
               >
                 <LogOut className="size-4 text-(--ink-3)" /> Sign out

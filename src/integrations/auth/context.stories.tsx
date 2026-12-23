@@ -1,3 +1,4 @@
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { expect, mocked, userEvent, waitFor } from 'storybook/test'
@@ -133,6 +134,75 @@ export const SignOutFails: Story = {
     await expect(now().signOut()).rejects.toThrow(
       'Could not sign out. Try again.',
     )
+  },
+}
+
+const offline = {
+  data: { user: null },
+  error: new AuthRetryableFetchError('Failed to fetch', 0),
+}
+/** Lets an answer that must be ignored take effect if it isn't. */
+const passed = () => new Promise((r) => setTimeout(r, 50))
+
+export const NetworkFailureKeepsUser: Story = {
+  play: async () => {
+    await signedIn('u1')
+    client.setQueryData(['cached'], 'kept')
+    const before = seen.length
+    fake.users[0].resolve(offline)
+    await passed()
+    await expect(now().user?.id).toBe('u1')
+    await expect(seen.slice(before).every((v) => v.isAuthenticated)).toBe(true)
+    await expect(client.getQueryData(['cached'])).toBe('kept')
+  },
+}
+
+export const NetworkFailureFirst: Story = {
+  play: async () => {
+    await fake.listening()
+    fake.users[0].resolve(offline)
+    await passed()
+    await expect(now().isLoading).toBe(true)
+    fake.emit('INITIAL_SESSION', fakeUser('u1'))
+    await waitFor(() => expect(now().user?.id).toBe('u1'))
+  },
+}
+
+export const InvalidSessionSignsOut: Story = {
+  play: async () => {
+    await signedIn('u1')
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthApiError('User not found', 403, 'user_not_found'),
+    })
+    await waitFor(() => expect(now().isAuthenticated).toBe(false))
+  },
+}
+
+export const LateCheckAfterSignOut: Story = {
+  play: async () => {
+    await signedIn('u1')
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().user).toBeNull())
+    const before = seen.length
+    fake.users[0].resolve({ data: { user: fakeUser('u1') }, error: null })
+    await passed()
+    await expect(now().user).toBeNull()
+    await expect(seen.slice(before).some((v) => v.user)).toBe(false)
+  },
+}
+
+export const LateCheckAfterSwitch: Story = {
+  play: async () => {
+    await signedIn('u1')
+    fake.emit('SIGNED_IN', fakeUser('u2'))
+    await waitFor(() => expect(now().user?.id).toBe('u2'))
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthApiError('User not found', 403, 'user_not_found'),
+    })
+    await passed()
+    await expect(now().user?.id).toBe('u2')
   },
 }
 

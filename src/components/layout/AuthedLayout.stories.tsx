@@ -1,3 +1,4 @@
+import { AuthRetryableFetchError } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -14,6 +15,7 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider } from '#/integrations/auth/context'
 import { OrganizationProvider } from '#/integrations/organization/context'
+import { Route as SignInRoute } from '#/routes/sign-in'
 import { TRPCProvider } from '#/integrations/trpc/react'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import { Route as AuthedRoute } from '#/routes/_authed'
@@ -51,7 +53,25 @@ function buildRouter() {
       component: () => <p>Public page {path}</p>,
     })
   authed.addChildren([clients])
-  root.addChildren([authed, publicPage('/sign-in'), publicPage('/')])
+  // The real page, under a layout that names it like the other public pages.
+  const signInLayout = createRoute({
+    id: 'sign-in-layout',
+    getParentRoute: () => root,
+    component: () => (
+      <>
+        <p>Public page /sign-in</p>
+        <Outlet />
+      </>
+    ),
+  })
+  signInLayout.addChildren([
+    createRoute({
+      path: '/sign-in',
+      getParentRoute: () => signInLayout,
+      component: SignInRoute.options.component,
+    }),
+  ])
+  root.addChildren([authed, signInLayout, publicPage('/')])
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -163,6 +183,8 @@ export const SessionEndsWhileMounted: Story = {
 export const SignOutFromMenu: Story = {
   play: async () => {
     await signedIn()
+    const visited: Array<string> = []
+    router.history.subscribe(({ location }) => visited.push(location.pathname))
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     await userEvent.click(
       await screen.findByRole('button', { name: /sign out/i }),
@@ -170,11 +192,38 @@ export const SignOutFromMenu: Story = {
     await waitFor(() =>
       expect(screen.queryByText('Private clients')).toBeNull(),
     )
-    await waitFor(() =>
-      expect(router.state.location.pathname).not.toBe('/clients'),
-    )
+    await screen.findByText('Public page /sign-in')
+    await expect(visited).toEqual(['/sign-in'])
     await expect(screen.queryByRole('banner')).toBeNull()
     await expect(navigation()).toBeNull()
+  },
+}
+
+export const SignOutFailureShows: Story = {
+  play: async () => {
+    await signedIn()
+    fake.failSignOut('Failed to fetch')
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: /sign out/i }),
+    )
+    await expect(
+      await screen.findByText('Could not sign out. Try again.'),
+    ).toBeInTheDocument()
+    await expect(router.state.location.pathname).toBe('/sign-in')
+  },
+}
+
+export const NetworkFailureKeepsPage: Story = {
+  play: async () => {
+    await signedIn()
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthRetryableFetchError('Failed to fetch', 0),
+    })
+    await new Promise((r) => setTimeout(r, 100))
+    await expect(screen.getByText('Private clients')).toBeInTheDocument()
+    await expect(router.state.location.href).toBe('/clients?id=7')
   },
 }
 
