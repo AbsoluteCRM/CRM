@@ -405,3 +405,13 @@ erDiagram
 Each saved route schedule has at most one private route cursor. A saved
 route has many `saved_route_runs`, keyed by organization, saved route and
 original occurrence date. The deployment receipt records actual coverage.
+
+## Route estimates
+
+```mermaid
+erDiagram
+  saved_routes ||--o| saved_route_value_versions : versions
+  saved_routes ||--o{ saved_route_offers : compares
+  saved_route_jobs ||--o| saved_route_rates : overrides
+  saved_route_jobs ||--o{ saved_route_counts : estimates
+```
