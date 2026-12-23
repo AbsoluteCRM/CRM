@@ -1,20 +1,9 @@
 # Plan: repair the Alberta times stored an hour late
 
-## Audit fixes: status
-
-Suspended 2026-12-23. The plan and script below are still the version the re-audit rejected. Remove this section when the fixes are in.
-
-1. **`undo` and `planned_end`: not started.** Fix: save the real old `planned_end` / `planned_departure` (null included) plus whether it was shifted, and skip rows whose current value isn't what the repair left. Test: a route under an hour, first optimized after the repair.
-2. **Advice for listed stops on published routes: not started.** Confirmed at main 176d8dd: `JobDrawer.tsx` `saveStart` returns when the time is unchanged, so the advice below does nothing. Leaning to: the coordinator corrects named stops with a small reviewed statement after Eric's yes.
-3. **Backup commands: not started.** Known: CLI 3.6.0 has `db dump --remote` and `--dry-run`. Its link and login steps are not checked yet.
-4. **One-line additions: not started.** Listed visits (open: re-time in Jobs; closed: leave); wrong times found after `finish` (`reschedule` in `jobs.ts` refuses closed visits, confirmed); winter-to-summer copies stored an hour early (out of scope, counted by `check`); `undo` lists visits edited since the repair.
-
-Also learned: main now has three more migrations than were tested here (`quote_approval_guard`, `saved_route_value`, `route_value_coverage`) and a changed `seed.sql`, so re-test on current main. The test harness was deleted and must be rebuilt: throwaway containers of `supabase/postgres` 17.6.1.156 (old zone rules) and 17.12.0.006 (right ones).
-
 - **Slug / branch**: `alberta-time` / `fix/alberta-time`
 - **Tier**: full (live customer data)
 - **Status**: draft
-- **Confidence**: not ready until the audit fixes are in. Eric settled both choices, and the script ran against the real migrations and demo seed, on rows written by a Postgres with the same old zone data. Not known yet: how many hosted stop times are affected, and the hosted facts that the `check` step prints. Either can stop the run before anything changes.
+- **Confidence**: 95%, because Eric settled both choices and the script ran on current migrations and demo data that a Postgres with the same old zone data wrote. Still assumed: the hosted facts below. `check` prints each one, and each can only stop the run, not change what it does.
 
 ## Original request
 
@@ -39,9 +28,10 @@ Agent defaults (Eric may veto):
   - CI doesn't test the script. It was tested by hand (see Verification).
   - The migration history doesn't show the repair. The PR and this plan are the record.
   - A database restored from a backup made before the repair needs the script again.
-- **D2: the undo list is a table, `private.alberta_time_undo`.** A temporary table would be gone with the connection. It holds ids, the old times, the old `updated_at` and the old `is_exception`, and no API role can read it. It exists from `repair` to `finish`, two working days later. In that time the remote has one table that no migration made. `list_migrations` still equals `supabase/migrations/`, and `db:types` doesn't cover `private`. The PR stays a draft until `finish` has run, so `main` never describes a database that has the table.
+- **D2: the undo list is a table, `private.alberta_time_undo`.** A temporary table would be gone with the connection. It holds ids, both old times (empty ones too), whether each was shifted, the route's optimizer run, the old `updated_at` and the old `is_exception`, and no API role can read it. It exists from `repair` to `finish`, two working days later. In that time the remote has one table that no migration made. `list_migrations` still equals `supabase/migrations/`, and `db:types` doesn't cover `private`. The PR stays a draft until `finish` has run, so `main` never describes a database that has the table.
 - **D3: demo companies are repaired too.** Same rule, same zone.
 - **D4: when unsure, leave the row and list it.** A wrong shift sends a crew an hour early.
+- **D5: a listed stop on a published route is corrected by a small statement**, run by the coordinator after Eric's yes. Jobs can't do it: saving an unchanged start time does nothing, and saving another time and back marks the visit as changed, which blocks moving that run.
 
 ## Open questions
 
@@ -76,6 +66,7 @@ Security-gated paths touched: `src/integrations/trpc/**` (a test only). The `sec
 | `route_stops.planned_arrival`, `planned_departure` | the optimizer, the seed, or `jobs.ts`                                                | as described below                                      |
 | `saved_route_deployments.input`, `result`          | deploy previews                                                                      | no: a retried request is compared with the stored input |
 | `private.route_cursors.wake_at`                    | next local midnight                                                                  | no: every wake rewrites it                              |
+| `quote_share_tokens.expires_at`                    | midnight after the quote's last day                                                  | no: the link stays open one hour longer, once           |
 
 The rule starts at 2026-11-01 and has no end date, because routes can be published years ahead. Each row is compared with what the old rules gave (`MST7MDT,M3.2.0,M11.1.0`) and with what is right (UTC-6). Neither reading depends on the server's zone data, so `check` gives the same answer before and after the upgrade.
 
@@ -89,6 +80,9 @@ The rule starts at 2026-11-01 and has no end date, because routes can be publish
 | where the old rules put it, and nobody changed it                    | `late`, shifted      |
 | an hour late, but changed; or unchanged but matching neither reading | `review`, listed     |
 | changed to some other time                                           | `edited`, left alone |
+| an hour early, on a summer date                                      | `early`, counted     |
+
+An `early` visit was right in winter and then moved to a summer date by the old database, which read it an hour early. A person can also have chosen that time, so it is out of scope: `check` only counts these.
 
 "Nobody changed it" is read from the schema:
 
@@ -110,16 +104,24 @@ The rule starts at 2026-11-01 and has no end date, because routes can be publish
 
 An optimizer stop is also listed when an hour earlier would fall before its window opens, and so are the optimizer stops after it. One corrected stop no longer holds back the rest of its route. Because the writer decides and not the clock, a crew that starts at 06:00 and a first drive of over an hour both come out right.
 
-**Listed stops** keep their times. `check` lists them with company, route, date and status, and `repair` saves them in the undo table, so later `check` runs still show them.
+**Listed rows** keep their times. `check` lists them with company, item, date, status and row id, and `repair` saves them in the undo table, so later `check` runs still show them.
 
-- Draft and optimized routes: optimize the route again.
-- Published routes: the arrival may read up to an hour late. The order, the visit windows and the route start are not affected. For a stop with a window, saving the visit's time again in Jobs corrects it. "Optimize route" in Jobs also rewrites the times but may change the order, so it is not the advice.
-- Past routes: nothing to do.
+| Listed                                | What to do                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Visit, scheduled or in progress       | if the time is wrong, set the right one in Jobs; its stop follows                                    |
+| Visit, closed                         | nothing: Jobs refuses closed visits                                                                  |
+| Stop on a draft or optimized route    | optimize the route again                                                                             |
+| Stop on a published route still ahead | if the time is wrong, [correct the stop](#correct-a-listed-stop). Order, windows and start are right |
+| Stop on a past route                  | nothing                                                                                              |
+
+A stop that Jobs' "Optimize route" timed is usually right already: it is listed because the database can't tell. That button also rewrites a route's times but may change the order, so it is not the fix.
 
 ### Triggers and locks
 
 - `visits.before_update` would mark every repaired visit as an exception, and `set_updated_at` on the three tables would stamp them. Moving a published run then fails with "Shared or changed stops require review". So the script switches off those four triggers and no others.
 - It first locks `optimization_runs`, `visits`, `routes` and `route_stops` against writers, and gives up after 5 seconds. It refuses while an optimizer run less than an hour old is queued or running (the app gives up on a run after 15 minutes).
+- `undo` puts a row back only when both its times are exactly what the repair left, empty ones included. A route optimized since the repair, or a stop saved since then, keeps its times. It lists every row it left alone, and every visit someone saved in between.
+- No trigger, guard, estimate or fingerprint in the quote and route-value migrations reads a visit's or stop's times or `updated_at`.
 - Before it ends, `repair` compares every row with the saved list: the shift is exactly one hour, `updated_at` and `is_exception` equal the values recorded before it, and no `late` row is left. Otherwise it raises, and everything rolls back, triggers and table included.
 
 ### Script
@@ -136,7 +138,8 @@ Commit 2 moves this block unchanged to `scripts/alberta-time-repair.sql` and lea
 -- step below. Every step ends with a report.
 --   check   changes nothing
 --   repair  shifts the late rows; keeps the old times in private.alberta_time_undo
---   undo    puts back every row that still holds the repaired time, drops that table
+--   undo    puts back every row that still holds the repaired times, lists what
+--           people saved since, drops that table
 --   finish  drops that table
 
 select set_config('alberta.step', 'check', false);
@@ -146,11 +149,12 @@ select set_config('alberta.step', 'check', false);
 --   right   already right: leave it
 --   edited  a person chose another time: leave it
 --   review  can't tell: leave it and list it
+--   early   a summer visit an hour before its job's time: leave it and count it
 -- It works from fixed rules, so it answers the same before and after the upgrade.
 create or replace function pg_temp.alberta_rows()
 returns table (organization_id uuid, table_name text, row_id uuid, status text, day date,
-               class text, start_at timestamptz, end_at timestamptz, old_updated_at timestamptz,
-               old_is_exception boolean)
+               class text, start_at timestamptz, end_at timestamptz, end_shifts boolean,
+               old_updated_at timestamptz, old_is_exception boolean, run_id uuid)
 language sql stable set search_path = '' as $$
   with stops as (
     select s.*, r.route_date, r.status as route_status,
@@ -189,6 +193,8 @@ language sql stable set search_path = '' as $$
     select d.*, case
       when d.window_start = d.right_at then 'right'
       when d.window_start = d.stale_at and d.untouched then 'late'
+      -- Copied from a winter visit that was right, which the old rules read an hour early.
+      when d.stale_at = d.right_at and d.window_start = d.right_at - interval '1 hour' then 'early'
       when d.window_start = d.right_at + interval '1 hour' or d.untouched or d.wall is null then 'review'
       else 'edited' end as class
     from dated d
@@ -241,24 +247,24 @@ language sql stable set search_path = '' as $$
     from planned p
   )
   select v.organization_id, 'visits', v.id, v.status::text, v.scheduled_date, v.class,
-    v.window_start, v.window_end, v.updated_at, v.is_exception
-  from visits v where v.stale_at is distinct from v.right_at or v.class = 'review'
+    v.window_start, v.window_end, true, v.updated_at, v.is_exception, null::uuid
+  from visits v where v.stale_at is distinct from v.right_at or v.class in ('review', 'early')
   union all
   -- The route's end moves only when every optimizer time on it does.
-  select r.organization_id, 'routes', r.id, r.status::text, r.route_date, r.class, r.planned_start,
-    case when not exists (select 1 from classed c where c.organization_id = r.organization_id
-      and c.route_id = r.id and c.by_optimizer and c.class <> 'late') then r.planned_end end,
-    r.updated_at, null
+  select r.organization_id, 'routes', r.id, r.status::text, r.route_date, r.class, r.planned_start, r.planned_end,
+    r.planned_end is not null and not exists (select 1 from classed c where c.organization_id = r.organization_id
+      and c.route_id = r.id and c.by_optimizer and c.class <> 'late'),
+    r.updated_at, null, r.optimization_run_id
   from routes r where r.stale_at <> r.right_at or r.class = 'review'
   union all
   select c.organization_id, 'route_stops', c.id, c.route_status::text, c.route_date, c.class,
-    c.planned_arrival, c.planned_departure, c.updated_at, null
+    c.planned_arrival, c.planned_departure, c.planned_departure is not null, c.updated_at, null, null
   from classed c where c.route_class in ('late', 'review') or c.visit_class in ('late', 'review')
 $$;
 
 create temp table if not exists alberta_report (
   line integer generated always as identity, section text, company text, item text, day date,
-  status text, class text, n bigint, note text);
+  status text, class text, n bigint, note text, row_id uuid);
 truncate alberta_report;
 
 do $$
@@ -308,8 +314,10 @@ begin
         table_name text not null,
         row_id uuid not null,
         shifted boolean not null,
+        end_shifted boolean not null,
         old_start timestamptz not null,
         old_end timestamptz,
+        old_run_id uuid,
         old_updated_at timestamptz not null,
         old_is_exception boolean,
         primary key (organization_id, table_name, row_id)
@@ -317,41 +325,44 @@ begin
       alter table private.alberta_time_undo enable row level security;
       revoke all on private.alberta_time_undo from public, anon, authenticated, service_role;
       insert into private.alberta_time_undo
-      select r.organization_id, r.table_name, r.row_id, r.class = 'late', r.start_at, r.end_at,
-        r.old_updated_at, r.old_is_exception
+      select r.organization_id, r.table_name, r.row_id, r.class = 'late', r.class = 'late' and r.end_shifts,
+        r.start_at, r.end_at, r.run_id, r.old_updated_at, r.old_is_exception
       from pg_temp.alberta_rows() r where r.class in ('late', 'review');
     end if;
 
-    -- Repair: old time to an hour earlier. Undo: the other way, and only where
-    -- the row still holds the repaired time.
+    -- Repair: old times to an hour earlier. Undo: the other way, and only where
+    -- both times are what the repair left, nulls included. A stop saved since
+    -- then, or a route optimized since then, was timed again: it stays.
+    create temp table alberta_moved (table_name text, row_id uuid) on commit drop;
     with l as materialized (
-      select u.organization_id, u.table_name, u.row_id, u.old_end is not null as has_end,
-        case step when 'repair' then u.old_start else u.old_start - interval '1 hour' end as from_start,
-        case step when 'repair' then u.old_end else u.old_end - interval '1 hour' end as from_end,
-        case step when 'repair' then u.old_start - interval '1 hour' else u.old_start end as to_start,
-        case step when 'repair' then u.old_end - interval '1 hour' else u.old_end end as to_end
+      select u.organization_id, u.table_name, u.row_id, u.old_run_id, u.old_updated_at,
+        u.old_start - case step when 'repair' then interval '0' else interval '1 hour' end as from_start,
+        u.old_end - case when step = 'undo' and u.end_shifted then interval '1 hour' else interval '0' end as from_end,
+        u.old_start - case step when 'repair' then interval '1 hour' else interval '0' end as to_start,
+        u.old_end - case when step = 'repair' and u.end_shifted then interval '1 hour' else interval '0' end as to_end
       from private.alberta_time_undo u where u.shifted
     ), v as (
       update public.visits t set window_start = l.to_start, window_end = l.to_end
       from l where l.table_name = 'visits' and t.organization_id = l.organization_id and t.id = l.row_id
         and t.window_start = l.from_start and t.window_end = l.from_end
-      returning 1
+      returning t.id
     ), r as (
-      update public.routes t set planned_start = l.to_start,
-        planned_end = case when l.has_end then l.to_end else t.planned_end end
+      update public.routes t set planned_start = l.to_start, planned_end = l.to_end
       from l where l.table_name = 'routes' and t.organization_id = l.organization_id and t.id = l.row_id
-        and t.planned_start = l.from_start and (not l.has_end or t.planned_end = l.from_end)
-      returning 1
+        and t.planned_start = l.from_start and t.planned_end is not distinct from l.from_end
+        and t.optimization_run_id is not distinct from l.old_run_id
+      returning t.id
     ), s as (
-      update public.route_stops t set planned_arrival = l.to_start,
-        planned_departure = case when l.has_end then l.to_end else t.planned_departure end
+      update public.route_stops t set planned_arrival = l.to_start, planned_departure = l.to_end
       from l where l.table_name = 'route_stops' and t.organization_id = l.organization_id and t.id = l.row_id
-        and t.planned_arrival = l.from_start and (not l.has_end or t.planned_departure = l.from_end)
-      returning 1
+        and t.planned_arrival = l.from_start and t.planned_departure is not distinct from l.from_end
+        and t.updated_at = l.old_updated_at
+      returning t.id
     )
-    select (select count(*) from l),
-      (select count(*) from v) + (select count(*) from r) + (select count(*) from s)
-    into listed, changed;
+    insert into alberta_moved
+    select 'visits', id from v union all select 'routes', id from r union all select 'route_stops', id from s;
+    get diagnostics changed = row_count;
+    select count(*) into listed from private.alberta_time_undo u where u.shifted;
 
     set constraints all immediate;
     alter table public.visits enable trigger before_update;
@@ -368,8 +379,8 @@ begin
       left join public.route_stops s on u.table_name = 'route_stops' and s.id = u.row_id
       where coalesce(v.window_start, r.planned_start, s.planned_arrival)
           is distinct from u.old_start - case when u.shifted then interval '1 hour' else interval '0' end
-        or (u.old_end is not null and coalesce(v.window_end, r.planned_end, s.planned_departure)
-          is distinct from u.old_end - case when u.shifted then interval '1 hour' else interval '0' end)
+        or coalesce(v.window_end, r.planned_end, s.planned_departure)
+          is distinct from u.old_end - case when u.end_shifted then interval '1 hour' else interval '0' end
         or coalesce(v.updated_at, r.updated_at, s.updated_at) is distinct from u.old_updated_at
         or v.is_exception is distinct from u.old_is_exception;
       if n > 0 or changed <> listed or exists (select 1 from pg_temp.alberta_rows() r where r.class = 'late') then
@@ -378,6 +389,33 @@ begin
     end if;
     insert into alberta_report (section, item, n, note) values
       ('result', step, changed, listed || ' rows listed, ' || listed - changed || ' changed since and left alone');
+
+    -- What people did between the repair and the undo.
+    if step = 'undo' then
+      insert into alberta_report (section, company, item, day, status, note, row_id)
+      select 'saved since', o.name, x.item, x.day, x.status, x.now_shows || ', ' ||
+        case when not u.shifted then 'never repaired' when m.row_id is null then 'left alone' else 'put back' end, u.row_id
+      from private.alberta_time_undo u
+      join public.organizations o on o.id = u.organization_id
+      left join alberta_moved m on m.table_name = u.table_name and m.row_id = u.row_id
+      cross join lateral (
+        select 'visit ' || j.number as item, v.scheduled_date as day, v.status::text as status,
+          'shows ' || coalesce(to_char(v.window_start at time zone o.timezone, 'HH24:MI'), 'no time') as now_shows, v.updated_at
+        from public.visits v join public.jobs j on j.id = v.job_id
+        where u.table_name = 'visits' and v.id = u.row_id
+        union all
+        select 'route ' || c.name, r.route_date, r.status::text,
+          'starts ' || coalesce(to_char(r.planned_start at time zone o.timezone, 'HH24:MI'), 'no time'), r.updated_at
+        from public.routes r join public.crews c on c.id = r.crew_id
+        where u.table_name = 'routes' and r.id = u.row_id
+        union all
+        select 'route ' || c.name || ', stop ' || s.sequence, r.route_date, r.status::text,
+          'arrival shows ' || coalesce(to_char(s.planned_arrival at time zone o.timezone, 'HH24:MI'), 'no time'), s.updated_at
+        from public.route_stops s join public.routes r on r.id = s.route_id join public.crews c on c.id = r.crew_id
+        where u.table_name = 'route_stops' and s.id = u.row_id) x
+      where x.updated_at <> u.old_updated_at or (u.shifted and m.row_id is null)
+      order by 1, 2, 4, 3;
+    end if;
   end if;
 
   if step in ('undo', 'finish') then
@@ -404,29 +442,30 @@ begin
   from pg_temp.alberta_rows() r join public.organizations o on o.id = r.organization_id
   group by 1, 2, 3, 4, 5 order by 2, 3, 5, 4;
 
-  -- What a person has to look at: from the saved list once there is one.
+  -- What a person has to look at: from the saved list once there is one. Every
+  -- listed row is in Alberta after the change, so it reads at UTC-6.
   create temp table alberta_listed (table_name text, row_id uuid) on commit drop;
   if has_undo then
     insert into alberta_listed select u.table_name, u.row_id from private.alberta_time_undo u where not u.shifted;
   else
     insert into alberta_listed select r.table_name, r.row_id from pg_temp.alberta_rows() r where r.class = 'review';
   end if;
-  insert into alberta_report (section, company, item, day, status, note)
+  insert into alberta_report (section, company, item, day, status, note, row_id)
   select 'look at', o.name, 'visit ' || j.number, v.scheduled_date, v.status::text,
-    'shows ' || to_char(v.window_start at time zone o.timezone, 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time')
+    'shows ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time'), v.id
   from alberta_listed l join public.visits v on v.id = l.row_id
   join public.jobs j on j.id = v.job_id join public.organizations o on o.id = v.organization_id
   where l.table_name = 'visits'
   union all
   select 'look at', o.name, 'route ' || c.name, r.route_date, r.status::text,
-    'starts ' || to_char(r.planned_start at time zone o.timezone, 'HH24:MI') || ', crew starts ' || to_char(c.default_start_time, 'HH24:MI')
+    'starts ' || to_char(r.planned_start at time zone interval '-06:00', 'HH24:MI') || ', crew starts ' || to_char(c.default_start_time, 'HH24:MI'), r.id
   from alberta_listed l join public.routes r on r.id = l.row_id
   join public.crews c on c.id = r.crew_id join public.organizations o on o.id = r.organization_id
   where l.table_name = 'routes'
   union all
   select 'look at', o.name, 'route ' || c.name || ', stop ' || s.sequence || ', visit ' || j.number, r.route_date, r.status::text,
-    'arrival shows ' || to_char(s.planned_arrival at time zone o.timezone, 'HH24:MI')
-      || coalesce(', window opens ' || to_char(v.window_start at time zone o.timezone, 'HH24:MI'), ', no window')
+    'arrival shows ' || to_char(s.planned_arrival at time zone interval '-06:00', 'YYYY-MM-DD HH24:MI:SS-06')
+      || coalesce(', window opens ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI'), ', no window'), s.id
   from alberta_listed l join public.route_stops s on s.id = l.row_id
   join public.routes r on r.id = s.route_id join public.crews c on c.id = r.crew_id
   join public.visits v on v.id = s.visit_id join public.jobs j on j.id = v.job_id
@@ -436,7 +475,39 @@ begin
 end;
 $$;
 
-select section, company, item, day, status, class, n, note from alberta_report order by line;
+select section, company, item, day, status, class, n, note, row_id from alberta_report order by line;
+```
+
+### Correct a listed stop
+
+For named stops on published routes, while the undo table exists. The coordinator fills in the list, sends Eric the stops with both times, and runs it with `execute_sql` after a yes. It can only touch a stop that `repair` listed and left alone, that still shows the given arrival. The departure moves with it, and `updated_at` stays, so the run can still be moved.
+
+```sql
+-- One entry per stop. shows: the arrival as the list prints it. should_be: at
+-- most an hour earlier. If any entry doesn't match, nothing changes.
+do $$
+declare
+  stops jsonb := '[{"stop": "<row_id>", "shows": "<2027-01-12 09:20:00-06>", "should_be": "<2027-01-12 08:20:00-06>"}]';
+  n integer;
+begin
+  set local lock_timeout = '5s';
+  lock table public.route_stops in share row exclusive mode;
+  alter table public.route_stops disable trigger set_updated_at;
+  update public.route_stops s
+  set planned_arrival = x.should_be, planned_departure = s.planned_departure - (s.planned_arrival - x.should_be)
+  from jsonb_to_recordset(stops) as x(stop uuid, shows timestamptz, should_be timestamptz),
+    public.routes r, private.alberta_time_undo u
+  where s.id = x.stop and date_trunc('second', s.planned_arrival) = x.shows
+    and x.should_be < x.shows and x.should_be >= x.shows - interval '1 hour'
+    and r.organization_id = s.organization_id and r.id = s.route_id and r.status = 'published'
+    and u.organization_id = s.organization_id and u.table_name = 'route_stops' and u.row_id = s.id and not u.shifted;
+  get diagnostics n = row_count;
+  if n = 0 or n <> jsonb_array_length(stops) then
+    raise exception 'nothing changed: % of % stops match', n, jsonb_array_length(stops);
+  end if;
+  alter table public.route_stops enable trigger set_updated_at;
+end;
+$$;
 ```
 
 ### devenv
@@ -472,23 +543,59 @@ in
 
 The coordinator runs the script from the reviewed commit with `execute_sql`, whole file in one call, changing only the step on its first line of SQL.
 
-| #   | Who         | Step                                                                                                                          | Stop if                                                                                                                                          |
-| --- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed                                                             | any of them fails                                                                                                                                |
-| 2   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                           | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies |
-| 3   | Eric        | In the evening, back up, then upgrade (see below)                                                                             | the dashboard offers nothing at or above 17.11.0.003                                                                                             |
-| 4   | Coordinator | `check` straight away, and compare `cron.job` with step 2. Send Eric the counts per company and the list                      | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 2 by more than the visits made since                       |
-| 5   | Eric        | Yes to the repair                                                                                                             | no yes                                                                                                                                           |
-| 6   | Coordinator | `check` once more, then `repair`                                                                                              | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)          |
-| 7   | Coordinator | Open one repaired visit in Jobs, Calendar and Route Builder. Send Eric the listed rows                                        | a wrong time: `undo`, and report                                                                                                                 |
-| 8   | Coordinator | After two working days on the corrected boards: `finish`. Note the counts and dates in the PR, merge `main` in, verify, merge | Eric has reported a wrong time                                                                                                                   |
+| #   | Who         | Step                                                                                                                                                          | Stop if                                                                                                                                          |
+| --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed                                                                                             | any of them fails                                                                                                                                |
+| 2   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                           | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies |
+| 3   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                             | the dashboard offers nothing at or above 17.11.0.003                                                                                             |
+| 4   | Coordinator | `check` straight away, and compare `cron.job` with step 2. Send Eric the counts per company and the list                                                      | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 2 by more than the visits made since                       |
+| 5   | Eric        | Yes to the repair                                                                                                                                             | no yes                                                                                                                                           |
+| 6   | Coordinator | `check` once more, then `repair`                                                                                                                              | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)          |
+| 7   | Coordinator | Open one repaired visit in Jobs, Calendar and Route Builder. Send Eric the listed rows and, for a wrong stop on a published route, the statement to approve   | a wrong time: `undo`, and report                                                                                                                 |
+| 8   | Coordinator | After two working days on the corrected boards, with any stop corrections done: `finish`. Note the counts and dates in the PR, merge `main` in, verify, merge | Eric has reported a wrong time                                                                                                                   |
 
 **Backup (step 3).** The upgrade is what needs one; the repair has its own undo.
 
 1. Database > Backups in the Supabase dashboard: there must be a daily backup from the last 24 hours. The Free plan has none.
-2. A dump taken just before the upgrade, which works on any plan and doesn't depend on Supabase restoring an older version's backup. From a linked checkout, with the password typed at the prompt: `supabase db dump --remote -f schema.sql`, then `supabase db dump --remote --data-only --use-copy -f data.sql`. Keep the files outside the repo: they hold customer data. Stored photos are not in either backup; the upgrade doesn't change them.
+2. Just before the upgrade, a dump on Eric's computer. It needs Docker running and Supabase CLI 3.6.0 (`supabase --version`). From the repo folder:
 
-The project is offline during the upgrade. If the upgrade fails, Supabase brings the old database back.
+   ```bash
+   supabase login
+   supabase link
+   mkdir -p -m 700 ~/absolute-backup
+   supabase db dump --remote --role-only -f ~/absolute-backup/roles.sql
+   supabase db dump --remote -f ~/absolute-backup/schema.sql
+   supabase db dump --remote --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes -f ~/absolute-backup/data.sql
+   ls -l ~/absolute-backup
+   tail -n 1 ~/absolute-backup/data.sql
+   ```
+
+   `login` opens the browser and `link` asks which project. No password is typed: the CLI makes a temporary database login. The last line printed must be `RESET ALL;`, and no file may be empty. If a dump asks for or fails on the password, run this, paste the database password (it isn't shown or saved in the history), and repeat the dumps:
+
+   ```bash
+   read -rs SUPABASE_DB_PASSWORD && export SUPABASE_DB_PASSWORD
+   ```
+
+   Keep the folder out of the repo: it holds customer data.
+
+3. In the dashboard: Settings > General > "Upgrade project".
+
+| In the dump                                     | Not in the dump                                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `roles.sql`: role settings, no passwords        | Vault secrets                                                                      |
+| `schema.sql`: `public` and `private`            | Uploaded files; only their database rows are                                       |
+| `data.sql`: `public`, `private`, users, buckets | Auth settings, Edge Functions and their secrets                                    |
+|                                                 | Cron jobs, storage policies, the trigger on `auth.users`: the migrations have them |
+
+To restore into a new project, apply `supabase/migrations/` first and then load the data. Loading `schema.sql` instead gives API roles more rights than the migrations do, and no cron jobs.
+
+```bash
+psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql \
+  --command 'delete from storage.buckets' \
+  --command 'SET session_replication_role = replica' --file data.sql --dbname "$NEW_DB_URL"
+```
+
+The project is offline during the upgrade. If the upgrade fails, Supabase brings the old database back. The upgrade drops and remakes `pg_cron`, so step 4 compares the jobs.
 
 **Expected counts**: left out, because this repo is public. Take them fresh with `check`; Eric has the 2026-12-21 numbers. An edited no-show or an edited skipped visit moves from the late rows to the list. Stops have not been counted.
 
@@ -497,7 +604,8 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 1. After `repair`, `check` shows no `late` row, and only the listed rows are left to look at.
 2. Only the six time columns changed, each by exactly one hour.
 3. A visit booked for 08:00 shows 08:00 in Jobs, Calendar and Route Builder.
-4. After `finish`, `private.alberta_time_undo` is gone.
+4. After `undo`, every row nobody saved since is back exactly, and the rest are listed.
+5. After `finish`, `private.alberta_time_undo` is gone.
 
 ## Commits
 
@@ -511,13 +619,17 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 - **Run before the upgrade**: raises, nothing changes.
 - **Someone is saving a visit**: waits up to 5 seconds, then gives up with nothing changed.
 - **`repair` run twice**: the second run raises "already repaired". After `finish` it finds 0 rows.
-- **Rows changed between `repair` and `undo`**: `undo` skips each row whose times are no longer the repaired ones, and reports how many.
+- **Rows changed between `repair` and `undo`**: `undo` skips each row whose times are no longer the repaired ones and lists it. A visit saved without a new time is put back, and listed.
+- **A route first optimized after the repair, then `undo`**: the route and its stops keep the new times.
+- **A step fails halfway**: everything it did rolls back, triggers and table included.
+- **A listed stop changed before its correction runs**: the statement raises, and nothing changes.
 - **A late visit is moved after the upgrade, before the repair**: listed, in winter or summer.
 - **The publishing cron runs meanwhile**: it waits for the lock. Rows it makes after the upgrade are right.
-- **A wrong time turns up after `finish`**: it is fixed by hand in Jobs, since the undo list is gone.
+- **A wrong time turns up after `finish`**: an open visit is set right in Jobs. A closed visit can't be changed there and stays, unless Eric asks for a one-off correction.
 
 ## Out of scope
 
+- Summer visits stored an hour early: `check` counts them.
 - Vancouver and Winnipeg rows, unless step 2 finds such a company.
 - A warning when zone data goes stale again. The two tests cover CI and devenv, not the hosted database.
 - Route Builder showing times in the device's zone, and UTC dates from `slice(0, 10)`: separate bugs.
@@ -541,20 +653,27 @@ Supabase CLI 3.6.0 is what CI pins (devenv's 2.111.0 rejects `config.toml`). `PL
 
 ## Verification
 
-Done while planning, on throwaway containers since removed. Postgres 17.6.1.156 has the same old rules as the hosted project: all 30 migrations, `supabase/seed.sql` and about 60 test cases were written there, then copied to 17.12.0.006. The script tested is the block above.
+Done while planning, on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with all 33 migrations, `supabase/seed.sql` and about 75 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the blocks above, each sent as one query string.
 
-- `check` gave the same classes on both versions. All 1,457 winter demo visits, 300 routes and 1,436 stops were `late`. Nothing in Toronto, Regina or Denver was listed.
-- `repair` changed 3,238 rows (1,477 visits, 314 routes, 1,447 stops). Against a full snapshot only their time columns differed; every repaired visit read its job's time.
-- Cases that shifted: a visit inserted as an exception; an unedited no-show; a cancelled visit; the other stops of a published optimized route with one corrected stop; an optimized route with no windows and a 06:00 crew; a first drive of 75 minutes; windows across midnight and on 2026-11-01, 2027-03-14 and in 2029.
-- Cases listed and left alone: an edited no-show; cancelled visits edited to 09:00 and to 10:30; stops re-timed by Jobs' "Optimize route"; a stop locked after the optimizer ran; optimizer stops at and after a window that was already right.
-- A second `repair` was refused. After `finish` it changed 0 rows.
-- `undo` after a visit was moved, a route optimized again, a stop re-timed and a stop deleted: those kept their new values, and every other row returned to the snapshot exactly.
-- Moving a published run worked after the repair.
-- `repair` refused on 17.6.1.156 and during an optimizer run, gave up on a held lock, and rolled back whole when an extra trigger made its own check fail. It also worked as one query string, the way `execute_sql` sends it.
+- `check` changes nothing and gives the same classes on both versions and after both moves. Nothing in Toronto, Regina, Denver or Vancouver is classed.
+- `repair` changed 3,314 rows (1,515 visits, 318 routes, 1,481 stops) in under a second. Against a full snapshot, only their time columns differ, by one hour; all other tables are unchanged; every repaired visit reads its job's time.
+- Shifted: generated, completed, past, unedited no-show and cancelled visits; a visit inserted as an exception; windows across midnight, on 2026-11-01, 2027-03-14 and in 2029; a 06:00 crew with a 75 minute first drive; the other stops of a published route with one corrected stop.
+- Left alone: summer visits and routes, 2026-10-31, visits edited to another or the right time.
+- Listed: visits, no-shows and cancelled visits edited to 09:00; a cancelled visit edited to 10:30; a stop locked after the optimizer ran; stops timed by Jobs' "Optimize route"; the stop after a window that was already right; a late visit moved after the upgrade, in winter and summer. A winter visit moved to summer by the old database is counted as `early`.
+- `undo` returns the exact snapshot, and `repair` then works again. After a first optimization of a 35 minute route whose end was empty, it leaves that route alone; the version before this one failed there with `routes_check`. After a visit is moved, completed or listed and re-timed, a route optimized again or published, and a stop locked or deleted, each row is kept or put back as described and listed.
+- Second `repair`, `undo` before `repair` and `undo` after `finish` are refused. `repair` after `finish` changes 0 rows.
+- A failure in the middle of `repair` or `undo`, and a failed self-check, roll back everything.
+- `repair` gives up on a lock held over 5 seconds, waits for a shorter one and sees its change, and a save that arrives during the repair waits and then lands with its triggers on. It refuses on 17.6.1.156 and during an optimizer run.
+- The route value estimate, its fingerprint and the saved route preview are the same before and after `repair`. A published run can be moved after `repair` and after `undo`.
+- The stop correction moves only the named stop. It refuses a repaired stop, an unlisted stop, a wrong current time, a later time, more than an hour, an empty time, an unknown id, a draft route, the same stop twice, one bad entry among good ones, the unfilled template, and a second run.
 - `anon`, `authenticated` and `service_role` can't read the undo table.
-- The pgTAP assertion passes on 17.12.0.006 and fails on 17.6.1.156. The verify command, without `pnpm db:test`, passed with the devenv change and the new Node test (1,402 tests).
+- Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, using a database URL in place of `--remote`. Restored into a second 17.6.1.156 as above, row counts and checksums of all tables in `public`, `private`, `auth`, `storage` and the migration history match, and so do grants, cron jobs, storage policies and the auth trigger.
+- The pgTAP assertion is true on 17.12.0.006 and false on 17.6.1.156.
+- On the previous `main`: the verify command without `pnpm db:test`, with the devenv change and the new Node test.
 
-Still to do in the build: the verify command with `pnpm db:test`, and steps 2 to 8 of the hosted run.
+Not tested, because it needs the hosted project: `supabase login`, `link`, the temporary database login and the password fallback; a dump of hosted Auth and Storage tables, which have more columns than the stand-ins used here; Supabase's own upgrade; and whether hosted `cron` survives it.
+
+Still to do in the build: the verify command with `pnpm db:test` on current `main`, and steps 2 to 8 of the hosted run.
 
 ## Scope-change log
 
