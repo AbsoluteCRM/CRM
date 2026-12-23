@@ -2,7 +2,7 @@
 
 - **Slug / branch**: `alberta-time` / `fix/alberta-time`
 - **Tier**: full (live customer data)
-- **Status**: draft
+- **Status**: approved (Eric, 2026-12-23, after the fifth audit)
 - **Confidence**: 95%, because Eric settled both choices and the script ran on current migrations and demo data that a Postgres with the same old zone data wrote. Still assumed: the hosted facts below. `check` prints each one, and each can only stop the run, not change what it does.
 
 ## Original request
