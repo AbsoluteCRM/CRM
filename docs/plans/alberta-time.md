@@ -28,10 +28,12 @@ Agent defaults (Eric may veto):
   - CI doesn't test the script. It was tested by hand (see Verification).
   - The migration history doesn't show the repair. The PR and this plan are the record.
   - A database restored from a backup made before the repair needs the script again.
-- **D2: the undo list is a table, `private.alberta_time_undo`.** A temporary table would be gone with the connection. It holds ids, both old times (empty ones too), whether each was shifted, the route's optimizer run, the old `updated_at` and the old `is_exception`, and no API role can read it. It exists from `repair` to `finish`, two working days later. In that time the remote has one table that no migration made. `list_migrations` still equals `supabase/migrations/`, and `db:types` doesn't cover `private`. The PR stays a draft until `finish` has run, so `main` never describes a database that has the table.
+- **D2: the undo list is a table, `private.alberta_time_undo`.** A temporary table would be gone with the connection. It holds ids, both old times (empty ones too), whether each was shifted, the route's optimizer run, the old `updated_at` and the old `is_exception`, and no API role can read it. It exists from `repair` to `finish`, two working days later. In that time the remote has one table that no migration made. `list_migrations` still equals `supabase/migrations/`, and `db:types` doesn't cover `private`. The PR's record of the run says when it was made and dropped.
 - **D3: demo companies are repaired too.** Same rule, same zone.
 - **D4: when unsure, leave the row and list it.** A wrong shift sends a crew an hour early.
 - **D5: a listed stop on a published route is corrected by a small statement**, run by the coordinator after Eric's yes. Jobs can't do it: saving an unchanged start time does nothing, and saving another time and back marks the visit as changed, which blocks moving that run.
+
+- **D6: the PR merges before the hosted run.** The app turns times into instants with Node's own zone data, and devenv's Node still has the old rules. With those, a repaired 08:00 visit shows 07:00, and setting 08:00 in Jobs stores the late hour again. The app runs only on Eric's computer, and merging is the simplest way to get the fix there. The plan is `implemented` when the script, tests and devenv change are in; the run needs its own yes and is recorded in the PR description.
 
 ## Open questions
 
@@ -43,6 +45,7 @@ Agent defaults (Eric may veto):
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | Every company whose zone rules changed uses `America/Edmonton`. `check` prints the zones; a Vancouver or Winnipeg company stops the work | no, checked at run |
 | The role that runs hosted SQL owns the four tables. `check` prints it                                                                    | no, checked at run |
+| Node on Eric's computer may have old or new rules: not known. Step 2 of the run finds out                                                | no, checked at run |
 | The hosted stop times fall in the tested classes. More than 10 stops listed for real companies stops the work                            | no, checked at run |
 
 ## Layers touched
@@ -76,22 +79,24 @@ The rule starts at 2026-11-01 and has no end date, because routes can be publish
 
 **Visits**, compared with the scheduled date plus the job's start time:
 
-| Stored window                                                        | Class                |
-| -------------------------------------------------------------------- | -------------------- |
-| at UTC-6                                                             | `right`, left alone  |
-| where the old rules put it, and nobody changed it                    | `late`, shifted      |
-| an hour late, but changed; or unchanged but matching neither reading | `review`, listed     |
-| changed to some other time                                           | `edited`, left alone |
-| an hour early, on a summer date                                      | `early`, counted     |
+| Stored window                                                        | Class               |
+| -------------------------------------------------------------------- | ------------------- |
+| at UTC-6, and nobody changed it                                      | `right`, left alone |
+| where the old rules put it, and nobody changed it                    | `late`, shifted     |
+| an hour late, but changed; or unchanged but matching neither reading | `review`, listed    |
+| set by a person to the right time or some other time                 | `edited`, listed    |
+| an hour early, on a summer date                                      | `early`, counted    |
 
 An `early` visit was right in winter and then moved to a summer date by the old database, which read it an hour early. A person can also have chosen that time, so it is out of scope: `check` only counts these.
+
+A time set in Jobs is stored right only if Node had the new rules. With the old ones, 11:00 is stored as 12:00, and 07:00 as 08:00, which then looks right. The database can't tell, so every winter visit whose time a person set is listed with its stored time, the job's time and the day it was last saved. Summer times are the same under both rules.
 
 "Nobody changed it" is read from the schema:
 
 - `occurrence_date` and `standing_service_date` can't be written through the API, so a row with either was made by SQL.
 - `visit_before_update` sets `is_exception` the first time a generated visit's window changes. A no-show doesn't set it, so an unedited no-show is `late` and an edited one is `review`.
 - A row inserted as an exception (`schedule_backlog_job`, route deployment) counts as unchanged while `updated_at = created_at`.
-- A skipped or cancelled visit is an exception because of its status. It counts as unchanged only if its day, duration and window length are the original ones and nobody has set its stop's arrival by hand. One case can't be told apart: a visit with no such stop that someone moved to exactly one hour later and then skipped or cancelled. It would shift; the visit is closed.
+- A skipped or cancelled visit is an exception because of its status. It counts as unchanged only if its day, duration and window length are the original ones and nobody has set its stop's arrival by hand. One case can't be told apart: a visit with no such stop that someone moved to exactly one hour later and then skipped or cancelled. It would shift; the visit is closed. One that reads right may have been set by hand, so it is listed.
 - A visit a saved route retired is cancelled too, and its occurrence date moves to `retired_occurrence`. The same test uses that date.
 - A visit of an as-needed job carries only `standing_service_date`, and nothing marks it when its time changes. Once completed or annotated it can't be told from a re-timed one, so it is listed, not repaired. `check` prints how many.
 
@@ -99,12 +104,12 @@ An `early` visit was right in winter and then moved to a summer date by the old 
 
 **Stops**, one at a time, by who wrote the times last:
 
-| Last writer                                                                                                                | What happens                                                 |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| The optimizer: `updated_at` equals the run's `finished_at`, set in the same transaction                                    | shifts with its late route                                   |
-| The insert: `updated_at = created_at`                                                                                      | shifts with its late route                                   |
-| The app, at the start of the visit's window                                                                                | goes where the visit goes; listed if Jobs re-timed the route |
-| Jobs "Optimize route" (counted from a fixed 08:00, stored right), or an optimizer stop that was locked or renumbered later | `review`, listed                                             |
+| Last writer                                                                                                                                          | What happens                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| The optimizer: `updated_at` equals the run's `finished_at`, set in the same transaction                                                              | shifts with its late route                                                                                                    |
+| The insert: `updated_at = created_at`                                                                                                                | shifts with its late route                                                                                                    |
+| The app, at the start of the visit's window                                                                                                          | goes where the visit goes; listed if Jobs re-timed the route. If the visit is listed as `edited`, the stop isn't listed again |
+| Jobs "Optimize route" (counted from a fixed 08:00, an hour late if Node had the old rules), or an optimizer stop that was locked or renumbered later | `review`, listed                                                                                                              |
 
 An optimizer stop is also listed when an hour earlier would fall before its window opens, and so are the optimizer stops after it. One corrected stop no longer holds back the rest of its route. Because the writer decides and not the clock, a crew that starts at 06:00 and a first drive of over an hour both come out right.
 
@@ -118,7 +123,7 @@ An optimizer stop is also listed when an hour earlier would fall before its wind
 | Stop on a published route still ahead | if the time is wrong, [correct the stop](#correct-a-listed-stop). Order, windows and start are right |
 | Stop on a past route                  | nothing                                                                                              |
 
-A stop that Jobs' "Optimize route" timed is usually right already: it is listed because the database can't tell. That button also rewrites a route's times but may change the order, so it is not the fix.
+A stop that Jobs' "Optimize route" timed is right or an hour late, depending on Node's rules that day. That button also rewrites a route's times but may change the order, so it is not the fix.
 
 ### Triggers and locks
 
@@ -151,7 +156,8 @@ select set_config('alberta.step', 'check', false);
 -- Every arrival, route start and planned stop time since the change, classed:
 --   late    stored by SQL under the old rule: shift it
 --   right   already right: leave it
---   edited  a person chose another time: leave it
+--   edited  a person set the time, maybe through an app with old zone data,
+--           which stored it an hour late: leave it and list it
 --   review  can't tell: leave it and list it
 --   early   a summer visit an hour before its job's time: leave it and count it
 -- It works from fixed rules, so it answers the same before and after the upgrade.
@@ -185,23 +191,23 @@ language sql stable set search_path = '' as $$
       -- dates, and a trigger marks a generated visit when its window changes.
       (b.occurrence_date is not null and not b.is_exception)
         or (b.updated_at = b.created_at
-          and (b.occurrence_date is not null or b.standing_service_date is not null))
+          and (b.occurrence_date is not null or b.standing_service_date is not null)) as as_made,
         -- An exception only because it was skipped or cancelled, or retired by
         -- a saved route, which moves its occurrence date to retired_occurrence.
-        or (b.status in ('skipped', 'cancelled')
+      (b.status in ('skipped', 'cancelled')
           and b.scheduled_date = coalesce(b.occurrence_date, b.retired_occurrence)
           and b.duration_minutes = b.visit_duration_minutes
           and b.window_end - b.window_start = make_interval(mins => b.window_minutes)
           and not exists (select 1 from stops s where s.organization_id = b.organization_id
-            and s.visit_id = b.id and not s.as_inserted and not s.by_optimizer)) as untouched
+            and s.visit_id = b.id and not s.as_inserted and not s.by_optimizer)) as as_closed
     from booked b
   ), visits as (
     select d.*, case
-      when d.window_start = d.right_at then 'right'
-      when d.window_start = d.stale_at and d.untouched then 'late'
+      when d.window_start = d.right_at and d.as_made then 'right'
+      when d.window_start = d.stale_at and (d.as_made or d.as_closed) then 'late'
       -- Copied from a winter visit that was right, which the old rules read an hour early.
       when d.stale_at = d.right_at and d.window_start = d.right_at - interval '1 hour' then 'early'
-      when d.window_start = d.right_at + interval '1 hour' or d.untouched or d.wall is null then 'review'
+      when d.window_start = d.right_at + interval '1 hour' or d.as_made or d.wall is null then 'review'
       else 'edited' end as class
     from dated d
   ), routes as (
@@ -333,7 +339,7 @@ begin
       insert into private.alberta_time_undo
       select r.organization_id, r.table_name, r.row_id, r.class = 'late', r.class = 'late' and r.end_shifts,
         r.start_at, r.end_at, r.run_id, r.old_updated_at, r.old_is_exception
-      from pg_temp.alberta_rows() r where r.class in ('late', 'review');
+      from pg_temp.alberta_rows() r where r.class in ('late', 'review', 'edited');
     end if;
 
     -- Repair: old times to an hour earlier. Undo: the other way, and only where
@@ -443,7 +449,7 @@ begin
       where status in ('queued', 'running') and created_at > now() - interval '1 hour')),
     ('as-needed visits on the list: saved since they were made, so not repaired', (select count(*)::text
       from pg_temp.alberta_rows() r join public.visits v on v.id = r.row_id
-      where r.table_name = 'visits' and r.class = 'review' and v.standing_service_date is not null)),
+      where r.table_name = 'visits' and r.class in ('review', 'edited') and v.standing_service_date is not null)),
     ('undo table exists', has_undo::text)) x(item, note);
 
   insert into alberta_report (section, company, item, status, class, n, note)
@@ -470,11 +476,12 @@ begin
   if has_undo then
     insert into alberta_listed select u.table_name, u.row_id from private.alberta_time_undo u where not u.shifted;
   else
-    insert into alberta_listed select r.table_name, r.row_id from pg_temp.alberta_rows() r where r.class = 'review';
+    insert into alberta_listed select r.table_name, r.row_id from pg_temp.alberta_rows() r where r.class in ('review', 'edited');
   end if;
   insert into alberta_report (section, company, item, day, status, note, row_id)
   select 'look at', o.name, 'visit ' || j.number, v.scheduled_date, v.status::text,
-    'shows ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time'), v.id
+    'shows ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time')
+      || ', last saved ' || to_char(v.updated_at at time zone interval '-06:00', 'YYYY-MM-DD'), v.id
   from alberta_listed l join public.visits v on v.id = l.row_id
   join public.jobs j on j.id = v.job_id join public.organizations o on o.id = v.organization_id
   where l.table_name = 'visits'
@@ -567,34 +574,61 @@ The coordinator runs the script from the reviewed commit with `execute_sql`, who
 
 | #   | Who         | Step                                                                                                                                                                           | Stop if                                                                                                                                          |
 | --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed                                                                                                              | any of them fails                                                                                                                                |
-| 2   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                                            | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies |
-| 3   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                                              | the dashboard offers nothing at or above 17.11.0.003                                                                                             |
-| 4   | Coordinator | `check` straight away, and compare `cron.job` with step 2. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 2 by more than the visits made since                       |
-| 5   | Eric        | Yes to the repair                                                                                                                                                              | no yes                                                                                                                                           |
-| 6   | Coordinator | `check` once more, then `repair`                                                                                                                                               | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)          |
-| 7   | Coordinator | Open one repaired visit in Jobs, Calendar and Route Builder. Send Eric the listed rows and, for a wrong stop on a published route, the statement to approve                    | a wrong time: `undo`, and report                                                                                                                 |
-| 8   | Coordinator | After two working days on the corrected boards, with any stop corrections done: `finish`. Note the counts and dates in the PR, merge `main` in, verify, merge                  | Eric has reported a wrong time                                                                                                                   |
+| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed. Merge through the usual gate                                                                                | any of them fails                                                                                                                                |
+| 2   | Eric        | Pull `main`, stop the app, open a new `devenv shell`, and run the [clock check](#clock-check) there. Start the app from that shell                                             | it doesn't print 8:00                                                                                                                            |
+| 3   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                                            | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies |
+| 4   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                                              | the dashboard offers nothing at or above 17.11.0.003                                                                                             |
+| 5   | Coordinator | `check` straight away, and compare `cron.job` with step 3. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 3 by more than the visits made since                       |
+| 6   | Eric        | Answer the crew list (see below), and yes to the repair                                                                                                                        | no yes                                                                                                                                           |
+| 7   | Coordinator | `check` once more, then `repair`                                                                                                                                               | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)          |
+| 8   | Eric        | Open one repaired visit in Jobs, Calendar and Route Builder                                                                                                                    | a wrong time: the coordinator runs `undo`                                                                                                        |
+| 9   | Eric        | Set wrong listed visits right in Jobs. For a wrong stop on a published route, yes to the coordinator's statement                                                               |                                                                                                                                                  |
+| 10  | Coordinator | After two working days: `finish`. Note the counts and dates in the PR description                                                                                              | Eric has reported a wrong time                                                                                                                   |
 
-Keep the time between steps 3 and 6 short, the same evening if possible: moving a late visit after the upgrade and before the repair keeps the wrong hour, and it then gets listed instead of repaired. The upgrade may change the text sorting rules; Supabase then rebuilds indexes in the background, which can make `repair` give up on a lock. Wait and try again.
+#### Clock check
 
-**Backup (step 3).** The upgrade is what needs one; the repair has its own undo.
+```bash
+node -p "new Date('2027-01-15T14:00Z').toLocaleTimeString('en-CA',{timeZone:'America/Edmonton'})"
+```
+
+- `8:00:00 a.m.`: go on.
+- `7:00:00 a.m.`: the shell has the old rules. Open a new `devenv shell` on current `main` and try again. If it still prints 7:00, stop: nobody checks or edits times, and the upgrade waits, until it prints 8:00.
+
+It doesn't matter what it printed before step 2: times set through an old Node are on the list. Route Builder uses the browser's clock data; if only that screen is an hour early, update the browser, don't undo.
+
+#### Between steps 4 and 7
+
+Keep this short, the same evening if possible, and don't change visits or crew start times:
+
+- A late visit moved in between keeps the wrong hour, and is then listed instead of repaired.
+- A route made in between is right. If its crew's start is then moved an hour earlier, the route reads `late` and shifts.
+- The upgrade may change the text sorting rules. Supabase then rebuilds indexes in the background, which can make `repair` give up on a lock. Wait and try again.
+
+#### Crews edited since
+
+For each crew listed, Eric says whether its start was moved one hour later. If not, nothing to do: only its name or something else changed. If it was, its older routes on those dates stay an hour later, which is the crew's new start. Optimize the ones still ahead that aren't published again; leave the rest.
+
+**Backup (step 4).** The upgrade is what needs one; the repair has its own undo.
 
 1. Database > Backups in the Supabase dashboard: there must be a daily backup from the last 24 hours. The Free plan has none.
-2. Just before the upgrade, a dump on Eric's computer. It needs Docker running and Supabase CLI 3.6.0 (`supabase --version`). From the repo folder:
+2. Just before the upgrade, a dump on Eric's computer. It needs Docker running. From the repo folder, in `devenv shell`:
 
    ```bash
-   supabase login
-   supabase link
+   pnpm dlx supabase@3.6.0 login
+   pnpm dlx supabase@3.6.0 link
    mkdir -p -m 700 ~/absolute-backup
-   supabase db dump --remote --role-only -f ~/absolute-backup/roles.sql
-   supabase db dump --remote -f ~/absolute-backup/schema.sql
-   supabase db dump --remote --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes -f ~/absolute-backup/data.sql
+   pnpm dlx supabase@3.6.0 db dump --remote --role-only -f ~/absolute-backup/roles.sql
+   pnpm dlx supabase@3.6.0 db dump --remote -f ~/absolute-backup/schema.sql
+   pnpm dlx supabase@3.6.0 db dump --remote --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes -f ~/absolute-backup/data.sql
    ls -l ~/absolute-backup
    tail -n 1 ~/absolute-backup/data.sql
    ```
 
-   `login` opens the browser and `link` asks which project. No password is typed: the CLI makes a temporary database login. The last line printed must be `RESET ALL;`, and no file may be empty. If a dump asks for or fails on the password, run this, paste the database password (it isn't shown or saved in the history), and repeat the dumps:
+   `login` opens the browser and `link` asks which project. No password is typed: the CLI makes a temporary database login. The last line printed must be `RESET ALL;`, and no file may be empty.
+
+   If the first command can't start on NixOS, use devenv's own CLI (2.111.0): run the same commands from an empty folder outside the repo, with `supabase` for `pnpm dlx supabase@3.6.0` and `--linked` for `--remote`.
+
+   If a dump asks for or fails on the password, run this, paste the database password (it isn't shown or saved in the history), and repeat the dumps:
 
    ```bash
    read -rs SUPABASE_DB_PASSWORD && export SUPABASE_DB_PASSWORD
@@ -611,7 +645,7 @@ Keep the time between steps 3 and 6 short, the same evening if possible: moving 
 | `data.sql`: `public`, `private`, users, buckets | Auth settings, Edge Functions and their secrets                                    |
 |                                                 | Cron jobs, storage policies, the trigger on `auth.users`: the migrations have them |
 
-To restore into a new project, apply `supabase/migrations/` first and then load the data. Loading `schema.sql` instead gives API roles more rights than the migrations do, and no cron jobs.
+To restore into a new project, apply `supabase/migrations/` from current `main` first and then load the data. Loading `schema.sql` instead gives API roles more rights than the migrations do, and no cron jobs.
 
 ```bash
 psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql \
@@ -621,7 +655,7 @@ psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql \
 
 The `SET` comes first: Storage refuses direct deletes while its triggers are on. The migrations add one bucket, which `data.sql` holds too.
 
-The project is offline during the upgrade. If the upgrade fails, Supabase brings the old database back. The upgrade drops and remakes `pg_cron`, so step 4 compares the jobs.
+The project is offline during the upgrade. If the upgrade fails, Supabase brings the old database back. The upgrade drops and remakes `pg_cron`, so step 5 compares the jobs.
 
 **Expected counts**: left out, because this repo is public. Take them fresh with `check`; Eric has the 2026-12-21 numbers. Edited no-shows, edited skipped visits and saved as-needed visits move from the late rows to the list. Stops have not been counted.
 
@@ -629,7 +663,7 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 
 1. After `repair`, `check` shows no `late` row, and only the listed rows are left to look at.
 2. Only the six time columns changed, each by exactly one hour.
-3. A visit booked for 08:00 shows 08:00 in Jobs, Calendar and Route Builder.
+3. A visit booked for 08:00 shows 08:00 in Jobs, Calendar and Route Builder, on a computer that passes the clock check.
 4. After `undo`, every row nobody saved since is back exactly, and the rest are listed.
 5. After `finish`, `private.alberta_time_undo` is gone.
 
@@ -643,6 +677,8 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 ## Unhappy paths
 
 - **Run before the upgrade**: raises, nothing changes.
+- **Node has the old rules**: step 2 stops the run before anything is upgraded or changed.
+- **A time was set through an old Node**: the visit is listed, and Eric sets it right in Jobs.
 - **Someone is saving a visit**: waits up to 5 seconds, then gives up with nothing changed.
 - **`repair` run twice**: the second run raises "already repaired". After `finish` it finds 0 rows.
 - **Rows changed between `repair` and `undo`**: `undo` skips each row whose times are no longer the repaired ones and lists it. A visit saved without a new time is put back, and listed.
@@ -657,7 +693,7 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 ## Out of scope
 
 - Summer visits stored an hour early: `check` counts them.
-- Vancouver and Winnipeg rows, unless step 2 finds such a company.
+- Vancouver and Winnipeg rows, unless step 3 finds such a company.
 - A warning when zone data goes stale again. The two tests cover CI and devenv, not the hosted database.
 - Route Builder showing times in the device's zone, and UTC dates from `slice(0, 10)`: separate bugs.
 
@@ -685,13 +721,14 @@ It must print `success success success`. If it still says `running` after 25 min
 
 ## Verification
 
-Done while planning, on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 33 of ours, `supabase/seed.sql` and about 80 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the blocks above, each sent as one query string.
+Done while planning, on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 34 of ours, `supabase/seed.sql` and about 90 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the blocks above, each sent as one query string.
 
 - `check` changes nothing and gives the same classes on both versions and after both moves. Nothing in Toronto, Regina, Denver or Vancouver is classed.
-- `repair` changed 3,317 rows (1,518 visits, 318 routes, 1,481 stops) in under a second. Against a full snapshot, only their time columns differ, by one hour; all other tables are unchanged; every repaired visit reads its job's time.
+- `repair` changed 3,320 rows (1,520 visits, 319 routes, 1,481 stops) in under a second. Against a full snapshot, only their time columns differ, by one hour; all other tables are unchanged; every repaired visit reads its job's time.
 - Shifted: generated, completed, past, unedited no-show and cancelled visits; a visit inserted as an exception; visits retired by a real saved-route conversion; untouched as-needed visits; windows across midnight, on 2026-11-01, 2027-03-14 and in 2029; a 06:00 crew with a 75 minute first drive; the other stops of a published route with one corrected stop.
-- Left alone: summer visits and routes, 2026-10-31, visits edited to another or the right time.
-- Listed: visits, no-shows and cancelled visits edited to 09:00; a cancelled visit edited to 10:30; a completed as-needed visit; a stop locked after the optimizer ran; stops timed by Jobs' "Optimize route"; the stop after a window that was already right; a late visit moved after the upgrade, in winter and summer. A winter visit moved to summer by the old database is counted as `early`. A crew moved from 08:00 to 09:00 after its route was made is listed as edited.
+- Left alone, not listed: summer visits and routes, 2026-10-31.
+- Listed with the day last saved: every winter visit a person set, to the right time or another, open or cancelled. This includes 07:00, 08:00 and 11:00 as devenv's own Node, with 2026a, stores them through the app's `zonedInstant`.
+- Listed: visits, no-shows and cancelled visits edited to 09:00; a cancelled visit edited to 10:30; a completed as-needed visit; a stop locked after the optimizer ran; stops timed by Jobs' "Optimize route", through an old and a new Node; the stop after a window that was already right; a late visit moved after the upgrade, in winter and summer. A winter visit moved to summer by the old database is counted as `early`. A crew moved from 08:00 to 09:00 after its route was made is listed as edited.
 - `undo` returns the exact snapshot, and `repair` then works again. After a first optimization of a 35 minute route whose end was empty, it leaves that route alone; the version before this one failed there with `routes_check`. After a visit is moved, completed or listed and re-timed, a route optimized again or published, and a stop locked or deleted, each row is kept or put back as described and listed.
 - Second `repair`, `undo` before `repair` and `undo` after `finish` are refused. `repair` after `finish` changes 0 rows.
 - A failure in the middle of `repair` or `undo`, and a failed self-check, roll back everything.
@@ -699,13 +736,14 @@ Done while planning, on throwaway containers. The old rows were written on `supa
 - The route value estimate, its fingerprint and the saved route preview are the same before and after `repair`. A published run can be moved after `repair` and after `undo`.
 - The stop correction moves only the named stop. It refuses a repaired stop, an unlisted stop, a wrong current time, a later time, more than an hour, an empty time, an unknown id, a draft route, the same stop twice, one bad entry among good ones, the unfilled template, and a second run.
 - `anon`, `authenticated` and `service_role` can't read the undo table.
-- Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, using a database URL in place of `--remote`. The restore above loaded it into a new 17.6.1.156 and a new 17.12.0.006, each with the same real Auth and Storage migrations, then ours. Row counts and checksums match for every table in `public`, `private`, `auth`, `storage` and the migration history, except the run times in Storage's own migration log. So do grants, triggers, cron jobs and storage policies. With the delete before the `SET`, the restore stops with nothing loaded.
+- Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, run through `pnpm dlx`, using a database URL in place of `--remote`. devenv's CLI 2.111.0 dumped the same data from an empty folder. The restore above loaded it into a new 17.6.1.156 and a new 17.12.0.006, each with the same real Auth and Storage migrations, then ours. Row counts and checksums match for every table in `public`, `private`, `auth`, `storage` and the migration history, except the run times in Storage's own migration log. So do grants, triggers, cron jobs and storage policies. With the delete before the `SET`, the restore stops with nothing loaded.
 - The pgTAP assertion is true on 17.12.0.006 and false on 17.6.1.156.
-- The verify command passes on this branch as written. The devenv change and the new Node test passed on an earlier `main`.
+- The verify command passes on this branch as written.
+- The clock check prints 7:00 with the Node that `devenv.lock`'s nixpkgs builds, and 8:00 when it is pointed at the pinned zone files, whose hash matches the devenv block. The devenv change itself and the new Node test passed on an earlier `main`.
 
-Not tested, because it needs the hosted project: `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
+Not tested, because it needs the hosted project or Eric's computer: which rules Node has there; whether `pnpm dlx supabase@3.6.0` starts on NixOS; `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
 
-Still to do in the build: the verify command with the new tests and devenv change, and steps 2 to 8 of the hosted run.
+Still to do in the build: the verify command with the new tests and devenv change, then the hosted run after the merge.
 
 ## Scope-change log
 
