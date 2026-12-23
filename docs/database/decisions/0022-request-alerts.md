@@ -28,8 +28,11 @@ job library or email SDK.
 - **Failures are classed.** A send known not to have happened is marked
   `failed` and doesn't use up one of the 24. An unknown outcome does, because
   the email may have arrived.
-- **Only a server told to send does**: `NODE_ENV=production`,
-  `REQUEST_ALERTS_SENDER=1` and valid email settings.
+- **Only a server told to send does**: `REQUEST_ALERTS_SENDER=1` and valid
+  email settings. The variable is the real gate. The code also asks for
+  `NODE_ENV=production`, but that is fixed at build time: any built server
+  passes it, whatever its environment says, so it only keeps `pnpm dev` from
+  sending.
 
 Not chosen: sending from `portal.submit` (slows or fails the customer's
 request), a database trigger with `pg_net` (puts the email key in the database),
