@@ -20,6 +20,8 @@ select set_config('alberta.step', 'check', false);
 --           which stored it an hour late: leave it and list it
 --   review  can't tell: leave it and list it
 --   early   a summer visit an hour before its job's time: leave it and count it
+-- Only a visit or route whose old and new readings differ can be late. Shifted, it
+-- holds the new one, so it can't be late again, and nor can a stop that follows it.
 -- It works from fixed rules, so it answers the same before and after the upgrade.
 -- One company's odd row must not stop the others: dates from 2200 on are left out
 -- and counted, and times are never moved or subtracted before their range is known.
@@ -66,15 +68,16 @@ language sql stable set search_path = '' as $$
   ), visits as (
     select d.*, case
       when d.window_start = d.right_at and d.as_made then 'right'
-      when d.window_start = d.stale_at and (d.as_made or d.as_closed) then 'late'
+      when d.window_start = d.stale_at and d.stale_at <> d.right_at and (d.as_made or d.as_closed) then 'late'
       -- Copied from a winter visit that was right, which the old rules read an hour early.
       when d.stale_at = d.right_at and d.window_start = d.right_at - interval '1 hour' then 'early'
-      when d.window_start = d.right_at + interval '1 hour' or d.as_made or d.wall is null then 'review'
+      when d.window_start = d.right_at + interval '1 hour' or (d.as_made and d.stale_at <> d.right_at) or d.wall is null then 'review'
       else 'edited' end as class
     from dated d
   ), routes as (
     select r.*, w.right_at, w.stale_at, case
-      when r.planned_start = w.right_at then 'right'
+      -- A route's day never changes, so where both readings agree it can't be wrong.
+      when r.planned_start = w.right_at or w.stale_at = w.right_at then 'right'
       when r.planned_start = w.stale_at then 'late'
       else 'review' end as class
     from public.routes r
@@ -130,7 +133,7 @@ language sql stable set search_path = '' as $$
     r.planned_end is not null and not exists (select 1 from classed c where c.organization_id = r.organization_id
       and c.route_id = r.id and c.by_optimizer and c.class <> 'late'),
     r.updated_at, null, r.optimization_run_id
-  from routes r where r.stale_at <> r.right_at or r.class = 'review'
+  from routes r where r.stale_at <> r.right_at
   union all
   select c.organization_id, 'route_stops', c.id, c.route_status::text, c.route_date, c.class,
     c.planned_arrival, c.planned_departure, c.planned_departure is not null, c.updated_at, null, null
@@ -157,6 +160,8 @@ declare
   listed bigint;
   changed bigint;
   n bigint;
+  still_late bigint;
+  first_rows text;
 begin
   if step not in ('check', 'repair', 'undo', 'finish') then
     raise exception 'unknown step %', step;
@@ -258,19 +263,30 @@ begin
 
     -- The repair proves itself or rolls back whole.
     if step = 'repair' then
-      select count(*) into n
-      from private.alberta_time_undo u
-      left join public.visits v on u.table_name = 'visits' and v.id = u.row_id
-      left join public.routes r on u.table_name = 'routes' and r.id = u.row_id
-      left join public.route_stops s on u.table_name = 'route_stops' and s.id = u.row_id
-      where coalesce(v.window_start, r.planned_start, s.planned_arrival)
-          is distinct from u.old_start - case when u.shifted then interval '1 hour' else interval '0' end
-        or coalesce(v.window_end, r.planned_end, s.planned_departure)
-          is distinct from u.old_end - case when u.end_shifted then interval '1 hour' else interval '0' end
-        or coalesce(v.updated_at, r.updated_at, s.updated_at) is distinct from u.old_updated_at
-        or v.is_exception is distinct from u.old_is_exception;
-      if n > 0 or changed <> listed or exists (select 1 from pg_temp.alberta_rows() r where r.class = 'late') then
-        raise exception 'check failed, nothing changed: % listed, % changed, % wrong', listed, changed, n;
+      with bad as (
+        select 'wrong' as why, u.organization_id, u.table_name, u.row_id
+        from private.alberta_time_undo u
+        left join public.visits v on u.table_name = 'visits' and v.id = u.row_id
+        left join public.routes r on u.table_name = 'routes' and r.id = u.row_id
+        left join public.route_stops s on u.table_name = 'route_stops' and s.id = u.row_id
+        where coalesce(v.window_start, r.planned_start, s.planned_arrival)
+            is distinct from u.old_start - case when u.shifted then interval '1 hour' else interval '0' end
+          or coalesce(v.window_end, r.planned_end, s.planned_departure)
+            is distinct from u.old_end - case when u.end_shifted then interval '1 hour' else interval '0' end
+          or coalesce(v.updated_at, r.updated_at, s.updated_at) is distinct from u.old_updated_at
+          or v.is_exception is distinct from u.old_is_exception
+        union all
+        select 'still late', r.organization_id, r.table_name, r.row_id from pg_temp.alberta_rows() r where r.class = 'late'
+      ), numbered as (
+        select b.*, left(o.name, 80) as company, row_number() over (order by b.why, o.name, b.table_name, b.row_id) as k
+        from bad b left join public.organizations o on o.id = b.organization_id
+      )
+      select count(*) filter (where why = 'wrong'), count(*) filter (where why = 'still late'),
+        string_agg(concat(why, ': ', table_name, ' ', row_id, ' (', company, ')'), '; ' order by k) filter (where k <= 10)
+      into n, still_late, first_rows from numbered;
+      if n + still_late > 0 or changed <> listed then
+        raise exception 'check failed, nothing changed: % listed, % changed, % wrong, % still late. First 10: %',
+          listed, changed, n, still_late, coalesce(first_rows, 'none');
       end if;
     end if;
     insert into alberta_report (section, item, n, note) values

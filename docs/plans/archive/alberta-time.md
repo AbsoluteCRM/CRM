@@ -77,6 +77,8 @@ The rule starts at 2026-11-01 and has no end date, because routes can be publish
 
 ### How a row is classed
 
+A visit or route can be `late` only on a day and time where the two readings differ. The repair leaves it at the right one, so it can't be `late` a second time, and nor can a stop that follows it. Where the readings agree, a stop stays put too.
+
 **Visits**, compared with the scheduled date plus the job's start time:
 
 | Stored window                                                        | Class               |
@@ -89,7 +91,7 @@ The rule starts at 2026-11-01 and has no end date, because routes can be publish
 
 An `early` visit was right in winter and then moved to a summer date by the old database, which read it an hour early. A person can also have chosen that time, so it is out of scope: `check` only counts these.
 
-A time set in Jobs is stored right only if Node had the new rules. With the old ones, 11:00 is stored as 12:00, and 07:00 as 08:00, which then looks right. The database can't tell, so every winter visit whose time a person set is listed with its stored time, the job's time and the day it was last saved. Summer times are the same under both rules. A summer visit is listed only when a person set its time and its job has no start time to compare with; nothing about it needs fixing.
+A time set in Jobs is stored right only if Node had the new rules. With the old ones, 11:00 is stored as 12:00, and 07:00 as 08:00, which then looks right. The database can't tell, so every winter visit whose time a person set is listed with its stored time, the job's time and the day it was last saved. Summer times are the same under both rules. A summer visit is listed in two cases: it stands an hour after its job's time, because it may have been moved out of winter with the late hour, or its job has no start time to compare with.
 
 "Nobody changed it" is read from the schema:
 
@@ -100,7 +102,7 @@ A time set in Jobs is stored right only if Node had the new rules. With the old 
 - A visit a saved route retired is cancelled too, and its occurrence date moves to `retired_occurrence`. The same test uses that date.
 - A visit of an as-needed job carries only `standing_service_date`, and nothing marks it when its time changes. Once completed or annotated it can't be told from a re-timed one, so it is listed, not repaired. `check` prints how many.
 
-**Routes**: `planned_start` against the crew's start time, same two readings. No match is `review`. If the crew's start was moved exactly one hour later after the route was made, a late route reads as right and stays, with its optimizer stops. So before the repair `check` lists each crew edited after such a route was made, with the dates.
+**Routes**: `planned_start` against the crew's start time, same two readings. No match is `review`, but only where the readings differ: a route never changes its day, so a summer route can't be wrong. If the crew's start was moved exactly one hour later after the route was made, a late route reads as right and stays, with its optimizer stops. So before the repair `check` lists each crew edited after such a route was made, with the dates.
 
 **Stops**, one at a time, by who wrote the times last:
 
@@ -133,7 +135,7 @@ A stop that Jobs' "Optimize route" timed is right or an hour late, depending on 
 - It first locks `optimization_runs`, `visits`, `routes` and `route_stops` against writers, and gives up after 5 seconds. `repair` and `undo` refuse while an optimizer run less than an hour old (the app gives up after 15 minutes) is queued or running in a company with rows in the undo table. This one wait is on purpose: the run's result would be counted from the other times. Other companies' runs don't matter.
 - `undo` puts a row back only when both its times are exactly what the repair left, empty ones included. A route optimized since the repair, or a stop saved since then, keeps its times. It lists every row it left alone, and every visit someone saved in between.
 - No trigger, guard, estimate or fingerprint in the quote and route-value migrations reads a visit's or stop's times or `updated_at`.
-- Before it ends, `repair` compares every row with the saved list: the shift is exactly one hour, `updated_at` and `is_exception` equal the values recorded before it, and no `late` row is left. Otherwise it raises, and everything rolls back, triggers and table included.
+- Before it ends, `repair` compares every row with the saved list: the shift is exactly one hour, `updated_at` and `is_exception` equal the values recorded before it, and no `late` row is left. Otherwise it raises, and everything rolls back, triggers and table included. The error names up to 10 of the rows with their table, id and company, so don't copy it into the PR.
 
 ### Script
 
@@ -322,7 +324,7 @@ The project is offline during the upgrade. If the upgrade fails, Supabase brings
 - **Node has the old rules**: step 2 stops the run before anything is upgraded or changed.
 - **A time was set through an old Node**: the visit is listed, and Eric sets it right in Jobs.
 - **Someone is saving a visit**: waits up to 5 seconds, then gives up with nothing changed.
-- **`repair` run twice**: the second run raises "already repaired". After `finish` it finds 0 rows.
+- **`repair` run twice**: the second run raises "already repaired". After `finish` it finds 0 rows, but don't run it again later: a job or crew whose start has since been moved an hour earlier would read as late.
 - **Rows changed between `repair` and `undo`**: `undo` skips each row whose times are no longer the repaired ones and lists it. A visit saved without a new time is put back, and listed.
 - **`undo` after a stop was corrected by hand**: the stop keeps the corrected time, and `undo` doesn't list it. The coordinator's private note to Eric names it.
 - **A route first optimized after the repair, then `undo`**: the route and its stops keep the new times.
@@ -377,7 +379,10 @@ Done on throwaway containers. The old rows were written on `supabase/postgres` 1
 - `repair` gives up on a lock held over 5 seconds, waits for a shorter one and sees its change, and a save that arrives during the repair waits and then lands with its triggers on. It refuses on 17.6.1.156 and during an optimizer run.
 - The route value estimate, its fingerprint and the saved route preview are the same before and after `repair`. A published run can be moved after `repair` and after `undo`.
 - The stop correction moves only the named stop. It refuses a repaired stop, an unlisted stop, a wrong current time, a later time, more than an hour, an empty time, an unknown id, a draft route, the same stop twice, one bad entry among good ones, the unfilled template, and a second run.
-- Odd values, saved with an office user's own rights before the repair and again after it: a visit and route dated 294277, in the last year a date can hold, and at infinity; first, last and infinite times on visits, routes and stops; the widest window on a cancelled visit; a late route with no real end; 24:00 starts; a job without a start time; names of 200,000 characters. In each case all four steps finish, the other late rows are repaired, and `undo` is exact. The script before this change fails 11 of these 17 cases: six stop it, and five give an empty note, a false count or an uncut name.
+- Odd values, saved with an office user's own rights before the repair and again after it: a visit, route and stop dated 294277, in the last year a date can hold, and at infinity; first, last and infinite times on visits, routes and stops; the widest window on a cancelled visit; a late route with no real end; 24:00 starts; a job without a start time; names of 200,000 characters. In each case all four steps finish, the other late rows are repaired, and `undo` is exact. The first committed script fails 11 of these 17 cases: six stop it, and five give an empty note, a false count or an uncut name.
+- Where both readings agree: the stop of a cancelled 08:00 summer visit stays; on 2027-03-14 a cancelled 08:00 visit and its stop on a route from 00:30 no longer stop the run; a summer crew or job edited since brings nothing onto the list. The script before this change fails all three.
+- Random rows from 12 fixed seeds: scheduled, completed, skipped, cancelled and no-show visits in summer, in winter and on the clock-change days, with odd times, and more odd edits after the repair. Every time, only visits and routes the old rules had put an hour late moved, no summer stop moved, nothing was late afterwards, and `undo` was exact. The script before this change fails all 12 seeds.
+- A failed self-check names the rows, at most 10.
 - An optimizer run in a Toronto company blocks neither `repair` nor `undo`; one in an Alberta company with rows blocks both.
 - `anon`, `authenticated` and `service_role` can't read the undo table.
 - Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, run through `pnpm dlx`, using a database URL in place of `--remote`. devenv's CLI 2.111.0 dumped the same data from an empty folder. The restore above loaded it into a new 17.6.1.156 and a new 17.12.0.006, each with the same real Auth and Storage migrations, then ours. Row counts and checksums match for every table in `public`, `private`, `auth`, `storage` and the migration history, except the run times in Storage's own migration log. So do grants, triggers, cron jobs and storage policies. With the delete before the `SET`, the restore stops with nothing loaded.
@@ -387,8 +392,9 @@ Done on throwaway containers. The old rows were written on `supabase/postgres` 1
 
 Also not tested, because it needs the hosted project or Eric's computer: which rules Node has there; whether `pnpm dlx supabase@3.6.0` starts on NixOS; `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
 
-All 36 harness tests, 19 of them for the odd values and the optimizer check, passed on the committed script, on databases built from scratch. `supabase link` itself was not run; with the version file it leaves behind, CLI 3.6.0 picks that Postgres for local databases, and `unlink` removes the file. Still to do: the hosted run after the merge.
+All 53 harness tests passed on the committed script, on databases built from scratch. `supabase link` itself was not run; with the version file it leaves behind, CLI 3.6.0 picks that Postgres for local databases, and `unlink` removes the file. Still to do: the hosted run after the merge.
 
 ## Scope-change log
 
 - **2026-12-24, after the security review.** One visit or route dated past the year 294276, in any company, stopped every step for all of them. A cancelled visit with an extreme window, and an extreme time on a visit, route or stop, did the same. The script now handles these as described under "Odd values". An optimizer run now blocks only when its company has rows to repair or undo. Also added: `chmod`, `unlink`, the password step and when to delete the backup; the full list before `finish`; when to drop the devenv pin.
+- **2026-12-24, after the second security review.** A cancelled or skipped visit on a day where both readings agree was classed `late`. Its stop could move an hour early, or, on a clock-change day, the self-check could stop the run for every company. Now nothing is `late` where the readings agree. Summer routes, and summer visits whose job was edited since, are no longer listed. A failed self-check names its rows.
