@@ -48,7 +48,7 @@ const mappingSchema = z.object({
 
 // Cells are cleaned but never trimmed: `mapRow` measures them as received.
 const rowSchema = z.object({
-  sourceRow: z.number().int().min(1).max(2_000_000),
+  sourceRow: z.int32().min(1),
   cells: z
     .array(text(MAX_CELL_CHARS))
     .max(MAX_COLUMNS)
