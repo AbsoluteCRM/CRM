@@ -50,7 +50,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userChanges = useRef(0)
   const lastSession = useRef<string | null>(null)
   const [leftBySignOut, setLeftBySignOut] = useState(false)
-  const signingOut = useRef<Promise<void> | null>(null)
+  const signingOut = useRef<{
+    session: string | null
+    done: Promise<void>
+  } | null>(null)
   const trackUser = useRef(
     createUserChangeTracker(() => {
       userChanges.current += 1
@@ -124,9 +127,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       // A second click joins the first: on its own it could end after the next
-      // person has signed in, and sign them out.
-      signOut: () =>
-        (signingOut.current ??= signOutOfDevice(
+      // person has signed in, and sign them out. A click for another session is
+      // a sign-out of its own.
+      signOut: () => {
+        const session = lastSession.current
+        if (signingOut.current?.session === session)
+          return signingOut.current.done
+        const done = signOutOfDevice(
           createSupabaseBrowserClient(),
           () => lastSession.current,
         )
@@ -136,7 +143,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
               )
           })
-          .finally(() => (signingOut.current = null))),
+          .finally(() => {
+            // By now a newer sign-out may be running.
+            if (signingOut.current?.done === done) signingOut.current = null
+          })
+        signingOut.current = { session, done }
+        return done
+      },
       signOutWarning: user ? null : signOutWarning,
       leftBySignOut,
     }),

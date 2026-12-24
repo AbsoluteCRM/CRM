@@ -21,7 +21,8 @@ const offline: Answer = () => Promise.reject(new TypeError('Failed to fetch'))
 let requests: Array<string> = []
 let signInFor = 3600
 let signInAs = 'u1'
-let sessionId = ''
+let sessionId: string | undefined
+let tokensNameSession = true
 let answers: { token: Answer; logout: Answer; user: Answer }
 let clients: Array<ReturnType<typeof createSupabaseBrowserClient>> = []
 let seen: Array<ReturnType<typeof useAuth>> = []
@@ -56,7 +57,7 @@ function newClient() {
             const path = url.pathname.replace('/auth/v1/', '') + url.search
             requests.push(path)
             if (path === 'token?grant_type=password') {
-              sessionId = crypto.randomUUID()
+              sessionId = tokensNameSession ? crypto.randomUUID() : undefined
               return json(200, session(`first-${signInAs}`, signInFor))
             }
             if (path.startsWith('token')) return answers.token()
@@ -117,6 +118,7 @@ const meta = {
     seen = []
     signInFor = 3600
     signInAs = 'u1'
+    tokensNameSession = true
     answers = {
       token: () => json(200, session('second', 3600)),
       logout: () => new Response(null, { status: 204 }),
@@ -336,6 +338,43 @@ export const NextSignInDuringWait: Story = {
   },
 }
 
+/** Signs in on another tab while this tab's sign-out waits, then clicks here. */
+async function clicksAgainDuringWait(nextPerson: string) {
+  await signedIn(3600)
+  const first = sessionId
+  answers.logout = () => new Promise(() => {})
+  const older = now().signOut()
+  const otherTab = newClient()
+  signInAs = nextPerson
+  await otherTab.auth.signInWithPassword({ email: 'a', password: 'b' })
+  await waitFor(async () =>
+    expect((await clients[0].auth.getSession()).data.session?.user.id).toBe(
+      nextPerson,
+    ),
+  )
+  await expect(sessionId).not.toBe(first)
+  // The older sign-out gives up between the newer one's two clicks.
+  await new Promise((r) => setTimeout(r, 2000))
+  const newer = now().signOut()
+  const logouts = () => requests.filter((r) => r.startsWith('logout'))
+  await waitFor(() => expect(logouts()).toHaveLength(2))
+  await older
+  await expect(now().user?.id).toBe(nextPerson)
+  const again = now().signOut()
+  await Promise.all([newer, again])
+  await expect(logouts()).toHaveLength(2)
+  await staysSignedOut()
+  await expect(now().signOutWarning).toMatch(/^Signed out on this device\./)
+}
+
+export const NextPersonClicksDuringWait: Story = {
+  play: () => clicksAgainDuringWait('u2'),
+}
+
+export const SamePersonClicksAfterSigningInAgain: Story = {
+  play: () => clicksAgainDuringWait('u1'),
+}
+
 export const NextSignInDuringRefresh: Story = {
   play: async () => {
     const otherTab = newClient()
@@ -353,6 +392,18 @@ export const NextSignInDuringRefresh: Story = {
     await expect(requests.filter((r) => r.startsWith('logout'))).toEqual([])
     await expect(now().user?.id).toBe('u2')
     await expect(authCookies()).toHaveLength(2)
+  },
+}
+
+export const TokensWithoutSessionId: Story = {
+  play: async () => {
+    tokensNameSession = false
+    for (const person of ['u1', 'u2']) {
+      signInAs = person
+      await signedIn(3600)
+      await now().signOut()
+      await staysSignedOut()
+    }
   },
 }
 
