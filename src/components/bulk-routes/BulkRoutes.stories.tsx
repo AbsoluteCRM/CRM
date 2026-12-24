@@ -1,8 +1,11 @@
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
+import '#/styles.css'
 import {
+  PHONE,
   PLAN_ID,
+  expectNoSidewaysScroll,
   app,
   deferred,
   failure,
@@ -46,6 +49,16 @@ export const List: Story = {
       screen.getByRole('link', { name: 'New from a file' }),
     ).toBeVisible()
     await expect(sent('bulkRoutes.list')[0]).toEqual({ organizationId: 'a' })
+  },
+}
+
+export const ListOnPhone: Story = {
+  ...PHONE,
+  args: { handlers: { 'bulkRoutes.list': () => LISTS } },
+  play: async () => {
+    await signIn()
+    await screen.findByRole('table')
+    await expectNoSidewaysScroll()
   },
 }
 
@@ -328,5 +341,32 @@ export const DeleteFromPlan: Story = {
     await expect(sent('bulkRoutes.delete')).toEqual([
       { organizationId: 'a', planId: PLAN_ID },
     ])
+  },
+}
+
+export const PlanOnPhone: Story = {
+  ...PHONE,
+  args: planStory,
+  play: async () => {
+    await signIn()
+    await screen.findByText('City is missing')
+    await expectNoSidewaysScroll()
+  },
+}
+
+export const ThousandsOfRows: Story = {
+  args: {
+    urls: [PLAN_URL],
+    handlers: {
+      'bulkRoutes.get': () =>
+        overview({ row_total: 1000, stored: 1000, problems: 1000 }),
+      'bulkRoutes.stops': () => ({ rows: [stop(1)], nextCursor: 2 }),
+    },
+  },
+  play: async () => {
+    await signIn()
+    await screen.findByRole('tab', { name: /^All\s*1,000$/ })
+    await screen.findByRole('tab', { name: /^Problems\s*1,000$/ })
+    await screen.findByText('Showing 1 of 1,000')
   },
 }

@@ -284,6 +284,27 @@ export async function upload(content: BlobPart, name = 'deliveries.csv') {
   )
 }
 
+/** A story at phone width. It needs `#/styles.css` in its file. */
+export const PHONE = {
+  parameters: {
+    viewport: {
+      options: {
+        phone: {
+          name: 'Phone',
+          styles: { width: '390px', height: '844px' },
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'phone' } },
+}
+
+/** Nothing may make the whole page swipe sideways. */
+export async function expectNoSidewaysScroll() {
+  await expect(window.innerWidth).toBe(390)
+  await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+}
+
 /** For what shows after parsing: the Worker is slow to start when busy. */
 export const PARSED = { timeout: 10_000 }
 

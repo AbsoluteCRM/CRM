@@ -2,7 +2,10 @@ import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { localDateTime, shiftDate } from '#/integrations/jobs/model'
+import '#/styles.css'
 import {
+  PHONE,
+  expectNoSidewaysScroll,
   PLAN_ID,
   app,
   csv,
@@ -277,5 +280,15 @@ export const SavesInChunks: Story = {
         `/bulk-routes/${PLAN_ID}`,
       ),
     )
+  },
+}
+
+export const PreviewOnPhone: Story = {
+  ...PHONE,
+  play: async () => {
+    await signIn()
+    await upload(MIXED)
+    await screen.findByRole('table', {}, PARSED)
+    await expectNoSidewaysScroll()
   },
 }

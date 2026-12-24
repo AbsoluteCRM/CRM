@@ -57,7 +57,7 @@ export function preview(loaded: Loaded, details: Details) {
     rowCount > MAX_ROWS
       ? `${rowCount.toLocaleString('en-CA')} rows. The limit is ${MAX_ROWS.toLocaleString('en-CA')}.`
       : sheet.width > MAX_COLUMNS
-        ? `${sheet.width} columns. The limit is ${MAX_COLUMNS}.`
+        ? `${sheet.width.toLocaleString('en-CA')} columns. The limit is ${MAX_COLUMNS}.`
         : null
   // Rows are only judged when all of them can be, with an address to find.
   const judged = !limit && mapping.roles.includes('address')

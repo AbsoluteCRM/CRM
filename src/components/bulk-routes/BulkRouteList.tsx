@@ -43,7 +43,7 @@ export default function BulkRouteList({
             action={<NewFromFileLink />}
           />
         ) : (
-          <div className="crm-scroll overflow-x-auto">
+          <div className="crm-scroll relative overflow-x-auto">
             <table className="w-full min-w-[600px] text-left text-sm">
               <thead>
                 <tr className="text-xs font-semibold tracking-wide text-(--ink-3) uppercase">
