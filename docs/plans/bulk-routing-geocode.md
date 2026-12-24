@@ -38,7 +38,7 @@ Opening an uploaded list puts every usable stop on the map, with progress, and w
 Agent defaults (minor; the user may veto them):
 
 - **D1 Starts by itself.** Opening a complete list locates its stops. There is no start button and no success message. This includes lists uploaded before this part ships. A list whose import is incomplete is not located, because the page says to delete it.
-- **D2 Problems.** "Not found" and "Approximate" join the Problems tab and count, here and on the lists page, instead of getting tabs of their own. The check icon ("Ready") now means located. A stop not looked up yet has a clock icon named "Waiting".
+- **D2 Problems.** "Not found", "Approximate" and "Couldn't locate" (its lookup failed) join the Problems tab and count, here and on the lists page, instead of getting tabs of their own. The check icon ("Ready") now means located. A stop not looked up yet has a clock icon named "Waiting".
 - **D3 The daily limit** counts lookups sent to the provider for bulk routes. Cached addresses and repeats within a batch are free. Saving a property isn't counted. The day is the UTC day, so it resets at 6:00 PM in Calgary all year (UTC-6). A reserved lookup that is never sent still counts: the count can be too high, never too low.
 - **D4 Edit covers the whole row**, not only the address: Address, Unit, City, Province, Postal code, Packages, Minutes and Notes. It works on problem rows too, which start from the file's cells. The fields are plain. The app's address suggestions call Geoapify from the browser, outside the daily limit.
 - **D5 A pin wins** until the address changes. Changing only the unit, packages, minutes or notes keeps the location.
@@ -140,7 +140,7 @@ An office user could set a false location through the Data API, but only on thei
 **Views.** `create or replace`, with new columns at the end and both still `security_invoker`:
 
 - `bulk_route_stop_rows` adds `latitude`, `longitude`, `geocode_source`, `geocode_accuracy`, `stop_status`.
-- `bulk_route_plan_overview` adds `usable` (rows with no `invalid_reason`), `waiting` and `failed`. `problems` becomes the count of `invalid`, `not_found` and `approximate`. On a list with nothing located yet it is the same number as today, so the running app isn't affected when the migration is applied before the merge.
+- `bulk_route_plan_overview` adds `usable` (rows with no `invalid_reason`), `waiting` and `failed`. `problems` becomes the count of `invalid`, `not_found`, `failed` and `approximate`. On a list with nothing located yet it is the same number as today, so the running app isn't affected when the migration is applied before the merge.
 
 **Claiming.** `security invoker`, executable by `authenticated` only.
 
@@ -241,55 +241,56 @@ Executable by `service_role` only. The row lock makes calls for one company and 
 **`src/server/trusted/locate-addresses.ts`** is the only bulk route code that can reach the geocoder. For up to 25 addresses:
 
 1. Group them by `addressHash`, so a repeated address is one lookup.
-2. Read all the hashes from `geocode_cache` in one query. If that fails, treat them as misses.
+2. Read all the hashes from `geocode_cache` in one query. The batch read and write are new functions in `geocode-cache.ts`, the only file that touches the table (ADR 0013). If that fails, treat them as misses.
 3. With no provider or no service key, stop here: the misses are `unconfigured`, and nothing is reserved.
-4. Reserve the number of misses with `reserve_geocode_lookups`. An error grants 0.
+4. Reserve the number of misses with `reserve_geocode_lookups`. An error grants 0 and is reported as a failure, not as the limit.
 5. Look up `misses.slice(0, Math.min(granted, misses.length))`, 4 at a time. Start none after 12 seconds. A lookup times out at 3 seconds, so a request ends well inside 20 seconds and the 2-minute claim. The rest go back to `pending`.
 6. Write trusted results to the cache, as property geocoding does.
 
-A lookup needs an entry of the slice in step 5, and the slice needs a grant, so none happens without one. Production has one provider. With several set up for development, one grant covers one address, not one HTTP request.
+A lookup needs an entry of the slice in step 5, and the slice needs a grant, so none happens without one. Production has one provider. With several set up for development, one grant covers one address, not one HTTP request, the 20 seconds don't hold (Nominatim takes one request a second), and the first provider that finds an address wins, so a stop can be Approximate where saving a property would try the next one.
 
 ### Procedures
 
 All in `src/integrations/trpc/bulk-routes.ts`. Each also filters by `ctx.organizationId`, and a missing plan or row is `NOT_FOUND`.
 
-| Procedure      | Input                                                                                                                             | Output                                                                   | Roles allowed            |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------ |
-| `geocodeNext`  | `organizationId`, `planId`                                                                                                        | the plan's counts, `stopped: 'limit' \| 'provider' \| null`, `resumesAt` | owner, admin, dispatcher |
-| `retryFailed`  | `organizationId`, `planId`                                                                                                        | the plan's counts                                                        | owner, admin, dispatcher |
-| `fixStop`      | `organizationId`, `planId`, `rowNumber`, `address`, `unit`, `city`, `region`, `postalCode`, `quantity`, `minutes`, `notes` (text) | nothing                                                                  | owner, admin, dispatcher |
-| `pinStop`      | `organizationId`, `planId`, `rowNumber`, `addressKey`, `longitude`, `latitude`                                                    | nothing                                                                  | owner, admin, dispatcher |
-| `get` (more)   | unchanged                                                                                                                         | adds `mapping`, `usable`, `waiting`, `failed`                            | unchanged                |
-| `stops` (more) | unchanged                                                                                                                         | adds `addressKey`, `latitude`, `longitude`, `status`                     | unchanged                |
+| Procedure      | Input                                                                                                                             | Output                                                                                             | Roles allowed            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------ |
+| `geocodeNext`  | `organizationId`, `planId`                                                                                                        | the plan's counts, `claimed`, `stopped: 'limit' \| 'provider' \| null`, `resumesAt`, `resumesInMs` | owner, admin, dispatcher |
+| `retryFailed`  | `organizationId`, `planId`                                                                                                        | the plan's counts                                                                                  | owner, admin, dispatcher |
+| `fixStop`      | `organizationId`, `planId`, `rowNumber`, `address`, `unit`, `city`, `region`, `postalCode`, `quantity`, `minutes`, `notes` (text) | nothing                                                                                            | owner, admin, dispatcher |
+| `pinStop`      | `organizationId`, `planId`, `rowNumber`, `addressKey`, `longitude`, `latitude`                                                    | nothing                                                                                            | owner, admin, dispatcher |
+| `get` (more)   | unchanged                                                                                                                         | adds `mapping`, `usable`, `waiting`, `failed`                                                      | unchanged                |
+| `stops` (more) | unchanged                                                                                                                         | adds `addressKey`, `latitude`, `longitude`, `status`                                               | unchanged                |
 
 - **`geocodeNext`** reads the plan, refuses an incomplete one (`PRECONDITION_FAILED`), claims up to 25 stops with a new `claim_id`, locates them, and finishes them all in one call. What each stop becomes:
 
-  | Result                                                                        | Stop        | Loop                                     |
-  | ----------------------------------------------------------------------------- | ----------- | ---------------------------------------- |
-  | Found                                                                         | `done`      | goes on                                  |
-  | None                                                                          | `not_found` | goes on                                  |
-  | Not granted                                                                   | `pending`   | `limit`, `resumesAt` = next UTC midnight |
-  | Out of time                                                                   | `pending`   | goes on                                  |
-  | `throttled`, `refused`, `unconfigured`, or 4 or more `transient` in one batch | `pending`   | `provider`                               |
-  | Up to 3 `transient`                                                           | `failed`    | goes on                                  |
+  | Result                                                                                  | Stop        | Loop                                                           |
+  | --------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
+  | Found                                                                                   | `done`      | goes on                                                        |
+  | None                                                                                    | `not_found` | goes on                                                        |
+  | Not granted                                                                             | `pending`   | `limit`, `resumesAt` = the end of the UTC day it was asked for |
+  | The reservation failed                                                                  | `pending`   | `provider`                                                     |
+  | Out of time                                                                             | `pending`   | goes on                                                        |
+  | `throttled`, `refused`, `unconfigured`, or 4 or more addresses `transient` in one batch | `pending`   | `provider`                                                     |
+  | Up to 3 addresses `transient`                                                           | `failed`    | goes on                                                        |
 
-  Stops already found are kept in every case. If both a limit and a provider failure happen, `provider` is returned.
+  Stops already found are kept in every case. If both a limit and a provider failure happen, `provider` is returned. `claimed` is the number of stops the call took. `resumesInMs` is the wait by the server's clock, at least 1 second, so a wrong clock on the computer can't make the page call in a loop.
 
 - **`retryFailed`** sets the plan's `failed` stops to `pending`.
-- **`fixStop`** runs `mapRow` with one fixed column per field and the plan's country and default city, so the reasons are the ones the import gives. An invalid row is `BAD_REQUEST` with that reason. A valid one is saved, with `invalid_reason` cleared and `address_key` worked out again; the trigger drops the old location. It never waits for a lookup: the page's loop locates the row.
+- **`fixStop`** runs `mapRow` with one fixed column per field and the plan's country, default city and default province, so the reasons are the ones the import gives. The city column is left out when the plan's own mapping has none and no city was typed: such a list has the full address in one cell, and its rows stay editable without a city. `EditStopModal` works out its reason with the same function. An invalid row is `BAD_REQUEST` with that reason. A valid one is saved, with `invalid_reason` cleared and `address_key` worked out again; the trigger drops the old location. It never waits for a lookup: the page's loop locates the row.
 - **`pinStop`** sets `done`, source `manual`, accuracy `rooftop`, and clears any claim, where the row has no `invalid_reason` and its `address_key` is still the one sent. Otherwise it is `CONFLICT`: "The address changed. Check it and try again."
-- **`stops`** with the `problems` filter uses `stop_status in ('invalid', 'not_found', 'approximate')`.
+- **`stops`** with the `problems` filter uses `stop_status in ('invalid', 'not_found', 'failed', 'approximate')`.
 
 ### Routes and UI
 
-| Route                  | Screen   | States                                                                                                                           |
-| ---------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `/bulk-routes/$planId` | One list | part 1's, plus locating, daily limit, stopped, not found, approximate, everything located, editing (4), placing (4), more failed |
-| `/bulk-routes`         | Lists    | unchanged; Problems also counts not found and approximate                                                                        |
+| Route                  | Screen   | States                                                                                                                                            |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/bulk-routes/$planId` | One list | part 1's, plus locating, daily limit, stopped, not found, couldn't locate, approximate, everything located, editing (4), placing (4), more failed |
+| `/bulk-routes`         | Lists    | unchanged; Problems also counts not found, couldn't locate and approximate                                                                        |
 
-- **`src/integrations/bulk-routes/useLocateStops.ts`** calls `geocodeNext` again and again while `waiting > 0` and the import is complete. It follows `useImport`'s token and ref pattern, so a run that was replaced, or a page that was left, can't write state. It puts each reply's counts into `get` and refreshes `stops`. It stops on `limit` and, if the page stays open, goes on at `resumesAt`. After `provider` or a network error it waits 10 seconds, tries once, then shows the alert. If nothing was claimed while stops are waiting, another tab has them, so it asks again in 5 seconds. Leaving never asks.
+- **`src/integrations/bulk-routes/useLocateStops.ts`** calls `geocodeNext` again and again while `waiting > 0` and the import is complete. It follows `useImport`'s token and ref pattern, so a run that was replaced, or a page that was left, can't write state. It puts each reply's counts into `get` and refreshes `stops`. It stops on `limit` and, if the page stays open, goes on after `resumesInMs`. After `provider` or a network error it waits 10 seconds, tries once, then shows the alert. If `claimed` is 0 while stops are waiting, another tab has them, so it asks again in 5 seconds. When the loop ends it fetches `get` once more, because a row edited meanwhile may be missing from the last reply's counts, and goes on if any stop is waiting. Leaving never asks.
 - **`LocateProgress`**, above the table: the bar with "Locating 125 of 296"; "Daily limit reached at 8 of 296. Resumes at 6:00 PM." in the company's time zone; or "Locating stopped at 125 of 296" with **Retry**, also shown when stops are left `failed`. The first number is `usable - waiting - failed`. It is gone when nothing is waiting or failed. A single edited row that is waiting shows only its clock.
-- **`RowStatus`**: the reason, else "Not found" or "Approximate" with "Same address as row 13" under it if both, else the duplicate text, else the clock, else the check. The import preview, which also uses it, is unchanged.
+- **`RowStatus`**: the reason, else "Not found", "Couldn't locate" or "Approximate" with "Same address as row 13" under it if both, else the duplicate text, else the clock, else the check. The import preview, which also uses it, is unchanged.
 - **`EditStopModal`** and **`PlaceStopModal`**, from two icon buttons per row. A row with no usable address has only the pencil. The map is `PinLocationModal`'s, given options for its title, address line, starting frame and starting pin, without the hint and coordinates. It opens on the approximate point, else around the list's located stops, else Calgary. An approximate point is not placed as a pin, so Save needs a click.
 
 ### Part 1's leftovers
@@ -333,7 +334,7 @@ All in `src/integrations/trpc/bulk-routes.ts`. Each also filters by `ctx.organiz
 - **Two tabs, or two people**: claims are disjoint, so both make progress. The one that gets nothing waits and asks again.
 - **Provider down, throttled or refusing the key**: stops go back to `pending`, the alert offers **Retry**, and nothing is called "Not found".
 - **Reservation fails, or there is no service key**: 0 granted and nothing sent. The page shows "Locating stopped", not the daily limit.
-- **Daily limit reached**: what was granted is located and the rest wait. Editing and placing still work.
+- **Daily limit reached**: what was granted is located and the rest wait, including any further down the list that the cache could answer. Editing and placing still work.
 - **Midnight passes during a batch**: the grant counts for the day it was made.
 - **List deleted meanwhile**: claiming and finishing touch no rows, the reply is `NOT_FOUND`, and the page shows "List not found".
 - **Address edited while its lookup is in flight**: the trigger drops the claim, so the reply matches nothing. The new address is `pending`. The old result can still enter the cache, under the old address's hash.
@@ -385,7 +386,10 @@ The Definition of done from the workflow, plus these. No test calls a real provi
 | Dialogs                               | Stories: each reason, saving, failure keeps what was typed, Save off until a pin is placed, `CONFLICT`                                                                    |
 
 - **Two real sessions.** pgTAP runs in one session and can't show locks. On the local stack, the main agent opens two `psql` sessions. For claims: claim in A without committing, claim in B, and expect different rows and no wait. For the limit: reserve in A with 10 left, reserve in B, see B wait, commit A, and expect B to get 0. The output goes in the PR description.
-- `bulk_route_plans_test.sql` says that no column of `bulk_route_stops` can be updated. It changes to the exact list above.
+- Two assertions in `bulk_route_plans_test.sql` change: no column of `bulk_route_stops` can be updated (now the exact list above), and rows can't be updated (now only by office staff, in their own company).
+- `fixStop` on a list with no city column: packages change with the city blank, and the location, `address_key` and pin stay. On a list with a default province, a fixed problem row gets it.
+- A `failed` row is counted in `problems`, listed by the filter, and shows "Couldn't locate" with both buttons.
+- A reply with `limit` and a browser clock set ahead: one call, then the wait.
 - In the running app on the local stack with the fake geocoder: the 300-row sample and a 1,000-row list, with the longest request noted. Close the tab midway and reopen, use two tabs, edit a row, place a pin. Desktop and phone.
 
 ## Scope-change log

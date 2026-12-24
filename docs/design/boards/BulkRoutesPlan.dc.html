@@ -877,7 +877,7 @@
       // `filter` picks the rows. An import passes `rows` and its details, and its
       // stops are located. `phone` keeps the links on the phone boards.
       /** How many stops are located when the board opens; every one otherwise. */
-      const PROCESSED = { locating: 125, limit: 8, stopped: 125 }
+      const PROCESSED = { locating: 125, limit: 8, stopped: 126 }
       const BATCH = 25
       /** What looking an address up gives, by its place in the list. */
       const FOUND = {
@@ -977,6 +977,7 @@
             rows.forEach((r, i) => {
               if (!r.reason) r.found = FOUND[i]
             })
+          if (start === 'stopped') rows[4].failed = true
           if (start === 'edit-problem') this.edit(rows[6])
           else if (start?.startsWith('edit')) {
             this.edit(rows[3])
@@ -1005,6 +1006,7 @@
           if (running) this.timer = setTimeout(() => this.step(), 700)
         }
         resume() {
+          for (const r of this.plan.rows) r.failed = false
           this.setState({ running: true })
           this.timer = setTimeout(() => this.step(), 900)
         }
@@ -1037,7 +1039,12 @@
             })
             this.setState({ row: null, rowSaving: false })
             if (!moved) return
-            Object.assign(row, { turn: 0, found: undefined, waiting: true })
+            Object.assign(row, {
+              turn: 0,
+              found: undefined,
+              failed: false,
+              waiting: true,
+            })
             this.setState({})
             this.later(() => {
               row.waiting = false
@@ -1047,15 +1054,21 @@
         }
         pin(target) {
           const known = target.pinned ?? { x: '50%', y: '50%' }
-          const { found, waiting, turn } = target
-          const located = !found && !waiting && turn < this.state.processed
+          const { found, failed, waiting, turn } = target
+          const located = !found && !failed && !waiting && turn < this.state.processed
           this.setState({ target, at: located ? known : null, pinFailed: false })
         }
         savePin() {
           const { target, at } = this.state
           this.setState({ pinSaving: true, pinFailed: false })
           this.later(() => {
-            Object.assign(target, { found: undefined, waiting: false, turn: 0, pinned: at })
+            Object.assign(target, {
+              found: undefined,
+              failed: false,
+              waiting: false,
+              turn: 0,
+              pinned: at,
+            })
             this.setState({ target: null, pinSaving: false })
           })
         }
@@ -1122,9 +1135,15 @@
           const ready = !s.loading && !s.loadFailed && !notFound
           const usable = rows.filter((r) => !r.reason)
           const stateOf = (r) =>
-            r.waiting || !(r.turn < s.processed) ? 'waiting' : (r.found ?? 'located')
+            r.waiting || !(r.turn < s.processed)
+              ? 'waiting'
+              : r.failed
+                ? 'failed'
+                : (r.found ?? 'located')
           const incomplete = rows.length < rowTotal
-          const located = usable.filter((r) => stateOf(r) !== 'waiting').length
+          const located = usable.filter(
+            (r) => !['waiting', 'failed'].includes(stateOf(r)),
+          ).length
           // One edited row shows only in the table.
           const far = usable.length - located > 1
           const sets = {
@@ -1132,7 +1151,8 @@
             problems: rows.filter(
               (r) =>
                 r.reason ||
-                (!incomplete && ['not-found', 'approximate'].includes(stateOf(r))),
+                (!incomplete &&
+                  ['failed', 'not-found', 'approximate'].includes(stateOf(r))),
             ),
             duplicates: rows.filter((r) => r.duplicateOf),
           }
@@ -1200,6 +1220,12 @@
                 !r.reason && !r.duplicateOf && !incomplete && stateOf(r) === 'waiting',
               lines: [
                 r.reason && { text: r.reason, tone: 'text-(--clay)' },
+                !r.reason &&
+                  !incomplete &&
+                  stateOf(r) === 'failed' && {
+                    text: 'Couldn’t locate',
+                    tone: 'text-(--clay)',
+                  },
                 !r.reason &&
                   !incomplete &&
                   stateOf(r) === 'not-found' && {

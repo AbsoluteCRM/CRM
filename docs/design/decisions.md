@@ -355,8 +355,9 @@ for Eric's approval ([Bulk routes](../bulk-routes/ui.md)):
 
 - **D1**: opening a list locates its stops. There is no start button and no
   message at the end: the progress goes away.
-- **D2**: "Not found" and "Approximate" are in Problems, because the user does
-  the same thing about both: edit the row or place it on the map.
+- **D2**: "Not found", "Approximate" and "Couldn't locate" (the lookup failed)
+  are in Problems, because the user does the same thing about all three: edit
+  the row or place it on the map.
 - **D3**: the check icon now means the stop is located. A clock icon means it
   isn't yet.
 - **D4**: the pencil and the pin come right after Status, so they are in view on

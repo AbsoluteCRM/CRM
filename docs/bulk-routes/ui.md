@@ -369,7 +369,7 @@ Status is a check icon named "Ready" once the stop is located, a clock icon name
 
 <img src="shots/bulk-routes-plan-problems-phone.png" alt="In the app, on a phone: the problems" width="260">
 
-A row that can't be used has its reason, then the cells as they were in the file. "Not found" is an address that gave no result. "Approximate" is one found only to a town or worse. If it is a duplicate too, both show.
+A row that can't be used has its reason, then the cells as they were in the file. "Not found" is an address that gave no result. "Approximate" is one found only to a town or worse. "Couldn't locate" is one whose lookup failed. If it is a duplicate too, both show.
 
 ### Locating (`BulkRoutesPlanLocating`, `BulkRoutesPlanLocatingPhone`)
 
@@ -389,11 +389,11 @@ The time is in the company's time zone. If the page is still open then, locating
 
 ### Locating stopped (`BulkRoutesPlanStopped`, `BulkRoutesPlanStoppedPhone`)
 
-<img src="shots/bulk-routes-plan-stopped-mock.png" alt="Locating stopped at 125 of 296, with Retry" width="620">
+<img src="shots/bulk-routes-plan-stopped-mock.png" alt="Locating stopped at 125 of 296, with Retry, and row 6 couldn't be located" width="620">
 
 <img src="shots/bulk-routes-plan-stopped-phone-mock.png" alt="The same on a phone" width="260">
 
-For a failed address service or connection, after one more try by itself. **Retry** goes on from there. Stops already located stay.
+For a failed address service or connection, after one more try by itself. **Retry** goes on from there. Stops already located stay. A row whose own lookup failed says "Couldn't locate" and is in Problems, so it can be edited or placed if Retry doesn't help.
 
 ### Edit a row (`BulkRoutesPlanEdit`, `BulkRoutesPlanEditPhone`)
 
