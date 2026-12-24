@@ -87,7 +87,7 @@ function AcceptInvitePage() {
       busy={busy}
       confirmation={confirmation}
       joined={joined !== null && joined.userId === auth.user?.id}
-      error={error}
+      error={error ?? auth.signOutWarning}
       onAuthenticate={async (mode, email, password) => {
         if (busy) return
         setBusy(true)
@@ -140,7 +140,6 @@ function AcceptInvitePage() {
             setJoined(null)
             setConfirmation(false)
           })
-          .catch(() => setError('Could not sign out. Try again.'))
           .finally(() => setBusy(false))
       }}
       onOpenTeam={() => {

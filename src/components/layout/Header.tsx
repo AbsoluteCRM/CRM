@@ -196,7 +196,6 @@ export default function Header() {
   } = useOrganization()
   const orgName = organization?.name ?? (orgLoading ? 'Loading…' : 'No company')
   const { user, signOut } = useAuth()
-  const navigate = useNavigate()
   const { count: newRequests, latest } = useNewRequests()
   const { me } = useMyMember()
   const accountEmail = user?.email ?? me?.email ?? null
@@ -417,10 +416,9 @@ export default function Header() {
               <button
                 type="button"
                 className={menuItem}
-                onClick={async () => {
+                onClick={() => {
                   close()
-                  await signOut()
-                  navigate({ to: '/' })
+                  void signOut()
                 }}
               >
                 <LogOut className="size-4 text-(--ink-3)" /> Sign out

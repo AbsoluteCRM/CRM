@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Link,
   createFileRoute,
@@ -19,11 +19,20 @@ export const Route = createFileRoute('/sign-in')({
   }),
   head: () => ({ meta: [{ title: 'Sign in · AbsoluteCRM' }] }),
   component: SignInPage,
+  // In the main bundle, so signing out offline can still show this page.
+  codeSplitGroupings: [],
 })
 
 function SignInPage() {
-  const { user, isLoading, isAuthenticated, signInWithPassword, signOut } =
-    useAuth()
+  const {
+    user,
+    isLoading,
+    isAuthenticated,
+    signInWithPassword,
+    signOut,
+    signOutWarning,
+    leftBySignOut,
+  } = useAuth()
   const navigate = useNavigate()
   const router = useRouter()
   const { redirect } = Route.useSearch()
@@ -32,6 +41,12 @@ function SignInPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    // After Sign out, the next person to sign in may be someone else.
+    if (redirect && !isLoading && !isAuthenticated && leftBySignOut)
+      void navigate({ to: '/sign-in', search: {}, replace: true })
+  }, [redirect, isLoading, isAuthenticated, leftBySignOut, navigate])
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -73,10 +88,7 @@ function SignInPage() {
               variant="ghost"
               icon={LogOut}
               className="w-full"
-              onClick={async () => {
-                await signOut()
-                navigate({ to: '/' })
-              }}
+              onClick={() => void signOut()}
             >
               Sign out
             </Btn>
@@ -99,6 +111,7 @@ function SignInPage() {
           }
         >
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {signOutWarning && <Alert title={signOutWarning} />}
             {error && (
               <Alert tone="danger" title="We couldn’t sign you in">
                 {error}
