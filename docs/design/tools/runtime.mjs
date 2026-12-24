@@ -141,6 +141,7 @@
       }
     }
     element.append(...drawAll(node.childNodes, scope, board, key))
+    if (tag === 'select') element.value = element.getAttribute('value')
     return [element]
   }
 
@@ -163,7 +164,9 @@
       old.value = next.value
     old.handlers = next.handlers
     listen(old, false)
+    const value = next.localName === 'select' && next.value
     morphAll(old, [...next.childNodes])
+    if (value !== false) old.value = value
   }
 
   function morphAll(parent, next) {

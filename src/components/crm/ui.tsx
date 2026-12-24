@@ -370,7 +370,7 @@ export function Segmented<T extends string>({
                     : 'bg-(--sage) text-(--ink-2)',
                 )}
               >
-                {o.count}
+                {o.count.toLocaleString('en-CA')}
               </span>
             )}
           </button>
@@ -724,7 +724,8 @@ export function ShowMore({
   return (
     <div className="mt-4 flex items-center justify-between gap-3 text-sm text-(--ink-3)">
       <span>
-        Showing {shown} of {total}
+        Showing {shown.toLocaleString('en-CA')} of{' '}
+        {total.toLocaleString('en-CA')}
       </span>
       <Btn variant="outline" size="sm" onClick={onMore}>
         Show more

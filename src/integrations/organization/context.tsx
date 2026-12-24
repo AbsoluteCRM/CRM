@@ -5,7 +5,15 @@
  * Fetches the user permissions within the current organization context.
  * Wraps the application with the organization context.
  */
-import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/integrations/auth/context'
@@ -21,6 +29,9 @@ import type { Organization } from './organizations'
 
 export type { Organization } from './organizations'
 
+/** Is asked to run `proceed` when, and if, the switch should happen. */
+type SwitchHold = (proceed: () => void) => void
+
 interface OrganizationContextValue {
   organizations: Array<Organization>
   organization: Organization | null
@@ -29,6 +40,8 @@ interface OrganizationContextValue {
   error: string | null
   setActiveOrganization: (id: string) => void
   reloadAndSelectOrganization: (id: string) => Promise<void>
+  /** Puts `hold` in front of `setActiveOrganization`. Returns the release. */
+  holdSwitch: (hold: SwitchHold) => () => void
 }
 
 interface OrganizationState {
@@ -95,6 +108,15 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
   const currentUserId = useRef(userId)
   currentUserId.current = userId
+  const latestState = useRef(state)
+  latestState.current = state
+  const switchHold = useRef<SwitchHold | null>(null)
+  const holdSwitch = useCallback((hold: SwitchHold) => {
+    switchHold.current = hold
+    return () => {
+      if (switchHold.current === hold) switchHold.current = null
+    }
+  }, [])
   const loadVersion = useRef(0)
   const queryClient = useQueryClient()
 
@@ -233,13 +255,25 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       },
       setActiveOrganization: (id) => {
         if (!userId || !organizations.some((org) => org.id === id)) return
-        setState((current) =>
-          current.userId === userId ? { ...current, activeId: id } : current,
-        )
-        saveOrganization(userId, id)
+        const select = () => {
+          setState((current) =>
+            current.userId === userId ? { ...current, activeId: id } : current,
+          )
+          saveOrganization(userId, id)
+        }
+        const hold = switchHold.current
+        if (!hold || id === organization?.id) return select()
+        hold(() => {
+          // Time has passed: the account or its companies may have changed.
+          const latest = latestState.current
+          if (currentUserId.current !== userId || latest.userId !== userId)
+            return
+          if (latest.organizations.some((org) => org.id === id)) select()
+        })
       },
+      holdSwitch,
     }
-  }, [userId, isAuthLoading, state])
+  }, [userId, isAuthLoading, state, holdSwitch])
 
   return <OrganizationContext value={value}>{children}</OrganizationContext>
 }
