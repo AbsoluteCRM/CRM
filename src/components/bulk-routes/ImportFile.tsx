@@ -326,9 +326,10 @@ export default function ImportFile({
         ? 'No rows can be used'
         : details.name.trim() === ''
           ? 'Enter a name'
-          : null)
-  const importOff =
-    starting || rereading !== null || reason !== null || !details.date
+          : !details.date
+            ? 'Pick a date'
+            : null)
+  const importOff = starting || rereading !== null || reason !== null
   const countries = [...COUNTRIES]
   const own = company.data?.country
   if (own && !countries.some((c) => c.code === own))

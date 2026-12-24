@@ -107,6 +107,13 @@ export const Preview: Story = {
     await expect(await button('Import 4 rows')).toBeDisabled()
     await userEvent.type(field('Name'), 'Flyers')
 
+    const date = field('Date').value
+    await userEvent.clear(field('Date'))
+    await expect(reason()).toBe('Pick a date')
+    await expect(await button('Import 4 rows')).toBeDisabled()
+    await userEvent.type(field('Date'), date)
+    await expect(await button('Import 4 rows')).toBeEnabled()
+
     // A role held by another column moves here.
     await userEvent.click(screen.getByRole('tab', { name: 'First 20' }))
     await userEvent.selectOptions(field('Use for Gate code'), 'address')
