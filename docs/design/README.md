@@ -57,7 +57,8 @@ In a browser tab, the query string sets a board's props, for example
 
 **For review**, put the boards in a Design artifact: every file in `boards/`
 goes to the same path under `project/`. Leave the runtime out, because the
-canvas has its own. The repo is the record, so change it first and then update
+canvas has its own. `title` and `launch` in `canvas.json` name the feature in
+review, so its page opens first. The repo is the record, so change it first and then update
 the artifact.
 
 A board, its spec section and its shot change in the same commit.
@@ -74,6 +75,7 @@ A board, its spec section and its shot change in the same commit.
 | [Service areas](../service-areas/ui.md) | Crew service areas on a map                   | Service area editor                     |
 | [Quotes](../quotes/ui.md)               | Quote delivery and conversation               | Staff send dialog, customer quote       |
 | [Settings](../settings/ui.md)           | Company settings                              | Company profile, Staff email alerts     |
+| [Bulk routes](../bulk-routes/ui.md)     | Address lists from a file                     | Bulk routes, New from a file, One list  |
 
 Other existing `_authed/*` pages predate this record. Each one gets its
 `ui.md` the next time a feature changes it.

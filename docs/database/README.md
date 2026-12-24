@@ -27,6 +27,7 @@ This folder is the design record for the schema:
 | 8   | Time tracking        | shifts, visit_time_entries                                                                                              | [time.md](tables/time.md)                   |
 | 9   | Requests             | requests, request_items, request_submission_log, request_alert_opt_ins, request_alert_attempts                          | [requests.md](tables/requests.md)           |
 | 10  | Service areas        | service_regions, service_areas, service_area_rotations (and the derived `properties.service_area_id`)                   | [service-areas.md](tables/service-areas.md) |
+| 11  | Bulk routes          | bulk_route_plans, bulk_route_stops                                                                                      | [bulk-routes.md](tables/bulk-routes.md)     |
 
 The core business flow is:
 
@@ -238,6 +239,12 @@ protects the one-off scheduling transition on direct office updates.
 `20261215155158_saved_route_stop_history.sql` resolves stop ownership
 from prior receipts for the same organization, definition and occurrence.
 Reviewing coverage preserves the original edit cutoff.
+
+### Bulk route plans migration
+
+`20261224021359_bulk_route_plans.sql` adds
+[uploaded address lists](tables/bulk-routes.md): two tables and two views
+([ADR 0021](decisions/0021-bulk-route-plans.md)).
 
 ### Request alerts migration
 

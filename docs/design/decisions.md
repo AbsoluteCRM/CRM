@@ -299,6 +299,46 @@ Agent defaults, which stand: Eric approved the boards on 2026-12-21.
 - **D7**: a link to a company the person isn't in says "You're not a member of
   this company", with a button to their own requests.
 
+## 2026-12-21 — Bulk address upload
+
+Eric's answers for [bulk routes, part 1](../plans/archive/bulk-routing.md):
+
+- The app detects what each column is, shows a preview, and lets the user fix
+  it before anything is saved.
+- The separator is a "better guess plus a picker", because no guess is right
+  for every file.
+- Duplicates are kept and flagged, and a list holds up to 1,000 stops.
+- Leaving while rows are saving asks first.
+- On 2026-12-23 Eric approved the "Leave now?" dialog and the check icon for ready
+  rows, and chose that switching company while rows are saving asks first too,
+  with the same dialog.
+- Words on screen are the fewest plain ones: no hints, no text that repeats a
+  control, and an icon where it does the job. So the count says only how many
+  rows are ready, and a check icon marks them.
+
+Agent defaults, which stand: Eric approved the boards on 2026-12-21
+([Bulk routes](../bulk-routes/ui.md)):
+
+- **D1**: an exception to [principle 4](principles.md): **Import** stays in view
+  but disabled, with its reason beside it. Hiding it would leave the user with
+  a preview and no way to see what is missing.
+- **D2**: Import sits in a bar that stays at the bottom, because the preview is
+  longer than the screen.
+- **D3**: Separator, Sheet and "Header row" sit with the file and not
+  with the list's details, because they change what the table shows.
+- **D4**: Result comes right after the row number in the preview, and Status in
+  the saved list. At the far right, a wide file or a phone would hide why a row
+  can't be used.
+- **D5**: until there is an Address column, and for a file over a limit, there
+  are no results or counts, because they would be wrong or say nothing.
+- **D6**: changing the sheet detects the columns again. Turning the header row
+  off keeps them, because the columns still line up.
+- **D7**: everything on the page is disabled while the import starts, so what is
+  on screen is what gets saved.
+- **D8**: choosing another file keeps a typed name, the date, the country and
+  the defaults, because it is usually a corrected copy of the same list.
+- **D9**: an unfinished list shows "200 of 300" under Stops.
+
 ## 2026-12-23 · Compare subcontract offers on saved routes
 
 Owners and admins use live pre-tax estimates to decide what to offer for a

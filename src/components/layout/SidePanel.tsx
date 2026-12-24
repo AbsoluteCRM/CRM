@@ -8,6 +8,7 @@ import {
   Toolbox,
   Users,
   Route,
+  Truck,
 } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
@@ -36,6 +37,12 @@ const NAV = [
     label: 'Route Builder',
     icon: Route,
     to: '/route-builder',
+    section: 'route-builder',
+  },
+  {
+    label: 'Bulk routes',
+    icon: Truck,
+    to: '/bulk-routes',
     section: 'route-builder',
   },
   { label: 'Calendar', icon: Calendar, to: '/calendar', section: 'calendar' },

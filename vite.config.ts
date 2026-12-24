@@ -68,6 +68,15 @@ const config = defineConfig({
       },
       {
         extends: true,
+        // Only a Worker imports these, so Vite would find them mid-run, then
+        // reload and load React twice.
+        optimizeDeps: {
+          include: [
+            'fflate',
+            'papaparse',
+            'read-excel-file/universal-single-thread',
+          ],
+        },
         plugins: [
           // The plugin will run tests for the stories defined in your Storybook config
           // See options at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon#storybooktest

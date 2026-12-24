@@ -4,12 +4,16 @@
     "v": 1,
     "at": "2026-12-21T17:00:00Z"
   },
-  "title": "Request alerts",
+  "title": "Bulk address upload",
   "launch": {
     "view": "canvas",
-    "page": "request-alerts"
+    "page": "bulk-routes"
   },
   "pages": [
+    {
+      "id": "bulk-routes",
+      "name": "Bulk address upload"
+    },
     {
       "id": "request-alerts",
       "name": "Request alerts"
@@ -20,6 +24,599 @@
     }
   ],
   "boards": {
+    "BulkRoutes.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Bulk routes",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesLoading.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Loading",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesEmpty.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Empty",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesLoadFailed.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t load",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesDelete.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Delete",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesDeleting.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Deleting",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesDeleteFailed.dc.html": {
+      "x": 9120,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Delete failed",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesWorker.dc.html": {
+      "x": 10640,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Contractor",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPhone.dc.html": {
+      "x": 12160,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesEmptyPhone.dc.html": {
+      "x": 12630,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, empty",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesDeletePhone.dc.html": {
+      "x": 13100,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, delete",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesWorkerPhone.dc.html": {
+      "x": 13570,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, contractor",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNew.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Choose a file",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewDragOver.dc.html": {
+      "x": 1520,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "File held over",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewReading.dc.html": {
+      "x": 3040,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Reading",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewRefused.dc.html": {
+      "x": 4560,
+      "y": 1400,
+      "w": 1440,
+      "h": 900,
+      "title": "Refused",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewPhone.dc.html": {
+      "x": 6080,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewReadingPhone.dc.html": {
+      "x": 6550,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, reading",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewRefusedPhone.dc.html": {
+      "x": 7020,
+      "y": 1400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, refused",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewColumns.dc.html": {
+      "x": 0,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Columns found",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewProblems.dc.html": {
+      "x": 1520,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Problems",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewDuplicates.dc.html": {
+      "x": 3040,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Duplicates",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSheets.dc.html": {
+      "x": 4560,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Excel, two sheets",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewNoHeader.dc.html": {
+      "x": 6080,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "No header row",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewNoAddress.dc.html": {
+      "x": 7600,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "No Address column",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewNoCity.dc.html": {
+      "x": 9120,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "No city column",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewNoRows.dc.html": {
+      "x": 10640,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "All rows are problems",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewTooManyRows.dc.html": {
+      "x": 12160,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Over 1,000 rows",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewTooManyColumns.dc.html": {
+      "x": 13680,
+      "y": 2800,
+      "w": 1440,
+      "h": 900,
+      "title": "Over 100 columns",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewColumnsPhone.dc.html": {
+      "x": 15200,
+      "y": 2800,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewNoAddressPhone.dc.html": {
+      "x": 15670,
+      "y": 2800,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, no Address column",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewWrongSeparator.dc.html": {
+      "x": 0,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "Wrong guess",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewReadingAgain.dc.html": {
+      "x": 1520,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "Reading again",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSeparatorChanged.dc.html": {
+      "x": 3040,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "Changed to Comma",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSeparatorFailed.dc.html": {
+      "x": 4560,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t read it that way",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewOneColumn.dc.html": {
+      "x": 6080,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "One column",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewOtherSeparator.dc.html": {
+      "x": 7600,
+      "y": 4200,
+      "w": 1440,
+      "h": 900,
+      "title": "sep= names another character",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewWrongSeparatorPhone.dc.html": {
+      "x": 9120,
+      "y": 4200,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, wrong guess",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewStarting.dc.html": {
+      "x": 0,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Starting",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewStartFailed.dc.html": {
+      "x": 1520,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t start",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewListLimit.dc.html": {
+      "x": 3040,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "100 lists already",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSaving.dc.html": {
+      "x": 4560,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewLeave.dc.html": {
+      "x": 6080,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Leaving while saving",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSaveFailed.dc.html": {
+      "x": 7600,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving stopped",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewSaveDeleted.dc.html": {
+      "x": 9120,
+      "y": 5600,
+      "w": 1440,
+      "h": 900,
+      "title": "Deleted while saving",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesNewStartFailedPhone.dc.html": {
+      "x": 10640,
+      "y": 5600,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, couldn’t start",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewSaveFailedPhone.dc.html": {
+      "x": 11110,
+      "y": 5600,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, saving stopped",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesNewLeavePhone.dc.html": {
+      "x": 11580,
+      "y": 5600,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, leaving while saving",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlan.dc.html": {
+      "x": 0,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "All rows",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanProblems.dc.html": {
+      "x": 1520,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Problems",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanDuplicates.dc.html": {
+      "x": 3040,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Duplicates",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanClean.dc.html": {
+      "x": 4560,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Nothing wrong",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanNoProblems.dc.html": {
+      "x": 6080,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "No problems",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanIncomplete.dc.html": {
+      "x": 7600,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Incomplete import",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanLoading.dc.html": {
+      "x": 9120,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Loading",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanLoadFailed.dc.html": {
+      "x": 10640,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t load",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanNotFound.dc.html": {
+      "x": 12160,
+      "y": 7000,
+      "w": 1440,
+      "h": 900,
+      "title": "Not found",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanPhone.dc.html": {
+      "x": 13680,
+      "y": 7000,
+      "w": 390,
+      "h": 844,
+      "title": "Phone",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanProblemsPhone.dc.html": {
+      "x": 14150,
+      "y": 7000,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, problems",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanIncompletePhone.dc.html": {
+      "x": 14620,
+      "y": 7000,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, incomplete",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanCleanPhone.dc.html": {
+      "x": 15090,
+      "y": 7000,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, nothing wrong",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
     "SettingsOff.dc.html": {
       "x": 0,
       "y": 0,
@@ -309,6 +906,67 @@
     }
   },
   "order": [
+    "BulkRoutes.dc.html",
+    "BulkRoutesLoading.dc.html",
+    "BulkRoutesEmpty.dc.html",
+    "BulkRoutesLoadFailed.dc.html",
+    "BulkRoutesDelete.dc.html",
+    "BulkRoutesDeleting.dc.html",
+    "BulkRoutesDeleteFailed.dc.html",
+    "BulkRoutesWorker.dc.html",
+    "BulkRoutesPhone.dc.html",
+    "BulkRoutesEmptyPhone.dc.html",
+    "BulkRoutesDeletePhone.dc.html",
+    "BulkRoutesWorkerPhone.dc.html",
+    "BulkRoutesNew.dc.html",
+    "BulkRoutesNewDragOver.dc.html",
+    "BulkRoutesNewReading.dc.html",
+    "BulkRoutesNewRefused.dc.html",
+    "BulkRoutesNewPhone.dc.html",
+    "BulkRoutesNewReadingPhone.dc.html",
+    "BulkRoutesNewRefusedPhone.dc.html",
+    "BulkRoutesNewColumns.dc.html",
+    "BulkRoutesNewProblems.dc.html",
+    "BulkRoutesNewDuplicates.dc.html",
+    "BulkRoutesNewSheets.dc.html",
+    "BulkRoutesNewNoHeader.dc.html",
+    "BulkRoutesNewNoAddress.dc.html",
+    "BulkRoutesNewNoCity.dc.html",
+    "BulkRoutesNewNoRows.dc.html",
+    "BulkRoutesNewTooManyRows.dc.html",
+    "BulkRoutesNewTooManyColumns.dc.html",
+    "BulkRoutesNewColumnsPhone.dc.html",
+    "BulkRoutesNewNoAddressPhone.dc.html",
+    "BulkRoutesNewWrongSeparator.dc.html",
+    "BulkRoutesNewReadingAgain.dc.html",
+    "BulkRoutesNewSeparatorChanged.dc.html",
+    "BulkRoutesNewSeparatorFailed.dc.html",
+    "BulkRoutesNewOneColumn.dc.html",
+    "BulkRoutesNewOtherSeparator.dc.html",
+    "BulkRoutesNewWrongSeparatorPhone.dc.html",
+    "BulkRoutesNewStarting.dc.html",
+    "BulkRoutesNewStartFailed.dc.html",
+    "BulkRoutesNewListLimit.dc.html",
+    "BulkRoutesNewSaving.dc.html",
+    "BulkRoutesNewLeave.dc.html",
+    "BulkRoutesNewSaveFailed.dc.html",
+    "BulkRoutesNewSaveDeleted.dc.html",
+    "BulkRoutesNewStartFailedPhone.dc.html",
+    "BulkRoutesNewSaveFailedPhone.dc.html",
+    "BulkRoutesNewLeavePhone.dc.html",
+    "BulkRoutesPlan.dc.html",
+    "BulkRoutesPlanProblems.dc.html",
+    "BulkRoutesPlanDuplicates.dc.html",
+    "BulkRoutesPlanClean.dc.html",
+    "BulkRoutesPlanNoProblems.dc.html",
+    "BulkRoutesPlanIncomplete.dc.html",
+    "BulkRoutesPlanLoading.dc.html",
+    "BulkRoutesPlanLoadFailed.dc.html",
+    "BulkRoutesPlanNotFound.dc.html",
+    "BulkRoutesPlanPhone.dc.html",
+    "BulkRoutesPlanProblemsPhone.dc.html",
+    "BulkRoutesPlanIncompletePhone.dc.html",
+    "BulkRoutesPlanCleanPhone.dc.html",
     "SettingsOff.dc.html",
     "SettingsOn.dc.html",
     "SettingsSaving.dc.html",
@@ -341,6 +999,54 @@
     "AppHeader.dc.html"
   ],
   "notes": {
+    "bulk-1": {
+      "x": 0,
+      "y": -340,
+      "text": "The list",
+      "kind": "title1",
+      "maxW": 13960,
+      "page": "bulk-routes"
+    },
+    "bulk-2": {
+      "x": 0,
+      "y": 1060,
+      "text": "Choosing a file",
+      "kind": "title1",
+      "maxW": 7410,
+      "page": "bulk-routes"
+    },
+    "bulk-3": {
+      "x": 0,
+      "y": 2460,
+      "text": "Checking the columns",
+      "kind": "title1",
+      "maxW": 16060,
+      "page": "bulk-routes"
+    },
+    "bulk-4": {
+      "x": 0,
+      "y": 3860,
+      "text": "Changing the separator",
+      "kind": "title1",
+      "maxW": 9510,
+      "page": "bulk-routes"
+    },
+    "bulk-5": {
+      "x": 0,
+      "y": 5260,
+      "text": "Importing",
+      "kind": "title1",
+      "maxW": 11970,
+      "page": "bulk-routes"
+    },
+    "bulk-6": {
+      "x": 0,
+      "y": 6660,
+      "text": "One list",
+      "kind": "title1",
+      "maxW": 15480,
+      "page": "bulk-routes"
+    },
     "row-1": {
       "x": 0,
       "y": -340,

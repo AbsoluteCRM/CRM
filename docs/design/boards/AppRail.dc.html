@@ -81,6 +81,15 @@
                 ></a
               ></sc-if
             >
+            <sc-if value="{{ office }}" hint-placeholder-val="{{ true }}"
+              ><a href="{{ bulkRoutesHref }}" class="{{ bulkRoutesClass }}"
+                ><span class="icon i-truck size-[20px]"></span
+                ><span
+                  class="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-xs group-hover:opacity-100"
+                  >Bulk routes</span
+                ></a
+              ></sc-if
+            >
             <a
               class="relative flex h-11 items-center gap-3 rounded-2xl px-[13px] text-[14px] font-semibold no-underline transition-colors text-(--cream)/70 hover:bg-white/8 hover:text-(--cream)"
               ><span class="icon i-calendar size-[20px]"></span
@@ -178,8 +187,10 @@
             office: role !== 'Contractor',
             count: p.count ?? 4,
             requestsHref: p.requestsHref ?? 'RequestsOff.dc.html',
+            bulkRoutesHref: p.bulkRoutesHref ?? 'BulkRoutes.dc.html',
             settingsHref: p.settingsHref ?? 'SettingsOn.dc.html',
             requestsClass: row + (p.active === 'requests' ? active : idle),
+            bulkRoutesClass: row + (p.active === 'bulk-routes' ? active : idle),
             settingsClass: row + (p.active === 'settings' ? active : idle),
           }
         }
