@@ -240,7 +240,7 @@ Reviewing coverage preserves the original edit cutoff.
 
 ### Bulk route plans migration
 
-`20261223213000_bulk_route_plans.sql` adds
+`20261224021359_bulk_route_plans.sql` adds
 [uploaded address lists](tables/bulk-routes.md): two tables and two views
 ([ADR 0021](decisions/0021-bulk-route-plans.md)).
 

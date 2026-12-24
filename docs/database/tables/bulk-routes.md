@@ -5,7 +5,7 @@ the list's rows. They stand alone: no client, property, job or visit is made fro
 them ([ADR 0021](../decisions/0021-bulk-route-plans.md)).
 
 Standard columns are described in the [README](../README.md#conventions).
-Migration: `bulk_route_plans` (`supabase/migrations/20261223213000_bulk_route_plans.sql`).
+Migration: `bulk_route_plans` (`supabase/migrations/20261224021359_bulk_route_plans.sql`).
 
 ## `bulk_route_plans`
 

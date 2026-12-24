@@ -3649,7 +3649,7 @@ export type Database = {
           created_by: string | null
           duplicates: number | null
           id: string | null
-          mapping: NonNullable<Json> | null
+          mapping: Json | null
           name: string | null
           organization_id: string | null
           plan_date: string | null
