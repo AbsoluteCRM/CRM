@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+import { normalizeAddress } from '#/lib/geo/address-key'
 import type { AddressInput, GeocodeAccuracy, GeocodeResult } from './types'
 
 const PRECISION: Record<GeocodeAccuracy, number> = {
@@ -20,25 +21,7 @@ export function isLowConfidence(accuracy: GeocodeAccuracy | null | undefined) {
   return accuracy === 'locality' || accuracy === 'unknown'
 }
 
-function clean(value: string | null | undefined) {
-  return (value ?? '')
-    .toLowerCase()
-    .replace(/[.,#;:'"()]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-// The fields that move the point, normalized. Used for the cache key and for
-// "did the address change". `line2` is excluded on purpose.
-export function normalizeAddress(address: AddressInput) {
-  return [
-    clean(address.line1),
-    clean(address.city),
-    clean(address.region),
-    clean(address.postalCode).replace(/\s+/g, ''),
-    clean(address.country),
-  ].join('|')
-}
+export { normalizeAddress }
 
 export function addressHash(address: AddressInput) {
   return createHash('sha256').update(normalizeAddress(address)).digest('hex')

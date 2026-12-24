@@ -97,6 +97,8 @@ S = select, I = insert, U = update, D = delete. "—" means no table access.
 | service_regions, service_areas, service_area_rotations                      | S I U D (polygons only via `upsert_*` RPCs)                           | S                                      | S                                                               | —                                                                            |
 | routes, route_members, route_stops                                          | S I U D                                                               | S I U D                                | — (`worker_my_routes`/`_stops`)                                 | —                                                                            |
 | optimization_runs                                                           | S I                                                                   | S I                                    | —                                                               | —                                                                            |
+| bulk_route_plans                                                            | S I D                                                                 | S I D                                  | —                                                               | —                                                                            |
+| bulk_route_stops                                                            | S I                                                                   | S I                                    | —                                                               | —                                                                            |
 | request_alert_opt_ins                                                       | S I D, own row                                                        | S I D, own row                         | —                                                               | —                                                                            |
 | request_alert_attempts                                                      | —                                                                     | —                                      | —                                                               | —                                                                            |
 | optimization_run_payloads, stripe_events, document_sequences, geocode_cache | — (service role only)                                                 | —                                      | —                                                               | —                                                                            |
@@ -146,6 +148,10 @@ Notes:
   `security definer` and executable by `service_role` only. It has no
   `auth.uid()` check, because no user calls it: the grant is the access check.
   It returns a login email, so its result stays in `src/server/trusted/`.
+
+- **Bulk routes** ([tables/bulk-routes.md](tables/bulk-routes.md)): office staff
+  read and add lists and rows, and delete lists. Nothing is updatable, rows leave only
+  with their list, and `created_by` has no grant. Both views are `security_invoker`.
 
 - **Service areas** ([tables/service-areas.md](tables/service-areas.md)):
   all staff read; owner/admin write. `service_areas.boundary` and the
