@@ -117,13 +117,14 @@ An optimizer stop is also listed when an hour earlier would fall before its wind
 
 **Listed rows** keep their times. `check` lists them with company, item, date, status and row id, and `repair` saves them in the undo table, so later `check` runs still show them.
 
-| Listed                                | What to do                                                                                           |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Visit, scheduled or in progress       | if the time is wrong, set the right one in Jobs; its stop follows                                    |
-| Visit, closed                         | nothing: Jobs refuses closed visits                                                                  |
-| Stop on a draft or optimized route    | optimize the route again                                                                             |
-| Stop on a published route still ahead | if the time is wrong, [correct the stop](#correct-a-listed-stop). Order, windows and start are right |
-| Stop on a past route                  | nothing                                                                                              |
+| Listed                                                      | What to do                                                                                                     |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Visit, scheduled or in progress                             | if the time is wrong, set the right one in Jobs; its stop follows                                              |
+| Visit, closed                                               | nothing: Jobs refuses closed visits                                                                            |
+| Stop on a draft or optimized route                          | optimize the route again                                                                                       |
+| Route made and optimized between the upgrade and the repair | not listed. Optimize it again after the repair: its stops may still wait for a visit time that has since moved |
+| Stop on a published route still ahead                       | if the time is wrong, [correct the stop](#correct-a-listed-stop). Order, windows and start are right           |
+| Stop on a past route                                        | nothing                                                                                                        |
 
 A stop that Jobs' "Optimize route" timed is right or an hour late, depending on Node's rules that day. That button also rewrites a route's times but may change the order, so it is not the fix.
 
