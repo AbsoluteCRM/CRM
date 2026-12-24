@@ -13,7 +13,10 @@ import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { AuthProvider } from '#/integrations/auth/context'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import { Route as SignInRoute } from '#/routes/sign-in'
-import { createFakeBrowserSupabase } from '#/test/fake-browser-supabase'
+import {
+  createFakeBrowserSupabase,
+  fakeUser,
+} from '#/test/fake-browser-supabase'
 
 /** The real sign-in page on a router in memory, opened at `url`. */
 function buildRouter(url: string) {
@@ -53,6 +56,7 @@ const meta = {
   tags: ['!dev', '!autodocs'],
   beforeEach: async ({ args }) => {
     fake = createFakeBrowserSupabase()
+    window.localStorage.clear()
     router = buildRouter(args.url)
     // Loaded before rendering: a cold first load can outlast a query's wait.
     await router.load()
@@ -65,9 +69,11 @@ const meta = {
 export default meta
 type Story = StoryObj<{ url: string }>
 
-const signIn = async () => {
+const signIn = async (
+  event: 'INITIAL_SESSION' | 'SIGNED_OUT' = 'INITIAL_SESSION',
+) => {
   await fake.listening()
-  fake.emit('INITIAL_SESSION', null)
+  fake.emit(event, null)
   await userEvent.type(await screen.findByLabelText('Email'), 'a@example.com')
   await userEvent.type(screen.getByLabelText('Password'), 'password1')
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -88,6 +94,34 @@ export const ReturnsToTheRequestedPage: Story = {
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ org: 'o1', id: 'r1' }),
     )
+  },
+}
+
+export const SignOutForgetsTheRequestedPage: Story = {
+  args: { url: '/sign-in?redirect=%2Frequests%3Forg%3Do1%26id%3Dr1' },
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', fakeUser('u1'))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Sign out' }),
+    )
+    await screen.findByLabelText('Email')
+    await expect(router.state.location.href).toBe('/sign-in')
+  },
+}
+
+export const SignOutInAnotherTabForgetsThePage: Story = {
+  args: { url: '/sign-in?redirect=%2Frequests%3Forg%3Do1%26id%3Dr1' },
+  play: async () => {
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await screen.findByLabelText('Email')
+    // Another tab signs in, then out.
+    fake.emit('SIGNED_IN', fakeUser('u1'))
+    await screen.findByRole('button', { name: 'Sign out' })
+    fake.signOutElsewhere()
+    await signIn('SIGNED_OUT')
+    await screen.findByText('Page /dashboard')
   },
 }
 

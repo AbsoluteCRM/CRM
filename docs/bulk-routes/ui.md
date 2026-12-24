@@ -381,7 +381,7 @@ The numbers leave out the rows that can't be used. The table can be used meanwhi
 
 ### Daily limit reached (`BulkRoutesPlanLimit`, `BulkRoutesPlanLimitPhone`)
 
-<img src="shots/bulk-routes-plan-limit-mock.png" alt="Daily limit reached at 8 of 296. Resumes at 5:00 PM." width="620">
+<img src="shots/bulk-routes-plan-limit-mock.png" alt="Daily limit reached at 8 of 296. Resumes at 6:00 PM." width="620">
 
 <img src="shots/bulk-routes-plan-limit-phone-mock.png" alt="The same on a phone" width="260">
 

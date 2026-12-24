@@ -394,6 +394,102 @@ export const SetActiveIgnoresUnknown: Story = {
   },
 }
 
+/** A failed reload during the first load leaves that load's answer in charge. */
+const reloadFailsWhileLoading = (
+  message: string,
+  answer: () => Promise<void> | void,
+): Story => ({
+  play: async () => {
+    await loading()
+    const failed = expect(
+      now().reloadAndSelectOrganization('b'),
+    ).rejects.toThrow(message)
+    await loads(2)
+    await answer()
+    await failed
+    await expect(now().isLoading).toBe(true)
+    fake.loads[0].resolve(rows('a'))
+    await waitFor(() => expect(now().organization?.id).toBe('a'))
+    await expect(now().isLoading).toBe(false)
+  },
+})
+export const LoadSurvivesFailedReload = reloadFailsWhileLoading(
+  'Could not load your teams',
+  () => fake.loads[1].resolve(failure),
+)
+export const LoadSurvivesUserCheck = reloadFailsWhileLoading(
+  'Your account changed',
+  async () => {
+    fake.loads[1].resolve(rows('a', 'b'))
+    await answerUserCheck('u2')
+  },
+)
+export const LoadSurvivesMissingCompany = reloadFailsWhileLoading(
+  'Your team is not available yet',
+  async () => {
+    fake.loads[1].resolve(rows('a'))
+    await answerUserCheck('u1')
+  },
+)
+
+export const OlderReloadFirstLoses: Story = {
+  play: async () => {
+    await ready('a')
+    const older = expect(
+      now().reloadAndSelectOrganization('b'),
+    ).rejects.toThrow()
+    await loads(2)
+    const newer = now().reloadAndSelectOrganization('c')
+    await loads(3)
+    fake.loads[1].resolve(rows('a', 'b', 'c'))
+    await answerUserCheck('u1')
+    await older
+    fake.loads[2].resolve(rows('a', 'b', 'c'))
+    await answerUserCheck('u1')
+    await newer
+    await waitFor(() => expect(now().organization?.id).toBe('c'))
+    await expect(window.localStorage.getItem(SAVED)).toBe('c')
+  },
+}
+
+const companyHidden = (change: () => void): Story => ({
+  play: async ({ canvasElement }) => {
+    await ready('a')
+    const before = seen.length
+    change()
+    await settled(canvasElement)
+    await expect(seen.length).toBeGreaterThan(before)
+    await expect(
+      seen
+        .slice(before)
+        .every((v) => v.organizations.length === 0 && !v.organization),
+    ).toBe(true)
+  },
+})
+export const SwitchUserHidesCompany = companyHidden(() =>
+  fake.emit('SIGNED_IN', fakeUser('u2')),
+)
+export const SignOutHidesCompany = companyHidden(() =>
+  fake.emit('SIGNED_OUT', null),
+)
+
+export const SignOutDuringReload: Story = {
+  play: async ({ canvasElement }) => {
+    await ready('a')
+    const failed = expect(
+      now().reloadAndSelectOrganization('b'),
+    ).rejects.toThrow('Your account changed')
+    await loads(2)
+    fake.loads[1].resolve(rows('a', 'b'))
+    await waitFor(() => expect(fake.users.length).toBeGreaterThan(checks))
+    fake.emit('SIGNED_OUT', null)
+    await settled(canvasElement)
+    await answerUserCheck('u1').catch(() => {})
+    await failed
+    await expect(window.localStorage.getItem(SAVED)).toBeNull()
+  },
+}
+
 /** Signs u1 into companies a and b, then asks for b with a hold set. */
 async function holding() {
   await ready('a', 'b')

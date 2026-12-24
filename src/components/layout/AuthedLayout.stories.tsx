@@ -1,3 +1,7 @@
+import {
+  AuthRetryableFetchError,
+  AuthSessionMissingError,
+} from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -9,11 +13,21 @@ import {
 } from '@tanstack/react-router'
 import { createTRPCClient } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
-import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
+import {
+  expect,
+  fn,
+  mocked,
+  screen,
+  spyOn,
+  userEvent,
+  waitFor,
+} from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider } from '#/integrations/auth/context'
+import { markSignedOut } from '#/integrations/auth/sign-out'
 import { OrganizationProvider } from '#/integrations/organization/context'
+import { Route as SignInRoute } from '#/routes/sign-in'
 import { TRPCProvider } from '#/integrations/trpc/react'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import { Route as AuthedRoute } from '#/routes/_authed'
@@ -51,7 +65,25 @@ function buildRouter() {
       component: () => <p>Public page {path}</p>,
     })
   authed.addChildren([clients])
-  root.addChildren([authed, publicPage('/sign-in'), publicPage('/')])
+  // The real page, under a layout that names it like the other public pages.
+  const signInLayout = createRoute({
+    id: 'sign-in-layout',
+    getParentRoute: () => root,
+    component: () => (
+      <>
+        <p>Public page /sign-in</p>
+        <Outlet />
+      </>
+    ),
+  })
+  signInLayout.addChildren([
+    createRoute({
+      path: '/sign-in',
+      getParentRoute: () => signInLayout,
+      component: SignInRoute.options.component,
+    }),
+  ])
+  root.addChildren([authed, signInLayout, publicPage('/')])
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -155,17 +187,133 @@ export const SignedInRenders: Story = {
 export const SessionEndsWhileMounted: Story = {
   play: async () => {
     await signedIn()
-    // As sent when another tab signs out.
+    // As sent when the server ended the session.
     fake.emit('SIGNED_OUT', null)
     await screen.findByText('Public page /sign-in')
     await expect(screen.queryByText('Private clients')).toBeNull()
     await expect(router.state.location.pathname).toBe('/sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
+  },
+}
+
+export const SignOutInAnotherTab: Story = {
+  play: async () => {
+    await signedIn()
+    fake.signOutElsewhere()
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.href).toBe('/sign-in')
+  },
+}
+
+async function signOutFromMenu() {
+  await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  await userEvent.click(
+    await screen.findByRole('button', { name: /sign out/i }),
+  )
+  await screen.findByText('Public page /sign-in')
+}
+
+export const BackAfterSignOutForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    await router.navigate({ href: '/clients?id=8' })
+    await signOutFromMenu()
+    fake.answerSignInWith({
+      data: { user: null, session: null },
+      error: { message: 'Invalid login credentials' },
+    })
+    await userEvent.type(screen.getByLabelText('Email'), 'b@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'password1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByText('Invalid login credentials')
+    // Back to the last page, then to the one before it.
+    for (const steps of [-1, -2]) {
+      const visited: Array<string> = []
+      const stop = router.history.subscribe(({ location }) =>
+        visited.push(location.href),
+      )
+      router.history.go(steps)
+      await waitFor(() => expect(visited).toHaveLength(2))
+      stop()
+      await expect(visited[0]).toMatch(/^\/clients/)
+      await expect(visited[1]).toBe('/sign-in')
+    }
+  },
+}
+
+// `getItem` still works when storage is full.
+export const SignOutWithFullStorageForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    markSignedOut('earlier-session')
+    const set = spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    try {
+      await signOutFromMenu()
+      await expect(router.state.location.href).toBe('/sign-in')
+    } finally {
+      set.mockRestore()
+    }
+  },
+}
+
+export const SignOutWithoutStorageForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    const blocked = () => {
+      throw new DOMException('Blocked', 'SecurityError')
+    }
+    const get = spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
+    const set = spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+    try {
+      await signOutFromMenu()
+      await expect(router.state.location.href).toBe('/sign-in')
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+    }
+  },
+}
+
+// The server ended a session that began after someone else signed out.
+export const EndedSessionAfterSignOutReturns: Story = {
+  play: async () => {
+    markSignedOut('earlier-session')
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', fakeUser('u1'))
+    await screen.findByText('Private clients')
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthSessionMissingError(),
+    })
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
+  },
+}
+
+// Opening a link later still returns to it.
+export const LinkAfterSignOutReturns: Story = {
+  play: async () => {
+    markSignedOut('earlier-session')
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', null)
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
   },
 }
 
 export const SignOutFromMenu: Story = {
   play: async () => {
     await signedIn()
+    const visited: Array<string> = []
+    router.history.subscribe(({ location }) => visited.push(location.pathname))
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     await userEvent.click(
       await screen.findByRole('button', { name: /sign out/i }),
@@ -173,11 +321,39 @@ export const SignOutFromMenu: Story = {
     await waitFor(() =>
       expect(screen.queryByText('Private clients')).toBeNull(),
     )
-    await waitFor(() =>
-      expect(router.state.location.pathname).not.toBe('/clients'),
-    )
+    await screen.findByText('Public page /sign-in')
+    await expect(visited).toEqual(['/sign-in'])
+    await expect(router.state.location.href).toBe('/sign-in')
     await expect(screen.queryByRole('banner')).toBeNull()
     await expect(navigation()).toBeNull()
+  },
+}
+
+export const SignOutFailureShows: Story = {
+  play: async () => {
+    await signedIn()
+    fake.expireOffline()
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: /sign out/i }),
+    )
+    await expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
+    )
+    await expect(router.state.location.pathname).toBe('/sign-in')
+  },
+}
+
+export const NetworkFailureKeepsPage: Story = {
+  play: async () => {
+    await signedIn()
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthRetryableFetchError('Failed to fetch', 0),
+    })
+    await new Promise((r) => setTimeout(r, 100))
+    await expect(screen.getByText('Private clients')).toBeInTheDocument()
+    await expect(router.state.location.href).toBe('/clients?id=7')
   },
 }
 

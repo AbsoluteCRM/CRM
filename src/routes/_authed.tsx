@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_authed')({
 })
 
 function AuthedLayout() {
-  const { isLoading, isAuthenticated } = useAuth()
+  const { isLoading, isAuthenticated, leftBySignOut } = useAuth()
   const navigate = useNavigate()
   const router = useRouter()
 
@@ -26,8 +26,12 @@ function AuthedLayout() {
     // and by then the location may already be the sign-in page.
     const { pathname, href } = router.latestLocation
     if (pathname === '/sign-in') return
-    void navigate({ to: '/sign-in', search: { redirect: href } })
-  }, [isLoading, isAuthenticated, navigate, router])
+    // After Sign out, the next person to sign in may be someone else.
+    void navigate({
+      to: '/sign-in',
+      search: leftBySignOut ? {} : { redirect: href },
+    })
+  }, [isLoading, isAuthenticated, leftBySignOut, navigate, router])
 
   if (isLoading || !isAuthenticated) {
     return <PageLoading />

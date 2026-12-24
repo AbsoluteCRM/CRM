@@ -367,3 +367,22 @@ for Eric's approval ([Bulk routes](../bulk-routes/ui.md)):
   already there would be saved without anyone checking it.
 - **D7**: stops that wait at the daily limit get a time to come back, and no
   button, because nothing can be done before then.
+
+## 2026-12-21 · Land on sign-in after signing out
+
+Signing out opened the home page or the sign-in page, whichever won. Eric
+chose the sign-in page. When the server can't be reached, it says "Signed out
+on this device. We couldn't reach the server, so other devices may still be
+signed in.", because "Could not sign out. Try again." was untrue. See
+[Sign in](../team/ui.md#sign-in) and the [plan](../plans/archive/session-races.md).
+
+Agent defaults, which Eric can change:
+
+- **D2**: the message stays on the page until the next sign-in. A toast could
+  still be showing after it.
+- **D4**: Sign out waits 5 seconds for the server, then signs out on this
+  device only.
+- **D6**: after Sign out, the next sign-in in any tab that had that session
+  opens the dashboard, not the page the last person had open. This lasts until
+  that sign-in or a reload. A session that ends any other way still returns to
+  its page.
