@@ -11,7 +11,6 @@ import { expect, mocked, screen, userEvent, waitFor } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider } from '#/integrations/auth/context'
-import { markSignedOut } from '#/integrations/auth/sign-out'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import { Route as SignInRoute } from '#/routes/sign-in'
 import {
@@ -120,7 +119,7 @@ export const SignOutInAnotherTabForgetsThePage: Story = {
     // Another tab signs in, then out.
     fake.emit('SIGNED_IN', fakeUser('u1'))
     await screen.findByRole('button', { name: 'Sign out' })
-    markSignedOut(true)
+    fake.signOutElsewhere()
     await signIn('SIGNED_OUT')
     await screen.findByText('Page /dashboard')
   },

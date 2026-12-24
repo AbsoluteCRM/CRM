@@ -1,7 +1,7 @@
 import { DEFAULT_COOKIE_OPTIONS, createBrowserClient } from '@supabase/ssr'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
-import { expect, mocked, waitFor } from 'storybook/test'
+import { expect, mocked, spyOn, waitFor } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider, useAuth } from './context'
@@ -21,6 +21,7 @@ const offline: Answer = () => Promise.reject(new TypeError('Failed to fetch'))
 let requests: Array<string> = []
 let signInFor = 3600
 let signInAs = 'u1'
+let sessionId = ''
 let answers: { token: Answer; logout: Answer; user: Answer }
 let clients: Array<ReturnType<typeof createSupabaseBrowserClient>> = []
 let seen: Array<ReturnType<typeof useAuth>> = []
@@ -32,7 +33,7 @@ function session(refreshToken: string, secondsLeft: number) {
   const part = (value: unknown) =>
     btoa(JSON.stringify(value)).replace(/=+$/, '')
   return {
-    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ exp: expiresAt, sub: signInAs })}.c2ln`,
+    access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ exp: expiresAt, sub: signInAs, session_id: sessionId })}.c2ln`,
     refresh_token: refreshToken,
     token_type: 'bearer',
     expires_in: secondsLeft,
@@ -54,8 +55,10 @@ function newClient() {
             const url = new URL(input instanceof Request ? input.url : input)
             const path = url.pathname.replace('/auth/v1/', '') + url.search
             requests.push(path)
-            if (path === 'token?grant_type=password')
+            if (path === 'token?grant_type=password') {
+              sessionId = crypto.randomUUID()
               return json(200, session(`first-${signInAs}`, signInFor))
+            }
             if (path.startsWith('token')) return answers.token()
             if (path.startsWith('logout')) return answers.logout()
             return answers.user()
@@ -108,6 +111,7 @@ const meta = {
   tags: ['!dev', '!autodocs'],
   beforeEach: () => {
     forget()
+    window.localStorage.clear()
     requests = []
     clients = []
     seen = []
@@ -242,6 +246,122 @@ export const RefreshAnswersAfterNextSignIn: Story = {
     answers.token = () => new Promise((r) => (answer = r))
     void now().signOut()
     await nextPersonStaysSignedIn(() => answer(late))
+  },
+}
+
+/** Opens a page after the server ended the stored session. */
+async function opensWithEndedSession() {
+  answers.user = () =>
+    json(403, { error_code: 'session_not_found', message: 'Not found' })
+  reload()
+  await waitFor(() => expect(now().isLoading).toBe(false))
+  await waitFor(() => expect(now().user).toBeNull())
+  await waitFor(() => expect(authCookies()).toEqual([]))
+}
+
+export const ReloadDuringWait: Story = {
+  play: async () => {
+    await signedIn(3600)
+    answers.logout = () => new Promise(() => {})
+    void now().signOut()
+    await new Promise((r) => setTimeout(r, 100))
+    reload()
+    await waitFor(() => expect(now().user?.id).toBe('u1'))
+    await opensWithEndedSession()
+    await expect(now().leftBySignOut).toBe(false)
+  },
+}
+
+// As `/auth/callback` does: the client stores the session by itself.
+export const ConfirmationLinkAfterSignOut: Story = {
+  play: async () => {
+    await signedIn(3600)
+    await now().signOut()
+    await waitFor(() => expect(now().user).toBeNull())
+    signInAs = 'u2'
+    sessionId = crypto.randomUUID()
+    await clients[0].auth.setSession(session('confirmed', 3600))
+    await waitFor(() => expect(now().user?.id).toBe('u2'))
+    await opensWithEndedSession()
+    await expect(now().leftBySignOut).toBe(false)
+  },
+}
+
+/** The refresh a sign-out starts with is refused, which ends the session. */
+export const RefusedRefreshIsStillSignOut: Story = {
+  play: async () => {
+    await signedIn(-60)
+    answers.token = () =>
+      json(400, { code: 'refresh_token_not_found', message: 'Not found' })
+    await now().signOut()
+    await waitFor(() => expect(now().leftBySignOut).toBe(true))
+    // Only the session's id is kept.
+    await expect({ ...window.localStorage }).toEqual({
+      'absolute-crm:signed-out': sessionId,
+    })
+  },
+}
+
+export const SecondClickJoinsFirst: Story = {
+  play: async () => {
+    await signedIn(3600)
+    answers.logout = () => new Promise(() => {})
+    void now().signOut()
+    await new Promise((r) => setTimeout(r, 3000))
+    void now().signOut()
+    await waitFor(() => expect(now().user).toBeNull(), { timeout: 4000 })
+    await expect(requests.filter((r) => r.startsWith('logout'))).toHaveLength(1)
+    signInAs = 'u2'
+    await signedIn(3600)
+    await new Promise((r) => setTimeout(r, 3500))
+    await expect(now().user?.id).toBe('u2')
+    await expect(authCookies()).toHaveLength(2)
+  },
+}
+
+// Another tab ended the session first, and someone signed in there since.
+export const NextSignInDuringWait: Story = {
+  play: async () => {
+    await signedIn(3600)
+    answers.logout = () => new Promise(() => {})
+    const signingOut = now().signOut()
+    const otherTab = newClient()
+    signInAs = 'u2'
+    await otherTab.auth.signInWithPassword({ email: 'a', password: 'b' })
+    await waitFor(() => expect(now().user?.id).toBe('u2'))
+    await signingOut
+    await new Promise((r) => setTimeout(r, 100))
+    await expect(now().user?.id).toBe('u2')
+    await expect(authCookies()).toHaveLength(2)
+  },
+}
+
+export const NextSignInDuringRefresh: Story = {
+  play: async () => {
+    const otherTab = newClient()
+    await signedIn(-60)
+    const late = json(200, session('late', 3600))
+    let answer!: (response: Response) => void
+    answers.token = () => new Promise((r) => (answer = r))
+    const signingOut = now().signOut()
+    signInAs = 'u2'
+    signInFor = 3600
+    await otherTab.auth.signInWithPassword({ email: 'a', password: 'b' })
+    await waitFor(() => expect(now().user?.id).toBe('u2'))
+    answer(late)
+    await signingOut
+    await expect(requests.filter((r) => r.startsWith('logout'))).toEqual([])
+    await expect(now().user?.id).toBe('u2')
+    await expect(authCookies()).toHaveLength(2)
+  },
+}
+
+export const UnexpectedErrorStillSignsOut: Story = {
+  play: async () => {
+    await signedIn(3600)
+    spyOn(clients[0].auth, 'getSession').mockRejectedValueOnce(new Error('x'))
+    await now().signOut()
+    await staysSignedOut()
   },
 }
 

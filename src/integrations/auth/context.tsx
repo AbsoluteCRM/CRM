@@ -9,7 +9,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { markSignedOut, signOutOfDevice, wasSignedOut } from './sign-out'
+import { sessionIdOf, signOutOfDevice, wasSignedOut } from './sign-out'
 import { createUserChangeTracker } from './user-change'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
@@ -34,10 +34,10 @@ interface AuthContextValue {
   /** Set after a sign-out that never reached the server, until a sign-in. */
   signOutWarning: string | null
   /**
-   * Whether this tab was signed in until someone clicked Sign out, here or in
-   * another tab. Sign-in must then not return to a page from before.
+   * Whether Sign out, here or in another tab, ended the last session this tab
+   * had. Sign-in must then not return to a page from before.
    */
-  leftBySignOut: () => boolean
+  leftBySignOut: boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -48,7 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signOutWarning, setSignOutWarning] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const userChanges = useRef(0)
-  const wasSignedIn = useRef(false)
+  const lastSession = useRef<string | null>(null)
+  const [leftBySignOut, setLeftBySignOut] = useState(false)
+  const signingOut = useRef<Promise<void> | null>(null)
   const trackUser = useRef(
     createUserChangeTracker(() => {
       userChanges.current += 1
@@ -63,11 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function applyUser(next: User | null) {
       trackUser.current(next?.id ?? null)
       setUser(next)
-      if (next) {
-        wasSignedIn.current = true
-        setSignOutWarning(null)
-      }
+      if (next) setSignOutWarning(null)
+      checkSignOut()
       setIsLoading(false)
+    }
+    function checkSignOut() {
+      setLeftBySignOut(wasSignedOut(lastSession.current))
     }
 
     // Checks the stored session with the server. A sign-out or another sign-in
@@ -83,10 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) lastSession.current = sessionIdOf(session.access_token)
       applyUser(session?.user ?? null)
     })
+    // Another tab's SIGNED_OUT can arrive before what it stored.
+    window.addEventListener('storage', checkSignOut)
 
-    return () => subscription.unsubscribe()
+    return () => {
+      subscription.unsubscribe()
+      window.removeEventListener('storage', checkSignOut)
+    }
   }, [queryClient])
 
   const value = useMemo<AuthContextValue>(
@@ -100,7 +109,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email,
           password,
         })
-        if (!error) markSignedOut(false)
         return { error: error?.message ?? null }
       },
       signUpWithPassword: async (email, password, options) => {
@@ -110,24 +118,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options,
         })
-        if (data.session) markSignedOut(false)
         return {
           error: error?.message ?? null,
           hasSession: data.session !== null,
         }
       },
-      signOut: async () => {
-        markSignedOut(true)
-        const reached = await signOutOfDevice(createSupabaseBrowserClient())
-        if (!reached)
-          setSignOutWarning(
-            "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
-          )
-      },
+      // A second click joins the first: on its own it could end after the next
+      // person has signed in, and sign them out.
+      signOut: () =>
+        (signingOut.current ??= signOutOfDevice(
+          createSupabaseBrowserClient(),
+          () => lastSession.current,
+        )
+          .then((reached) => {
+            if (!reached)
+              setSignOutWarning(
+                "Signed out on this device. We couldn't reach the server, so other devices may still be signed in.",
+              )
+          })
+          .finally(() => (signingOut.current = null))),
       signOutWarning: user ? null : signOutWarning,
-      leftBySignOut: () => wasSignedIn.current && wasSignedOut(),
+      leftBySignOut,
     }),
-    [user, isLoading, signOutWarning],
+    [user, isLoading, signOutWarning, leftBySignOut],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

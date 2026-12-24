@@ -44,7 +44,7 @@ function SignInPage() {
 
   useEffect(() => {
     // After Sign out, the next person to sign in may be someone else.
-    if (redirect && !isLoading && !isAuthenticated && leftBySignOut())
+    if (redirect && !isLoading && !isAuthenticated && leftBySignOut)
       void navigate({ to: '/sign-in', search: {}, replace: true })
   }, [redirect, isLoading, isAuthenticated, leftBySignOut, navigate])
 

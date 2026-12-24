@@ -1,4 +1,7 @@
-import { AuthRetryableFetchError } from '@supabase/supabase-js'
+import {
+  AuthRetryableFetchError,
+  AuthSessionMissingError,
+} from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -198,8 +201,7 @@ export const SessionEndsWhileMounted: Story = {
 export const SignOutInAnotherTab: Story = {
   play: async () => {
     await signedIn()
-    markSignedOut(true)
-    fake.emit('SIGNED_OUT', null)
+    fake.signOutElsewhere()
     await screen.findByText('Public page /sign-in')
     await expect(router.state.location.href).toBe('/sign-in')
   },
@@ -241,6 +243,23 @@ export const BackAfterSignOutForgetsThePage: Story = {
   },
 }
 
+// `getItem` still works when storage is full.
+export const SignOutWithFullStorageForgetsThePage: Story = {
+  play: async () => {
+    await signedIn()
+    markSignedOut('earlier-session')
+    const set = spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    try {
+      await signOutFromMenu()
+      await expect(router.state.location.href).toBe('/sign-in')
+    } finally {
+      set.mockRestore()
+    }
+  },
+}
+
 export const SignOutWithoutStorageForgetsThePage: Story = {
   play: async () => {
     await signedIn()
@@ -259,10 +278,28 @@ export const SignOutWithoutStorageForgetsThePage: Story = {
   },
 }
 
+// The server ended a session that began after someone else signed out.
+export const EndedSessionAfterSignOutReturns: Story = {
+  play: async () => {
+    markSignedOut('earlier-session')
+    await fake.listening()
+    fake.emit('INITIAL_SESSION', fakeUser('u1'))
+    await screen.findByText('Private clients')
+    fake.users[0].resolve({
+      data: { user: null },
+      error: new AuthSessionMissingError(),
+    })
+    await screen.findByText('Public page /sign-in')
+    await expect(router.state.location.search).toEqual({
+      redirect: '/clients?id=7',
+    })
+  },
+}
+
 // Opening a link later still returns to it.
 export const LinkAfterSignOutReturns: Story = {
   play: async () => {
-    markSignedOut(true)
+    markSignedOut('earlier-session')
     await fake.listening()
     fake.emit('INITIAL_SESSION', null)
     await screen.findByText('Public page /sign-in')

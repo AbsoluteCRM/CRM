@@ -2,7 +2,7 @@ import { AuthRetryableFetchError } from '@supabase/supabase-js'
 import { expect, waitFor } from 'storybook/test'
 import type { AuthChangeEvent, User } from '@supabase/supabase-js'
 
-import { SESSION_COOKIE } from '#/integrations/auth/sign-out'
+import { SESSION_COOKIE, SIGNED_OUT_KEY } from '#/integrations/auth/sign-out'
 import type { createSupabaseBrowserClient } from '#/lib/supabase/client'
 
 type Listener = (event: AuthChangeEvent, session: unknown) => void
@@ -60,11 +60,18 @@ export function createFakeBrowserSupabase() {
   }
 
   let current: User | null = null
+  // Refreshes keep a session's id; every sign-in gets a new one.
+  let sessionId = ''
+  const session = () => ({
+    user: current,
+    access_token: `.${btoa(JSON.stringify({ session_id: sessionId }))}.`,
+  })
 
   function emit(event: AuthChangeEvent, user: User | null) {
     if (listeners.size === 0) throw new Error('Nobody listens to auth events')
+    if (user && user.id !== current?.id) sessionId = crypto.randomUUID()
     current = user
-    for (const listener of [...listeners]) listener(event, user && { user })
+    for (const listener of [...listeners]) listener(event, user && session())
   }
   // The real client sends its request first, then the event, then the result.
   async function answerSignIn() {
@@ -93,8 +100,7 @@ export function createFakeBrowserSupabase() {
       getSession: async () => {
         await Promise.resolve()
         const error = expiredOffline()
-        const session = !error && current && { access_token: 'token' }
-        return { data: { session }, error }
+        return { data: { session: !error && current && session() }, error }
       },
       // Ends the sessions on the server only.
       admin: {
@@ -139,7 +145,15 @@ export function createFakeBrowserSupabase() {
     client: client as unknown as ReturnType<typeof createSupabaseBrowserClient>,
     listeners,
     users,
+    get sessionId() {
+      return sessionId
+    },
     emit,
+    /** Sign out was clicked in another tab. */
+    signOutElsewhere() {
+      window.localStorage.setItem(SIGNED_OUT_KEY, sessionId)
+      emit('SIGNED_OUT', null)
+    },
     /** Waits for the provider to subscribe, so `emit` isn't too early. */
     listening: () =>
       waitFor(() => expect(listeners.size).toBe(1), { timeout: 10_000 }),

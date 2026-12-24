@@ -5,6 +5,7 @@ import { expect, mocked, userEvent, waitFor } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 
 import { AuthProvider, useAuth } from './context'
+import { SIGNED_OUT_KEY } from './sign-out'
 import { createSupabaseBrowserClient } from '#/lib/supabase/client'
 import {
   createFakeBrowserSupabase,
@@ -149,16 +150,33 @@ export const SignOutFails: Story = {
 export const SignInEndsLeftBySignOut: Story = {
   play: async () => {
     await signedIn('u1')
-    await expect(now().leftBySignOut()).toBe(false)
+    await expect(now().leftBySignOut).toBe(false)
     await now().signOut()
     await waitFor(() => expect(now().user).toBeNull())
-    await expect(now().leftBySignOut()).toBe(true)
+    await expect(now().leftBySignOut).toBe(true)
     fake.answerSignInWith({
       data: { user: fakeUser('u2'), session: { user: fakeUser('u2') } },
       error: null,
     })
     await now().signInWithPassword('a', 'b')
-    await expect(now().leftBySignOut()).toBe(false)
+    await waitFor(() => expect(now().leftBySignOut).toBe(false))
+    // The server ends this session.
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().user).toBeNull())
+    await expect(now().leftBySignOut).toBe(false)
+  },
+}
+
+export const SignOutElsewhereStoredLate: Story = {
+  play: async () => {
+    await signedIn('u1')
+    const { sessionId } = fake
+    fake.emit('SIGNED_OUT', null)
+    await waitFor(() => expect(now().user).toBeNull())
+    await expect(now().leftBySignOut).toBe(false)
+    window.localStorage.setItem(SIGNED_OUT_KEY, sessionId)
+    window.dispatchEvent(new StorageEvent('storage'))
+    await waitFor(() => expect(now().leftBySignOut).toBe(true))
   },
 }
 

@@ -29,7 +29,7 @@ function AuthedLayout() {
     // After Sign out, the next person to sign in may be someone else.
     void navigate({
       to: '/sign-in',
-      search: leftBySignOut() ? {} : { redirect: href },
+      search: leftBySignOut ? {} : { redirect: href },
     })
   }, [isLoading, isAuthenticated, leftBySignOut, navigate, router])
 
