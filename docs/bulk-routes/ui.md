@@ -1,8 +1,8 @@
 See the [design record](../design/README.md) for conventions.
 
-Designed for [bulk routes, part 1](../plans/archive/bulk-routing.md). An
-office user uploads a list of addresses, checks it, and gets a saved list of
-stops.
+Designed for bulk routes, [part 1](../plans/archive/bulk-routing.md) and
+[part 2](../plans/bulk-routing-geocode.md). An office user uploads a list of
+addresses, checks it, and gets a saved list of stops, each located on the map.
 
 | Screen          | Route                  | What it shows                                    |
 | --------------- | ---------------------- | ------------------------------------------------ |
@@ -10,7 +10,8 @@ stops.
 | New from a file | `/bulk-routes/new`     | Choosing a file, checking its columns, importing |
 | One list        | `/bulk-routes/$planId` | The list's stops, problems and duplicates        |
 
-The names and addresses on the boards are invented. `*-mock.png` are the boards; the
+Part 2 (locating, editing and placing) is on the boards only, so the app's
+pictures of One list still show part 1. The names, addresses and map on the boards are invented. `*-mock.png` are the boards; the
 rest are the running app, with [sample-300.csv](sample-300.csv) and a longer list.
 
 ## Bulk routes
@@ -33,7 +34,7 @@ rest are the running app, with [sample-300.csv](sample-300.csv) and a longer lis
 
 ### Lists (`BulkRoutes`, `BulkRoutesPhone`)
 
-<img src="shots/bulk-routes-mock.png" alt="Three lists with their dates, stops, problems and duplicates" width="620">
+<img src="shots/bulk-routes-mock.png" alt="Six lists with their dates, stops, problems and duplicates" width="620">
 
 <img src="shots/bulk-routes-phone-mock.png" alt="The lists on a phone" width="260">
 
@@ -323,18 +324,24 @@ Any link, the browser's back button, and choosing another company in the header 
 
 ## One list
 
-- **Purpose**: see what was imported and what needs fixing.
+- **Purpose**: locate the stops, and fix the ones that need it.
 - **Route**: `/bulk-routes/$planId`.
 - **Roles**: owner, manager and dispatcher.
 - **Layout**: the list's name, its date, and **Delete**. Then All, Problems and
-  Duplicates with their counts, and the table: Row, Status, Address, City,
-  Province, Postal code, Packages, Minutes and Notes. Row is the row in the
+  Duplicates with their counts, and the table: Row, Status, two buttons (edit
+  and place on the map), Address, City, Province, Postal code, Packages,
+  Minutes and Notes. While stops are being located, progress or an alert sits
+  above the table. Row is the row in the
   user's file. A row that can't be used shows its original cells across the
   address columns. The table scrolls sideways inside its card.
-- **Interactions**: **Show more** adds 100 rows. **Delete** asks as on Bulk
-  routes, then goes there.
+- **Interactions**: opening the list locates its stops. The pencil opens the
+  row, and the pin opens the map. A row with no usable address has only the
+  pencil. **Show more** adds 100 rows. **Delete** asks as on Bulk routes, then
+  goes there. Leaving never asks: locating goes on when the list is opened again.
 - **Data**: reads `bulkRoutes.get`, and `bulkRoutes.stops` with the filter.
-  **Delete** sends `bulkRoutes.delete`.
+  Sends `bulkRoutes.geocodeNext` with 25 stops at a time until none are waiting,
+  `bulkRoutes.retryFailed` on **Retry**, `bulkRoutes.fixStop` and
+  `bulkRoutes.pinStop` on **Save**, and `bulkRoutes.delete` on **Delete**.
 - **Origin**: the `BulkRoutesPlan*` boards in
   [docs/design/boards](../design/boards).
 - **Code**: `src/routes/_authed/bulk-routes.$planId.tsx` and
@@ -350,11 +357,11 @@ Any link, the browser's back button, and choosing another company in the header 
 
 <img src="shots/bulk-routes-plan-phone.png" alt="In the app, on a phone: the list" width="260">
 
-Status is a check icon named "Ready", the problem, or "Same address as row 13". Blank Minutes show "—".
+Status is a check icon named "Ready" once the stop is located, a clock icon named "Waiting" before that, the problem, or "Same address as row 13". Blank Minutes show "—".
 
 ### Problems (`BulkRoutesPlanProblems`, `BulkRoutesPlanProblemsPhone`)
 
-<img src="shots/bulk-routes-plan-problems-mock.png" alt="The four rows that can't be used, with their original cells" width="620">
+<img src="shots/bulk-routes-plan-problems-mock.png" alt="Nine problems: rows that can't be used, addresses not found, and approximate ones" width="620">
 
 <img src="shots/bulk-routes-plan-problems-phone-mock.png" alt="The problems on a phone" width="260">
 
@@ -362,7 +369,93 @@ Status is a check icon named "Ready", the problem, or "Same address as row 13". 
 
 <img src="shots/bulk-routes-plan-problems-phone.png" alt="In the app, on a phone: the problems" width="260">
 
-The reason, then the cells as they were in the file.
+A row that can't be used has its reason, then the cells as they were in the file. "Not found" is an address that gave no result. "Approximate" is one found only to a town or worse. If it is a duplicate too, both show.
+
+### Locating (`BulkRoutesPlanLocating`, `BulkRoutesPlanLocatingPhone`)
+
+<img src="shots/bulk-routes-plan-locating-mock.png" alt="A progress bar with Locating 125 of 296 above the stops" width="620">
+
+<img src="shots/bulk-routes-plan-locating-phone-mock.png" alt="The progress on a phone" width="260">
+
+The numbers leave out the rows that can't be used. The table can be used meanwhile. A single edited row shows only its clock icon.
+
+### Daily limit reached (`BulkRoutesPlanLimit`, `BulkRoutesPlanLimitPhone`)
+
+<img src="shots/bulk-routes-plan-limit-mock.png" alt="Daily limit reached at 8 of 296. Resumes at 5:00 PM." width="620">
+
+<img src="shots/bulk-routes-plan-limit-phone-mock.png" alt="The same on a phone" width="260">
+
+The time is in the company's time zone. If the page is still open then, locating goes on by itself. Rows can still be edited and placed.
+
+### Locating stopped (`BulkRoutesPlanStopped`, `BulkRoutesPlanStoppedPhone`)
+
+<img src="shots/bulk-routes-plan-stopped-mock.png" alt="Locating stopped at 125 of 296, with Retry" width="620">
+
+<img src="shots/bulk-routes-plan-stopped-phone-mock.png" alt="The same on a phone" width="260">
+
+For a failed address service or connection, after one more try by itself. **Retry** goes on from there. Stops already located stay.
+
+### Edit a row (`BulkRoutesPlanEdit`, `BulkRoutesPlanEditPhone`)
+
+<img src="shots/bulk-routes-plan-edit-mock.png" alt="Row 5 in a dialog with its address, packages, minutes and notes" width="620">
+
+<img src="shots/bulk-routes-plan-edit-phone-mock.png" alt="The dialog on a phone" width="260">
+
+After **Save** the dialog closes. A new address loses its location, and the row waits until it is located again. A change to the unit, packages, minutes or notes keeps it.
+
+### Edit a row that can't be used (`BulkRoutesPlanEditProblem`, `BulkRoutesPlanEditProblemPhone`)
+
+<img src="shots/bulk-routes-plan-edit-problem-mock.png" alt="Row 8 with two in Packages, the reason, and Save disabled" width="620">
+
+<img src="shots/bulk-routes-plan-edit-problem-phone-mock.png" alt="The same on a phone" width="260">
+
+The fields start from the file's cells. **Save** is disabled, with the reason beside it, until the row can be used. The reasons are the ones on New from a file.
+
+### Saving a row (`BulkRoutesPlanEditSaving`)
+
+<img src="shots/bulk-routes-plan-edit-saving-mock.png" alt="The dialog with Saving on its button" width="620">
+
+"Saving…". The fields are disabled.
+
+### Couldn't save a row (`BulkRoutesPlanEditFailed`)
+
+<img src="shots/bulk-routes-plan-edit-failed-mock.png" alt="Couldn't save this row, above the fields" width="620">
+
+What was typed stays. **Save** tries again.
+
+### Place on map (`BulkRoutesPlanPin`, `BulkRoutesPlanPinPhone`)
+
+<img src="shots/bulk-routes-plan-pin-mock.png" alt="A map with the address above it and no pin" width="620">
+
+<img src="shots/bulk-routes-plan-pin-phone-mock.png" alt="The map on a phone" width="260">
+
+Opens on the approximate point, or around the list's other stops. **Save** is disabled until a pin is placed. A stop that is already located starts with its pin.
+
+### Pin placed (`BulkRoutesPlanPinPlaced`, `BulkRoutesPlanPinPlacedPhone`)
+
+<img src="shots/bulk-routes-plan-pin-placed-mock.png" alt="The map with a green pin" width="620">
+
+<img src="shots/bulk-routes-plan-pin-placed-phone-mock.png" alt="The pin on a phone" width="260">
+
+A click or tap on the map places the pin, and another moves it. After **Save** the stop is "Ready", and stays there until its address changes.
+
+### Saving a location (`BulkRoutesPlanPinSaving`)
+
+<img src="shots/bulk-routes-plan-pin-saving-mock.png" alt="The map with Saving on its button" width="620">
+
+"Saving…".
+
+### Couldn't save a location (`BulkRoutesPlanPinFailed`)
+
+<img src="shots/bulk-routes-plan-pin-failed-mock.png" alt="Couldn't save the location, above the map" width="620">
+
+The pin stays. **Save** tries again. If someone changed the address meanwhile: "The address changed. Check it and try again."
+
+### Couldn't load more (`BulkRoutesPlanMoreFailed`)
+
+<img src="shots/bulk-routes-plan-more-failed-mock.png" alt="Couldn't load more rows, with Retry, under the last row" width="620">
+
+Under the last row, "Couldn't load more rows". The rows already loaded stay. **Retry** loads the next 100.
 
 ### Duplicates (`BulkRoutesPlanDuplicates`)
 
@@ -370,13 +463,13 @@ The reason, then the cells as they were in the file.
 
 Only the later rows. The first one isn't marked.
 
-### Nothing wrong (`BulkRoutesPlanClean`, `BulkRoutesPlanCleanPhone`)
+### Everything located (`BulkRoutesPlanClean`, `BulkRoutesPlanCleanPhone`)
 
-<img src="shots/bulk-routes-plan-clean-mock.png" alt="A list with no problems or duplicates" width="620">
+<img src="shots/bulk-routes-plan-clean-mock.png" alt="A list with every stop located and no problems or duplicates" width="620">
 
 <img src="shots/bulk-routes-plan-clean-phone-mock.png" alt="The same on a phone" width="260">
 
-The counts show 0.
+The progress is gone, every row has the check icon, and the counts show 0.
 
 ### No problems (`BulkRoutesPlanNoProblems`)
 
@@ -392,7 +485,7 @@ The counts show 0.
 
 <img src="shots/bulk-routes-plan-incomplete.png" alt="In the app: 400 of 1,000 rows saved" width="620">
 
-"200 of 300 rows saved. Delete this list and upload the file again."
+"200 of 300 rows saved. Delete this list and upload the file again." Its stops aren't located, so usable rows have no icon, and there are no edit or map buttons.
 
 ### Loading (`BulkRoutesPlanLoading`)
 

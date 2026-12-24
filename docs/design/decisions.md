@@ -347,3 +347,23 @@ even in a month with no visits. Rate changes follow the route job and count
 changes follow that job and month. An offer belongs to the selected period
 so a seasonal amount never silently becomes a monthly commitment. Retained
 revenue excludes other costs. See the [Route Value plan](../plans/archive/saved-route-value.md).
+
+## 2026-12-24 · Locating, editing and placing bulk route stops
+
+Defaults on the boards for [part 2](../plans/bulk-routing-geocode.md), waiting
+for Eric's approval ([Bulk routes](../bulk-routes/ui.md)):
+
+- **D1**: opening a list locates its stops. There is no start button and no
+  message at the end: the progress goes away.
+- **D2**: "Not found" and "Approximate" are in Problems, because the user does
+  the same thing about both: edit the row or place it on the map.
+- **D3**: the check icon now means the stop is located. A clock icon means it
+  isn't yet.
+- **D4**: the pencil and the pin come right after Status, so they are in view on
+  a phone.
+- **D5**: Edit has every field of the row, so one dialog fixes any problem. Save
+  is disabled with the reason beside it, as Import is.
+- **D6**: an approximate stop opens the map there but has no pin. A pin that is
+  already there would be saved without anyone checking it.
+- **D7**: stops that wait at the daily limit get a time to come back, and no
+  button, because nothing can be done before then.

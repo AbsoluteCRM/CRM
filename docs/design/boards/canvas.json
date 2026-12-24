@@ -526,7 +526,7 @@
       "y": 7000,
       "w": 1440,
       "h": 900,
-      "title": "Nothing wrong",
+      "title": "Everything located",
       "page": "bulk-routes",
       "is_interactive": true,
       "expand": "fill"
@@ -613,7 +613,7 @@
       "y": 7000,
       "w": 390,
       "h": 844,
-      "title": "Phone, nothing wrong",
+      "title": "Phone, everything located",
       "page": "bulk-routes",
       "is_interactive": true
     },
@@ -903,6 +903,189 @@
       "title": "App header",
       "page": "app-frame",
       "is_interactive": true
+    },
+    "BulkRoutesPlanLocating.dc.html": {
+      "x": 0,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Locating",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanLimit.dc.html": {
+      "x": 1520,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Daily limit reached",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanStopped.dc.html": {
+      "x": 3040,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Locating stopped",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanEdit.dc.html": {
+      "x": 4560,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Edit a row",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanEditProblem.dc.html": {
+      "x": 6080,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Edit a problem row",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanEditSaving.dc.html": {
+      "x": 7600,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving a row",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanEditFailed.dc.html": {
+      "x": 9120,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t save a row",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanPin.dc.html": {
+      "x": 10640,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Place on map",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanPinPlaced.dc.html": {
+      "x": 12160,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Pin placed",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanPinSaving.dc.html": {
+      "x": 13680,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Saving a location",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanPinFailed.dc.html": {
+      "x": 15200,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t save a location",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanMoreFailed.dc.html": {
+      "x": 16720,
+      "y": 8400,
+      "w": 1440,
+      "h": 900,
+      "title": "Couldn’t load more",
+      "page": "bulk-routes",
+      "is_interactive": true,
+      "expand": "fill"
+    },
+    "BulkRoutesPlanLocatingPhone.dc.html": {
+      "x": 18240,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, locating",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanLimitPhone.dc.html": {
+      "x": 18710,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, daily limit reached",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanStoppedPhone.dc.html": {
+      "x": 19180,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, locating stopped",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanEditPhone.dc.html": {
+      "x": 19650,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, edit a row",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanEditProblemPhone.dc.html": {
+      "x": 20120,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, edit a problem row",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanPinPhone.dc.html": {
+      "x": 20590,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, place on map",
+      "page": "bulk-routes",
+      "is_interactive": true
+    },
+    "BulkRoutesPlanPinPlacedPhone.dc.html": {
+      "x": 21060,
+      "y": 8400,
+      "w": 390,
+      "h": 844,
+      "title": "Phone, pin placed",
+      "page": "bulk-routes",
+      "is_interactive": true
     }
   },
   "order": [
@@ -967,6 +1150,25 @@
     "BulkRoutesPlanProblemsPhone.dc.html",
     "BulkRoutesPlanIncompletePhone.dc.html",
     "BulkRoutesPlanCleanPhone.dc.html",
+    "BulkRoutesPlanLocating.dc.html",
+    "BulkRoutesPlanLimit.dc.html",
+    "BulkRoutesPlanStopped.dc.html",
+    "BulkRoutesPlanEdit.dc.html",
+    "BulkRoutesPlanEditProblem.dc.html",
+    "BulkRoutesPlanEditSaving.dc.html",
+    "BulkRoutesPlanEditFailed.dc.html",
+    "BulkRoutesPlanPin.dc.html",
+    "BulkRoutesPlanPinPlaced.dc.html",
+    "BulkRoutesPlanPinSaving.dc.html",
+    "BulkRoutesPlanPinFailed.dc.html",
+    "BulkRoutesPlanMoreFailed.dc.html",
+    "BulkRoutesPlanLocatingPhone.dc.html",
+    "BulkRoutesPlanLimitPhone.dc.html",
+    "BulkRoutesPlanStoppedPhone.dc.html",
+    "BulkRoutesPlanEditPhone.dc.html",
+    "BulkRoutesPlanEditProblemPhone.dc.html",
+    "BulkRoutesPlanPinPhone.dc.html",
+    "BulkRoutesPlanPinPlacedPhone.dc.html",
     "SettingsOff.dc.html",
     "SettingsOn.dc.html",
     "SettingsSaving.dc.html",
@@ -1078,6 +1280,14 @@
       "kind": "title1",
       "maxW": 9400,
       "page": "request-alerts"
+    },
+    "bulk-7": {
+      "x": 0,
+      "y": 8060,
+      "text": "Locating, editing and placing",
+      "kind": "title1",
+      "maxW": 21450,
+      "page": "bulk-routes"
     }
   },
   "designSystems": []

@@ -155,6 +155,63 @@
                     </div>
                   </div>
                 </div></sc-if
+              ><sc-if value="{{ locating }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)] mb-5 p-6"
+                >
+                  <div
+                    role="progressbar"
+                    aria-label="Locating"
+                    aria-valuenow="{{ percent }}"
+                    class="h-2 overflow-hidden rounded-full bg-(--sage)"
+                  >
+                    <div
+                      class="h-full rounded-full bg-(--leaf-600) transition-[width]"
+                      style="width: {{ percent }}%"
+                    ></div>
+                  </div>
+                  <p role="status" class="mt-2 text-sm text-(--ink-2)">
+                    Locating {{ processed }} of {{ usable }}
+                  </p>
+                </div></sc-if
+              ><sc-if value="{{ limited }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  role="alert"
+                  class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#efd9a1] bg-(--sun-100) mb-5"
+                >
+                  <span
+                    class="icon i-triangle-alert mt-0.5 size-4 text-(--sun)"
+                    aria-hidden="true"
+                  ></span>
+                  <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                    <div class="font-semibold">
+                      Daily limit reached at {{ processed }} of {{ usable }}.
+                      Resumes at 5:00 PM.
+                    </div>
+                  </div>
+                </div></sc-if
+              ><sc-if value="{{ stopped }}" hint-placeholder-val="{{ false }}"
+                ><div
+                  role="alert"
+                  class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-5"
+                >
+                  <span
+                    class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                    aria-hidden="true"
+                  ></span>
+                  <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                    <div class="font-semibold">
+                      Locating stopped at {{ processed }} of {{ usable }}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick="{{ resume }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                  >
+                    Retry
+                  </button>
+                </div></sc-if
               ><sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"
                 ><div
                   class="rounded-[22px] border border-(--line) bg-(--paper) shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_-18px_rgba(17,48,31,0.25)]"
@@ -191,13 +248,27 @@
                   </div>
                   <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}"
                     ><div class="crm-scroll overflow-x-auto">
-                      <table class="w-full min-w-[1080px] text-left text-sm">
+                      <table class="w-full min-w-[1160px] text-left text-sm">
                         <thead>
                           <tr
                             class="text-xs font-semibold tracking-wide text-(--ink-3) uppercase"
                           >
-                            <th scope="col" class="px-5 py-3">Row</th>
-                            <th scope="col" class="px-3 py-3">Status</th>
+                            <th scope="col" class="w-14 px-3 py-3 sm:px-5">
+                              Row
+                            </th>
+                            <th
+                              scope="col"
+                              class="w-28 px-2 py-3 sm:w-52 sm:px-3"
+                            >
+                              Status
+                            </th>
+                            <sc-if
+                              value="{{ editable }}"
+                              hint-placeholder-val="{{ true }}"
+                              ><th scope="col" class="w-20 px-1 py-3">
+                                <span class="sr-only">Edit</span>
+                              </th></sc-if
+                            >
                             <th scope="col" class="px-3 py-3">Address</th>
                             <th scope="col" class="px-3 py-3">City</th>
                             <th scope="col" class="px-3 py-3">Province</th>
@@ -217,10 +288,12 @@
                             as="r"
                             hint-placeholder-count="3"
                             ><tr class="border-t border-(--line)">
-                              <td class="px-5 py-3 tabular-nums text-(--ink-3)">
+                              <td
+                                class="px-3 py-3 tabular-nums text-(--ink-3) sm:px-5"
+                              >
                                 {{ r.sourceRow }}
                               </td>
-                              <td class="px-3 py-3">
+                              <td class="px-2 py-3 sm:px-3">
                                 <sc-if
                                   value="{{ r.ready }}"
                                   hint-placeholder-val="{{ true }}"
@@ -230,14 +303,52 @@
                                     class="icon i-check block size-4 text-(--leaf-600)"
                                   ></span></sc-if
                                 ><sc-if
-                                  value="{{ r.status }}"
+                                  value="{{ r.waiting }}"
                                   hint-placeholder-val="{{ false }}"
                                   ><span
-                                    class="block w-32 text-[13px] font-semibold sm:w-44 {{ r.tone }}"
-                                    >{{ r.status }}</span
-                                  ></sc-if
+                                    role="img"
+                                    aria-label="Waiting"
+                                    class="icon i-clock block size-4 text-(--ink-3)"
+                                  ></span></sc-if
+                                ><sc-for
+                                  list="{{ r.lines }}"
+                                  as="line"
+                                  hint-placeholder-count="1"
+                                  ><span
+                                    class="block w-24 text-[13px] font-semibold sm:w-44 {{ line.tone }}"
+                                    >{{ line.text }}</span
+                                  ></sc-for
                                 >
                               </td>
+                              <sc-if
+                                value="{{ editable }}"
+                                hint-placeholder-val="{{ true }}"
+                                ><td class="px-1 py-1.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    aria-label="{{ r.editLabel }}"
+                                    onClick="{{ r.edit }}"
+                                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                                  >
+                                    <span
+                                      class="icon i-pencil size-4"
+                                      aria-hidden="true"
+                                    ></span></button
+                                  ><sc-if
+                                    value="{{ r.good }}"
+                                    hint-placeholder-val="{{ true }}"
+                                    ><button
+                                      type="button"
+                                      aria-label="{{ r.pinLabel }}"
+                                      onClick="{{ r.pin }}"
+                                      class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                                    >
+                                      <span
+                                        class="icon i-map-pin size-4"
+                                        aria-hidden="true"
+                                      ></span></button
+                                  ></sc-if></td
+                              ></sc-if>
                               <sc-if
                                 value="{{ r.good }}"
                                 hint-placeholder-val="{{ true }}"
@@ -293,6 +404,34 @@
                         {{ noRowsTitle }}
                       </h3>
                     </div></sc-if
+                  ><sc-if
+                    value="{{ moreFailed }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div id="more-failed" class="border-t border-(--line) p-4">
+                      <div
+                        role="alert"
+                        class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100)"
+                      >
+                        <span
+                          class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                          aria-hidden="true"
+                        ></span>
+                        <div
+                          class="min-w-0 flex-1 basis-40 text-sm text-(--ink)"
+                        >
+                          <div class="font-semibold">
+                            Couldn’t load more rows
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick="{{ showMore }}"
+                          class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 border border-(--line-2) bg-(--paper) text-(--ink) hover:bg-(--sage) h-8 px-3 text-[13px] gap-1.5"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    </div></sc-if
                   ><sc-if value="{{ more }}" hint-placeholder-val="{{ false }}"
                     ><div class="border-t border-(--line) px-5 py-4">
                       <div
@@ -321,7 +460,340 @@
               </footer>
             </div>
           </div>
-          <sc-if value="{{ deleteOpen }}" hint-placeholder-val="{{ false }}"
+          <sc-if value="{{ editOpen }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="crm-fade fixed inset-0 z-[60] flex items-end justify-center bg-(--leaf-950)/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Row {{ rowNumber }}"
+                class="crm-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[26px] bg-(--paper) shadow-2xl sm:rounded-[26px]"
+                style="max-width: 620px"
+              >
+                <div
+                  class="flex items-start justify-between gap-4 border-b border-(--line) px-6 py-5"
+                >
+                  <div>
+                    <h2 class="crm-display text-xl font-semibold text-(--ink)">
+                      Row {{ rowNumber }}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick="{{ closeRow }}"
+                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                  >
+                    <span class="icon i-x size-4" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div class="crm-scroll flex-1 overflow-y-auto px-6 py-5">
+                  <sc-if
+                    value="{{ rowFailed }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="alert"
+                      class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-4"
+                    >
+                      <span
+                        class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                        aria-hidden="true"
+                      ></span>
+                      <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                        <div class="font-semibold">Couldn’t save this row</div>
+                      </div>
+                    </div></sc-if
+                  >
+                  <div class="grid grid-cols-2 gap-3 sm:grid-cols-6">
+                    <div class="flex flex-col gap-1.5 col-span-2 sm:col-span-4">
+                      <label
+                        for="row-address"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Address</label
+                      ><input
+                        id="row-address"
+                        value="{{ form.address }}"
+                        onChange="{{ set.address }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 col-span-2">
+                      <label
+                        for="row-unit"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Unit</label
+                      ><input
+                        id="row-unit"
+                        value="{{ form.unit }}"
+                        onChange="{{ set.unit }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 col-span-2">
+                      <label
+                        for="row-city"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >City</label
+                      ><input
+                        id="row-city"
+                        value="{{ form.city }}"
+                        onChange="{{ set.city }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 sm:col-span-2">
+                      <label
+                        for="row-region"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Province</label
+                      ><input
+                        id="row-region"
+                        value="{{ form.region }}"
+                        onChange="{{ set.region }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 sm:col-span-2">
+                      <label
+                        for="row-postal"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Postal code</label
+                      ><input
+                        id="row-postal"
+                        value="{{ form.postal }}"
+                        onChange="{{ set.postal }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 sm:col-span-2">
+                      <label
+                        for="row-packages"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Packages</label
+                      ><input
+                        id="row-packages"
+                        value="{{ form.packages }}"
+                        onChange="{{ set.packages }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 sm:col-span-2">
+                      <label
+                        for="row-minutes"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Minutes</label
+                      ><input
+                        id="row-minutes"
+                        value="{{ form.minutes }}"
+                        onChange="{{ set.minutes }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1.5 col-span-2 sm:col-span-6">
+                      <label
+                        for="row-notes"
+                        class="text-[13px] font-semibold text-(--ink-2)"
+                        >Notes</label
+                      ><input
+                        id="row-notes"
+                        value="{{ form.notes }}"
+                        onChange="{{ set.notes }}"
+                        disabled="{{ rowSaving }}"
+                        autocomplete="off"
+                        class="w-full rounded-xl border border-(--line-2) bg-(--paper) px-3 text-sm text-(--ink) outline-none transition-shadow placeholder:text-(--ink-3) focus:border-(--leaf-500) focus:ring-[3px] focus:ring-(--lime-200) disabled:opacity-60 h-10"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="flex flex-wrap items-center justify-end gap-2 border-t border-(--line) bg-(--cream)/60 px-6 py-4"
+                >
+                  <sc-if value="{{ reason }}" hint-placeholder-val="{{ false }}"
+                    ><p
+                      id="row-reason"
+                      class="mr-auto min-w-0 basis-full text-sm font-semibold text-(--clay) sm:basis-0 sm:flex-1"
+                    >
+                      {{ reason }}
+                    </p></sc-if
+                  ><button
+                    type="button"
+                    onClick="{{ closeRow }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink) h-10 px-4 text-sm gap-2"
+                  >
+                    Cancel</button
+                  ><button
+                    type="button"
+                    onClick="{{ saveRow }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                    disabled="{{ rowSaveOff }}"
+                    aria-describedby="row-reason"
+                  >
+                    {{ rowSaveLabel }}
+                  </button>
+                </div>
+              </div>
+            </div></sc-if
+          ><sc-if value="{{ pinOpen }}" hint-placeholder-val="{{ false }}"
+            ><div
+              class="crm-fade fixed inset-0 z-[60] flex items-end justify-center bg-(--leaf-950)/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Place on map"
+                class="crm-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[26px] bg-(--paper) shadow-2xl sm:rounded-[26px]"
+                style="max-width: 720px"
+              >
+                <div
+                  class="flex items-start justify-between gap-4 border-b border-(--line) px-6 py-5"
+                >
+                  <div>
+                    <h2 class="crm-display text-xl font-semibold text-(--ink)">
+                      Place on map
+                    </h2>
+                    <p class="mt-1 text-sm text-(--ink-3)">{{ pinAddress }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick="{{ closePin }}"
+                    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:opacity-40 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink)"
+                  >
+                    <span class="icon i-x size-4" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div class="crm-scroll flex-1 overflow-y-auto px-6 py-5">
+                  <sc-if
+                    value="{{ pinFailed }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><div
+                      role="alert"
+                      class="flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 border-[#f0c6b4] bg-(--clay-100) mb-4"
+                    >
+                      <span
+                        class="icon i-triangle-alert mt-0.5 size-4 text-(--clay)"
+                        aria-hidden="true"
+                      ></span>
+                      <div class="min-w-0 flex-1 basis-40 text-sm text-(--ink)">
+                        <div class="font-semibold">
+                          Couldn’t save the location
+                        </div>
+                      </div>
+                    </div></sc-if
+                  >
+                  <div
+                    role="region"
+                    aria-label="Map"
+                    onClick="{{ drop }}"
+                    class="relative h-[420px] w-full cursor-pointer overflow-hidden rounded-2xl bg-(--sage)"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      class="absolute inset-0 size-full"
+                      viewBox="0 0 680 420"
+                      preserveAspectRatio="xMidYMid slice"
+                    >
+                      <rect width="680" height="420" fill="#edeee6" />
+                      <rect
+                        x="194"
+                        y="100"
+                        width="148"
+                        height="118"
+                        fill="#cfe3bd"
+                      />
+                      <rect
+                        x="502"
+                        y="287"
+                        width="140"
+                        height="105"
+                        fill="#cfe3bd"
+                      />
+                      <path
+                        d="M-10 330 C120 300 170 390 300 372 S480 250 700 258"
+                        fill="none"
+                        stroke="#b5d3e4"
+                        stroke-width="22"
+                      />
+                      <path d="M40 -10 V430" stroke="#fff" stroke-width="7" />
+                      <path d="M115 -10 V430" stroke="#fff" stroke-width="7" />
+                      <path d="M190 -10 V430" stroke="#fff" stroke-width="7" />
+                      <path d="M262 -10 V430" stroke="#fff" stroke-width="7" />
+                      <path d="M345 -10 V430" stroke="#fff" stroke-width="12" />
+                      <path d="M420 -10 V430" stroke="#fff" stroke-width="12" />
+                      <path d="M498 -10 V430" stroke="#fff" stroke-width="12" />
+                      <path d="M570 -10 V430" stroke="#fff" stroke-width="12" />
+                      <path d="M642 -10 V430" stroke="#fff" stroke-width="12" />
+                      <path d="M-10 35 H690" stroke="#fff" stroke-width="7" />
+                      <path d="M-10 96 H690" stroke="#fff" stroke-width="12" />
+                      <path d="M-10 157 H690" stroke="#fff" stroke-width="7" />
+                      <path d="M-10 221 H690" stroke="#fff" stroke-width="7" />
+                      <path d="M-10 283 H690" stroke="#fff" stroke-width="7" />
+                      <path d="M-10 344 H690" stroke="#fff" stroke-width="12" />
+                      <path d="M-10 395 H690" stroke="#fff" stroke-width="7" />
+                      <path
+                        d="M-10 60 C200 90 380 10 690 130"
+                        fill="none"
+                        stroke="#f6d58c"
+                        stroke-width="13"
+                      /></svg
+                    ><span
+                      class="absolute top-2 left-2 flex flex-col gap-0.5"
+                      aria-hidden="true"
+                      ><span
+                        class="flex size-7 items-center justify-center rounded-lg bg-(--paper) text-(--ink)"
+                        ><span class="icon i-plus size-4"></span></span
+                      ><span
+                        class="flex size-7 items-center justify-center rounded-lg bg-(--paper) text-(--ink)"
+                        ><span class="icon i-minus size-4"></span></span></span
+                    ><sc-if
+                      value="{{ pinned }}"
+                      hint-placeholder-val="{{ false }}"
+                      ><span
+                        class="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-(--leaf-600)"
+                        style="left: {{ pinX }}; top: {{ pinY }}"
+                      ></span></sc-if
+                    ><span
+                      class="absolute right-0 bottom-0 bg-white/80 px-1 text-[10px] text-(--ink-2)"
+                      >© MapTiler © OpenStreetMap contributors</span
+                    >
+                  </div>
+                </div>
+                <div
+                  class="flex flex-wrap items-center justify-end gap-2 border-t border-(--line) bg-(--cream)/60 px-6 py-4"
+                >
+                  <button
+                    type="button"
+                    onClick="{{ closePin }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 text-(--ink-2) hover:bg-(--sage) hover:text-(--ink) h-10 px-4 text-sm gap-2"
+                  >
+                    Cancel</button
+                  ><button
+                    type="button"
+                    onClick="{{ savePin }}"
+                    class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap no-underline transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-(--lime) disabled:pointer-events-none disabled:opacity-45 bg-(--leaf-900) text-(--cream) hover:bg-(--leaf-800) shadow-[0_6px_16px_-8px_rgba(17,48,31,0.6)] h-10 px-4 text-sm gap-2"
+                    disabled="{{ pinSaveOff }}"
+                  >
+                    {{ pinSaveLabel }}
+                  </button>
+                </div>
+              </div>
+            </div></sc-if
+          ><sc-if value="{{ deleteOpen }}" hint-placeholder-val="{{ false }}"
             ><div
               class="crm-fade fixed inset-0 z-[60] flex items-end justify-center bg-(--leaf-950)/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
             >
@@ -399,9 +871,32 @@
       data-dc-script
       data-props='{"theme":{"editor":"enum","options":["forest","lake","cedar","plum","berry","harbour"],"default":"forest"},"$preview":{"width":1440,"height":900}}'
     >
-      // `start` picks the state: loading, load-failed, not-found, incomplete, clean
-      // or delete. `filter` picks the rows. An import passes `rows` and its details.
-      // `phone` keeps the links on the phone boards.
+      // `start` picks the state: loading, load-failed, not-found, incomplete, clean,
+      // delete, more-failed, locating, limit, stopped, edit, edit-problem,
+      // edit-saving, edit-failed, pin, pin-placed, pin-saving or pin-failed.
+      // `filter` picks the rows. An import passes `rows` and its details, and its
+      // stops are located. `phone` keeps the links on the phone boards.
+      /** How many stops are located when the board opens; every one otherwise. */
+      const PROCESSED = { locating: 125, limit: 8, stopped: 125 }
+      const BATCH = 25
+      /** What looking an address up gives, by its place in the list. */
+      const FOUND = {
+        3: 'not-found',
+        8: 'approximate',
+        77: 'not-found',
+        120: 'approximate',
+        205: 'not-found',
+      }
+      /** Why a row can't be used, as the import says it. */
+      function reasonFor(v) {
+        const text = (key) => String(v[key] ?? '').trim()
+        if (!text('address')) return 'Address is missing'
+        if (!text('city')) return 'City is missing'
+        if (!/^\d*$/.test(text('packages')) || Number(text('packages')) > 10000)
+          return 'Packages must be a whole number from 0 to 10,000'
+        if (!/^\d*$/.test(text('minutes')) || Number(text('minutes')) > 480)
+          return 'Minutes must be a number from 0 to 480'
+      }
       const STREETS = [
         'Sample Ridge Way',
         'Example Park Dr',
@@ -465,8 +960,108 @@
           filter: this.props.filter ?? 'all',
           shown: PAGE,
           deleteOpen: this.props.start === 'delete',
+          moreFailed: this.props.start === 'more-failed',
+          processed: this.props.rows ? 0 : (PROCESSED[this.props.start] ?? Infinity),
+          running: Boolean(this.props.rows) || this.props.start === 'locating',
+          limited: this.props.start === 'limit',
         }
         plan = this.load()
+        componentDidMount() {
+          const { start } = this.props
+          const rows = this.plan.rows
+          const usable = rows.filter((r) => !r.reason)
+          usable.forEach((r, i) => {
+            r.turn = i
+          })
+          if (start !== 'clean')
+            rows.forEach((r, i) => {
+              if (!r.reason) r.found = FOUND[i]
+            })
+          if (start === 'edit-problem') this.edit(rows[6])
+          else if (start?.startsWith('edit')) {
+            this.edit(rows[3])
+            this.setState({
+              rowSaving: start === 'edit-saving',
+              rowFailed: start === 'edit-failed',
+            })
+          } else if (start?.startsWith('pin')) {
+            this.pin(rows[8])
+            this.setState({
+              at: start === 'pin' ? null : { x: '58%', y: '46%' },
+              pinSaving: start === 'pin-saving',
+              pinFailed: start === 'pin-failed',
+            })
+          } else this.setState({})
+          if (start === 'more-failed')
+            this.later(() => document.getElementById('more-failed')?.scrollIntoView())
+          if (this.state.running) this.timer = setTimeout(() => this.step(), 2600)
+        }
+        /** Locates the next batch. */
+        step() {
+          const usable = this.plan.rows.filter((r) => !r.reason).length
+          const processed = Math.min(this.state.processed + BATCH, usable)
+          const running = processed < usable
+          this.setState({ processed: running ? processed : Infinity, running })
+          if (running) this.timer = setTimeout(() => this.step(), 700)
+        }
+        resume() {
+          this.setState({ running: true })
+          this.timer = setTimeout(() => this.step(), 900)
+        }
+        edit(row) {
+          this.setState({
+            row,
+            rowFailed: false,
+            form: {
+              address: row.address,
+              unit: row.unit,
+              city: row.city,
+              region: row.region,
+              postal: row.postal,
+              packages: row.packages,
+              minutes: row.minutes ?? '',
+              notes: row.notes,
+            },
+          })
+        }
+        saveRow() {
+          const { row, form } = this.state
+          this.setState({ rowSaving: true, rowFailed: false })
+          this.later(() => {
+            const moved =
+              row.reason ||
+              ['address', 'city', 'region', 'postal'].some((k) => row[k] !== form[k])
+            Object.assign(row, form, {
+              minutes: form.minutes === '' ? null : form.minutes,
+              reason: undefined,
+            })
+            this.setState({ row: null, rowSaving: false })
+            if (!moved) return
+            Object.assign(row, { turn: 0, found: undefined, waiting: true })
+            this.setState({})
+            this.later(() => {
+              row.waiting = false
+              this.setState({})
+            })
+          })
+        }
+        pin(target) {
+          const known = target.pinned ?? { x: '50%', y: '50%' }
+          const { found, waiting, turn } = target
+          const located = !found && !waiting && turn < this.state.processed
+          this.setState({ target, at: located ? known : null, pinFailed: false })
+        }
+        savePin() {
+          const { target, at } = this.state
+          this.setState({ pinSaving: true, pinFailed: false })
+          this.later(() => {
+            Object.assign(target, { found: undefined, waiting: false, turn: 0, pinned: at })
+            this.setState({ target: null, pinSaving: false })
+          })
+        }
+        later(run) {
+          this.saving = setTimeout(run, 900)
+        }
         load() {
           const { start, rows } = this.props
           if (rows)
@@ -495,9 +1090,14 @@
               rowTotal: clean.length,
             }
           }
+          const [id, name] = {
+            locating: ['catalogues', 'Catalogues'],
+            limit: ['calendars', 'Calendars'],
+            stopped: ['newsletters', 'Newsletters'],
+          }[start] ?? ['deliveries', 'deliveries']
           return {
-            id: 'deliveries',
-            name: 'deliveries',
+            id,
+            name,
             date: 'December 22, 2026',
             rows: deliveries(300),
             rowTotal: 300,
@@ -505,6 +1105,7 @@
         }
         componentWillUnmount() {
           clearTimeout(this.timer)
+          clearTimeout(this.saving)
         }
         retry() {
           this.setState({ loadFailed: false, loading: true })
@@ -519,9 +1120,20 @@
           const { rows, name, date, id, rowTotal } = this.plan
           const notFound = this.props.start === 'not-found'
           const ready = !s.loading && !s.loadFailed && !notFound
+          const usable = rows.filter((r) => !r.reason)
+          const stateOf = (r) =>
+            r.waiting || !(r.turn < s.processed) ? 'waiting' : (r.found ?? 'located')
+          const incomplete = rows.length < rowTotal
+          const located = usable.filter((r) => stateOf(r) !== 'waiting').length
+          // One edited row shows only in the table.
+          const far = usable.length - located > 1
           const sets = {
             all: rows,
-            problems: rows.filter((r) => r.reason),
+            problems: rows.filter(
+              (r) =>
+                r.reason ||
+                (!incomplete && ['not-found', 'approximate'].includes(stateOf(r))),
+            ),
             duplicates: rows.filter((r) => r.duplicateOf),
           }
           const matching = sets[s.filter]
@@ -543,7 +1155,15 @@
             retry: () => this.retry(),
             notFound,
             ready,
-            incomplete: ready && rows.length < rowTotal,
+            incomplete: ready && incomplete,
+            editable: !incomplete,
+            locating: ready && !incomplete && s.running && far,
+            limited: ready && s.limited,
+            stopped: ready && !incomplete && !s.running && !s.limited && far,
+            resume: () => this.resume(),
+            processed: located,
+            usable: usable.length,
+            percent: (located / usable.length) * 100,
             total: rows.length,
             rowTotal: rowTotal.toLocaleString('en-CA'),
             filters: [
@@ -574,23 +1194,76 @@
               minutes: r.minutes ?? '—',
               original:
                 r.reason && r.cells.filter((c) => c !== '' && c !== null).join(' · '),
-              tone: r.reason
-                ? 'text-(--clay)'
-                : r.duplicateOf
-                  ? 'text-(--sun)'
-                  : 'text-(--ink-3)',
-              status:
-                r.reason ??
-                (r.duplicateOf ? `Same address as row ${r.duplicateOf}` : undefined),
-              ready: !r.reason && !r.duplicateOf,
+              ready:
+                !r.reason && !r.duplicateOf && !incomplete && stateOf(r) === 'located',
+              waiting:
+                !r.reason && !r.duplicateOf && !incomplete && stateOf(r) === 'waiting',
+              lines: [
+                r.reason && { text: r.reason, tone: 'text-(--clay)' },
+                !r.reason &&
+                  !incomplete &&
+                  stateOf(r) === 'not-found' && {
+                    text: 'Not found',
+                    tone: 'text-(--clay)',
+                  },
+                !r.reason &&
+                  !incomplete &&
+                  stateOf(r) === 'approximate' && {
+                    text: 'Approximate',
+                    tone: 'text-(--sun)',
+                  },
+                !r.reason &&
+                  r.duplicateOf && {
+                    text: `Same address as row ${r.duplicateOf}`,
+                    tone: 'text-(--sun)',
+                  },
+              ].filter(Boolean),
+              editLabel: `Edit row ${r.sourceRow}`,
+              edit: () => this.edit(r),
+              pinLabel: `Place row ${r.sourceRow} on the map`,
+              pin: () => this.pin(r),
             })),
             hasRows: matching.length > 0,
             noRows: matching.length === 0,
             noRowsTitle: s.filter === 'problems' ? 'No problems' : 'No duplicates',
-            more: matching.length > s.shown,
+            more: matching.length > s.shown && !s.moreFailed,
+            moreFailed: s.moreFailed,
             shown: Math.min(s.shown, matching.length),
             matching: matching.length,
-            showMore: () => this.setState({ shown: s.shown + PAGE }),
+            showMore: () => this.setState({ shown: s.shown + PAGE, moreFailed: false }),
+            editOpen: Boolean(s.row),
+            rowNumber: s.row?.sourceRow,
+            form: s.form ?? {},
+            set: Object.fromEntries(
+              Object.keys(s.form ?? {}).map((key) => [
+                key,
+                (e) =>
+                  this.setState({ form: { ...this.state.form, [key]: e.target.value } }),
+              ]),
+            ),
+            reason: s.row && reasonFor(s.form),
+            rowSaving: s.rowSaving,
+            rowFailed: s.rowFailed,
+            rowSaveOff: Boolean(s.rowSaving || (s.row && reasonFor(s.form))),
+            rowSaveLabel: s.rowSaving ? 'Saving…' : 'Save',
+            closeRow: () => this.setState({ row: null, rowSaving: false }),
+            saveRow: () => this.saveRow(),
+            pinOpen: Boolean(s.target),
+            pinAddress: s.target && `${s.target.address}, ${s.target.city}`,
+            pinned: Boolean(s.at),
+            pinX: s.at?.x,
+            pinY: s.at?.y,
+            drop: (e) => {
+              const box = e.currentTarget.getBoundingClientRect()
+              this.setState({
+                at: { x: `${e.clientX - box.left}px`, y: `${e.clientY - box.top}px` },
+              })
+            },
+            pinFailed: s.pinFailed,
+            pinSaveOff: Boolean(!s.at || s.pinSaving),
+            pinSaveLabel: s.pinSaving ? 'Saving…' : 'Save',
+            closePin: () => this.setState({ target: null, pinSaving: false }),
+            savePin: () => this.savePin(),
             askDelete: () => this.setState({ deleteOpen: true }),
             deleteOpen: s.deleteOpen,
             deleteName: name,
