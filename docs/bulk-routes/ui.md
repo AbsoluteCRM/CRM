@@ -1,6 +1,6 @@
 See the [design record](../design/README.md) for conventions.
 
-Designed for [bulk routes, part 1](../plans/bulk-routing.md), not built yet. An
+Designed for [bulk routes, part 1](../plans/archive/bulk-routing.md). An
 office user uploads a list of addresses, checks it, and gets a saved list of
 stops.
 
@@ -10,7 +10,8 @@ stops.
 | New from a file | `/bulk-routes/new`     | Choosing a file, checking its columns, importing |
 | One list        | `/bulk-routes/$planId` | The list's stops, problems and duplicates        |
 
-The names and addresses on the boards are invented.
+The names and addresses on the boards are invented. `*-mock.png` are the boards; the
+rest are the running app, with [sample-300.csv](sample-300.csv) and a longer list.
 
 ## Bulk routes
 
@@ -27,7 +28,7 @@ The names and addresses on the boards are invented.
 - **Data**: reads `bulkRoutes.list`. **Delete** sends `bulkRoutes.delete` with
   the list's id.
 - **Origin**: the `BulkRoutes*` boards in [docs/design/boards](../design/boards).
-- **Code**: to be added as `src/routes/_authed/bulk-routes.index.tsx` and
+- **Code**: `src/routes/_authed/bulk-routes.index.tsx` and
   `BulkRouteList`.
 
 ### Lists (`BulkRoutes`, `BulkRoutesPhone`)
@@ -35,6 +36,10 @@ The names and addresses on the boards are invented.
 <img src="shots/bulk-routes-mock.png" alt="Three lists with their dates, stops, problems and duplicates" width="620">
 
 <img src="shots/bulk-routes-phone-mock.png" alt="The lists on a phone" width="260">
+
+<img src="shots/bulk-routes.png" alt="In the app: the lists" width="620">
+
+<img src="shots/bulk-routes-phone.png" alt="In the app, on a phone: the lists" width="260">
 
 An unfinished import has an "Incomplete" badge and shows "200 of 300" under Stops.
 
@@ -63,6 +68,8 @@ An unfinished import has an "Incomplete" badge and shows "200 of 300" under Stop
 <img src="shots/bulk-routes-delete-mock.png" alt="A dialog asking whether to delete deliveries" width="620">
 
 <img src="shots/bulk-routes-delete-phone-mock.png" alt="The dialog at the bottom of a phone" width="260">
+
+<img src="shots/bulk-routes-delete.png" alt="In the app: Delete deliveries, from the list's own page" width="620">
 
 "Delete deliveries? Its 300 stops are deleted too." **Cancel**, the close button and a click outside change nothing.
 
@@ -109,7 +116,7 @@ The existing no-access card.
   - **First 20**, **Problems** and **Duplicates** choose the rows. The last two
     show 100 at a time.
   - **Import** starts the import. When it can't be used it stays in view,
-    disabled, with the reason beside it.
+    disabled, with the reason beside it, such as "Pick a date".
   - Leaving, or switching company, while rows are saving asks first.
 - **Data**: nothing is sent before **Import**: Sheet, Separator, the header
   switch and the column menus work in the browser. **Import** sends
@@ -117,7 +124,7 @@ The existing no-access card.
   count, then `bulkRoutes.appendRows` with 200 rows at a time.
 - **Origin**: the `BulkRoutesNew*` boards in
   [docs/design/boards](../design/boards).
-- **Code**: to be added as `src/routes/_authed/bulk-routes.new.tsx`,
+- **Code**: `src/routes/_authed/bulk-routes.new.tsx`,
   `ImportFile` and `ColumnPreview`.
 
 ### Choose a file (`BulkRoutesNew`, `BulkRoutesNewPhone`)
@@ -125,6 +132,10 @@ The existing no-access card.
 <img src="shots/bulk-routes-new-mock.png" alt="A drop area with a Choose file button" width="620">
 
 <img src="shots/bulk-routes-new-phone-mock.png" alt="The drop area on a phone" width="260">
+
+<img src="shots/bulk-routes-new.png" alt="In the app: choosing a file" width="620">
+
+<img src="shots/bulk-routes-new-phone.png" alt="In the app, on a phone: choosing a file" width="260">
 
 A file can also be dropped on the area.
 
@@ -155,6 +166,10 @@ The area stays usable. The messages are "Choose a .csv or .xlsx file", "This fil
 <img src="shots/bulk-routes-new-columns-mock.png" alt="The details, the separator, and the first rows with a role over each column" width="620">
 
 <img src="shots/bulk-routes-new-columns-phone-mock.png" alt="The details and the Import bar on a phone" width="260">
+
+<img src="shots/bulk-routes-new-columns.png" alt="In the app: the details, the separator and the first rows" width="620">
+
+<img src="shots/bulk-routes-new-columns-phone.png" alt="In the app, on a phone: the details and the Import bar" width="260">
 
 Name starts as the file's name, Date as tomorrow in the company's time zone, and Country as the company's. "296 ready" counts the rows that can be used; Problems and Duplicates have their own counts. A check icon, named "Ready", marks each usable row. Ignored columns are grey. Choosing another file keeps a name that was typed in, the date, the country and the defaults.
 
@@ -276,6 +291,8 @@ The server's message alone, in the same place.
 
 <img src="shots/bulk-routes-new-saving-mock.png" alt="Saved 200 of 300" width="620">
 
+<img src="shots/bulk-routes-new-saving.png" alt="In the app: Saved 400 of 1,000" width="620">
+
 Then the new list opens.
 
 ### Leaving while saving (`BulkRoutesNewLeave`, `BulkRoutesNewLeavePhone`)
@@ -284,6 +301,8 @@ Then the new list opens.
 
 <img src="shots/bulk-routes-new-leave-phone-mock.png" alt="The dialog at the bottom of a phone" width="260">
 
+<img src="shots/bulk-routes-new-leave.png" alt="In the app: Leave now, with 400 of 1,000 rows saved" width="620">
+
 Any link, the browser's back button, and choosing another company in the header open it. Saving goes on behind it. If saving finishes, the new list opens; if it stops, the dialog closes. **Stay**, the close button and a click outside close it. **Leave** stops saving, leaves the list incomplete, and goes to the page or company chosen. Signing out never asks. Closing the tab shows the browser's own question.
 
 ### Saving stopped (`BulkRoutesNewSaveFailed`, `BulkRoutesNewSaveFailedPhone`)
@@ -291,6 +310,8 @@ Any link, the browser's back button, and choosing another company in the header 
 <img src="shots/bulk-routes-new-save-failed-mock.png" alt="Saving stopped at 200 of 300, with two choices" width="620">
 
 <img src="shots/bulk-routes-new-save-failed-phone-mock.png" alt="The same on a phone" width="260">
+
+<img src="shots/bulk-routes-new-save-failed.png" alt="In the app: Saving stopped at 400 of 1,000" width="620">
 
 **Retry** goes on from the same rows. **Open list** opens the incomplete list.
 
@@ -316,7 +337,7 @@ Any link, the browser's back button, and choosing another company in the header 
   **Delete** sends `bulkRoutes.delete`.
 - **Origin**: the `BulkRoutesPlan*` boards in
   [docs/design/boards](../design/boards).
-- **Code**: to be added as `src/routes/_authed/bulk-routes.$planId.tsx` and
+- **Code**: `src/routes/_authed/bulk-routes.$planId.tsx` and
   `StopsTable`.
 
 ### All rows (`BulkRoutesPlan`, `BulkRoutesPlanPhone`)
@@ -325,6 +346,10 @@ Any link, the browser's back button, and choosing another company in the header 
 
 <img src="shots/bulk-routes-plan-phone-mock.png" alt="The list on a phone" width="260">
 
+<img src="shots/bulk-routes-plan.png" alt="In the app: a list of 300 stops" width="620">
+
+<img src="shots/bulk-routes-plan-phone.png" alt="In the app, on a phone: the list" width="260">
+
 Status is a check icon named "Ready", the problem, or "Same address as row 13". Blank Minutes show "—".
 
 ### Problems (`BulkRoutesPlanProblems`, `BulkRoutesPlanProblemsPhone`)
@@ -332,6 +357,10 @@ Status is a check icon named "Ready", the problem, or "Same address as row 13". 
 <img src="shots/bulk-routes-plan-problems-mock.png" alt="The four rows that can't be used, with their original cells" width="620">
 
 <img src="shots/bulk-routes-plan-problems-phone-mock.png" alt="The problems on a phone" width="260">
+
+<img src="shots/bulk-routes-plan-problems.png" alt="In the app: the four problems in the sample" width="620">
+
+<img src="shots/bulk-routes-plan-problems-phone.png" alt="In the app, on a phone: the problems" width="260">
 
 The reason, then the cells as they were in the file.
 
@@ -360,6 +389,8 @@ The counts show 0.
 <img src="shots/bulk-routes-plan-incomplete-mock.png" alt="A warning that 200 of 300 rows were saved" width="620">
 
 <img src="shots/bulk-routes-plan-incomplete-phone-mock.png" alt="The warning on a phone" width="260">
+
+<img src="shots/bulk-routes-plan-incomplete.png" alt="In the app: 400 of 1,000 rows saved" width="620">
 
 "200 of 300 rows saved. Delete this list and upload the file again."
 

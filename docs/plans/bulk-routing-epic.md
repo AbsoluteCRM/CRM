@@ -1,6 +1,6 @@
 # Design reference: bulk routing, parts 2 to 6 (epic #123)
 
-This is the shared design for the later parts of the bulk routing epic. It is not a plan and has no status. Each part gets its own plan from [\_template.md](_template.md), which restates what it builds, is audited, and then becomes the authority for it. A part that changes something here updates this file in the same commit. Part 1 is [bulk-routing.md](bulk-routing.md). Facts about npm and the solver config were checked on 2026-12-21, and about main on 2026-12-23.
+This is the shared design for the later parts of the bulk routing epic. It is not a plan and has no status. Each part gets its own plan from [\_template.md](_template.md), which restates what it builds, is audited, and then becomes the authority for it. A part that changes something here updates this file in the same commit. Part 1 is [bulk-routing.md](archive/bulk-routing.md). Facts about npm and the solver config were checked on 2026-12-21, and about main on 2026-12-23.
 
 | PR  | Issue           | Ships                                                                                  | Branch                      |
 | --- | --------------- | -------------------------------------------------------------------------------------- | --------------------------- |

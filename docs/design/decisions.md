@@ -301,7 +301,7 @@ Agent defaults, which stand: Eric approved the boards on 2026-12-21.
 
 ## 2026-12-21 — Bulk address upload
 
-Eric's answers for [bulk routes, part 1](../plans/bulk-routing.md):
+Eric's answers for [bulk routes, part 1](../plans/archive/bulk-routing.md):
 
 - The app detects what each column is, shows a preview, and lets the user fix
   it before anything is saved.

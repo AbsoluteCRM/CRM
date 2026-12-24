@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-12-23)
 - **Date**: 2026-12-23
-- **Plan**: [bulk-routing.md](../../plans/bulk-routing.md) (issue #117, epic #123)
+- **Plan**: [bulk-routing.md](../../plans/archive/bulk-routing.md) (issue #117, epic #123)
 
 ## Context
 

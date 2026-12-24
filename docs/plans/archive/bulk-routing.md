@@ -2,11 +2,11 @@
 
 - **Slug / branch**: `bulk-routing` / `feat/bulk-routing` (PR #149)
 - **Tier**: full (new tables, RLS, tRPC, routes, UI)
-- **Status**: approved (the audit passed on 2026-12-23, see Confidence)
+- **Status**: implemented
 - **Confidence**: 95%. Eric approved on 2026-12-21 that this plan counts as approved once its audit passes, unless an outcome he approved changes. The outcome rests on Eric's answers (Q1 to Q15), on the boards approved on 2026-12-21 and 2026-12-23 (the "Leave now?" dialog and the check icon), and on facts read in the repo on 2026-12-23 and tried on the pinned packages. Still assumed: the agent defaults below.
 - **Plan-mode file**: none (written in a worktree session)
 
-This is PR 1 of epic #123: issue #117, plus the stops table that #118 geocodes into. The design for PRs 2 to 6 is in [bulk-routing-epic.md](bulk-routing-epic.md); each gets its own plan.
+This is PR 1 of epic #123: issue #117, plus the stops table that #118 geocodes into. The design for PRs 2 to 6 is in [bulk-routing-epic.md](../bulk-routing-epic.md); each gets its own plan.
 
 ## Original request
 
@@ -288,7 +288,7 @@ Code: `src/routes/_authed/bulk-routes.index.tsx`, `bulk-routes.new.tsx` and `bul
 
 ## Out of scope
 
-- Geocoding, sizing, results, exports, re-upload and assignment (PRs 2 to 6, [epic](bulk-routing-epic.md)). The location columns and stop updates arrive with PR 2, which writes and tests them.
+- Geocoding, sizing, results, exports, re-upload and assignment (PRs 2 to 6, [epic](../bulk-routing-epic.md)). The location columns and stop updates arrive with PR 2, which writes and tests them.
 - Leaving duplicates out. That becomes a run option in PR 3, where it has an effect.
 - Renaming a plan or changing its date; resuming an interrupted import; storing the uploaded file; more than 1,000 stops; several countries in one file; `.xls` files.
 - Creating clients, properties or jobs from stops (#123 non-goal).
