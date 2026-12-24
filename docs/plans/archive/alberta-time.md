@@ -214,7 +214,7 @@ The coordinator runs the script from the reviewed commit with `execute_sql`, who
 | 2   | Eric        | Look in the dashboard under Settings > General > "Upgrade project" that 17.11.0.003 or newer is offered, without starting it. Then pull `main`, stop the app, open a new `devenv shell`, and run the [clock check](#clock-check) there. Start the app from that shell                                                                                                                    | no such version is offered; it doesn't print 8:00                                                                                                               |
 | 3   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                                                                                                                                                                                                                                                      | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies                |
 | 4   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                                                                                                                                                                                                                                                        | the dashboard offers nothing at or above 17.11.0.003                                                                                                            |
-| 5   | Coordinator | `check` straight away, and compare `cron.job` with step 3. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list. Any `outside` rows go to Eric too: the script doesn't look at them                                                                                                                                       | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 3 by more than the visits made since                                      |
+| 5   | Coordinator | `check` straight away, and compare `cron.job` with step 3. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list. Any `outside` rows go to Eric too: the script doesn't look at them. Run the [clock-change day query](#clock-change-days) too, and stop if it returns a row                                               | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 3 by more than the visits made since                                      |
 | 6   | Eric        | Answer the crew list (see below), and yes to the repair                                                                                                                                                                                                                                                                                                                                  | no yes                                                                                                                                                          |
 | 7   | Coordinator | `check` once more, then `repair`                                                                                                                                                                                                                                                                                                                                                         | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)                         |
 | 8   | Eric        | Open one repaired visit in Jobs, Calendar and Route Builder                                                                                                                                                                                                                                                                                                                              | a wrong time in Jobs or Calendar: the coordinator runs `undo`. Only Route Builder wrong: the browser's own clock data is old, so check in another browser first |
@@ -241,6 +241,30 @@ Keep this short, the same evening if possible, and don't change visits or crew s
 - A late visit moved in between keeps the wrong hour, and is then listed instead of repaired.
 - A route made in between is right. If its crew's start is then moved an hour earlier, the route reads `late` and shifts.
 - The upgrade may change the text sorting rules. Supabase then rebuilds indexes in the background, which can make `repair` give up on a lock. Wait and try again.
+
+#### Clock-change days
+
+The script reads a crew's or job's start time as it is now. On the day the old rules change the clocks, a start moved across 02:00 since the route or visit was made can hide a wrong time. This read-only query lists the rows to look at. No rows means it doesn't apply.
+
+```sql
+with d as (
+  select 'route' as what, r.id, r.organization_id, r.route_date as day, r.planned_start as stored,
+    c.default_start_time as start_now, c.updated_at > r.created_at as start_edited_since
+  from public.routes r
+  join public.crews c on c.organization_id = r.organization_id and c.id = r.crew_id
+  union all
+  select 'visit', v.id, v.organization_id, v.scheduled_date, v.window_start,
+    j.window_start, j.updated_at > v.created_at
+  from public.visits v
+  join public.jobs j on j.organization_id = v.organization_id and j.id = v.job_id
+)
+select d.* from d
+join public.organizations o on o.id = d.organization_id and o.timezone = 'America/Edmonton'
+where d.day >= '2026-11-01' and d.stored is not null and d.start_edited_since
+  and extract(dow from d.day) = 0
+  and ((extract(month from d.day) = 3 and extract(day from d.day) between 8 and 14)
+    or (extract(month from d.day) = 11 and extract(day from d.day) <= 7));
+```
 
 #### Crews edited since
 
@@ -366,7 +390,7 @@ It must print `success success success`. If it still says `running` after 25 min
 
 ## Verification
 
-Done on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 34 of ours, `supabase/seed.sql` and about 90 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the repair script and the stop correction above, each sent as one query string.
+Done on throwaway containers. The old rows were written on `supabase/postgres` 17.6.1.156, which has the same old rules as the hosted project, with the real Auth (GoTrue v2.199.0) and Storage (v1.106.5) migrations, all 35 of ours, `supabase/seed.sql` and about 90 test rows. They were moved to 17.12.0.006 twice, by copying the data directory and by dump and restore. The scripts tested are the repair script and the stop correction above, each sent as one query string.
 
 - `check` changes nothing and gives the same classes on both versions and after both moves. Nothing in Toronto, Regina, Denver or Vancouver is classed.
 - `repair` changed 3,320 rows (1,520 visits, 319 routes, 1,481 stops) in under a second. Against a full snapshot, only their time columns differ, by one hour; all other tables are unchanged; every repaired visit reads its job's time.

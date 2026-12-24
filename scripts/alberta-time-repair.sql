@@ -76,7 +76,8 @@ language sql stable set search_path = '' as $$
     from dated d
   ), routes as (
     select r.*, w.right_at, w.stale_at, case
-      -- A route's day never changes, so where both readings agree it can't be wrong.
+      -- Where both readings agree there is no hour to repair. Not caught: on a clock-change
+      -- day, a crew start moved across 02:00 since the route was made.
       when r.planned_start = w.right_at or w.stale_at = w.right_at then 'right'
       when r.planned_start = w.stale_at then 'late'
       else 'review' end as class
