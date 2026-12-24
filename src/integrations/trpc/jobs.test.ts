@@ -127,6 +127,12 @@ describe('time and shape helpers', () => {
     ).toEqual({ date: '2026-11-30', time: '22:30' })
   })
 
+  it('keeps Alberta at UTC-6 in winter', () => {
+    expect(zonedInstant('2027-01-12', '08:00', 'America/Edmonton')).toBe(
+      '2027-01-12T14:00:00.000Z',
+    )
+  })
+
   it('reads a PostGIS point from hex EWKB', () => {
     // SRID=4326;POINT(-113.5 53.5)
     expect(
