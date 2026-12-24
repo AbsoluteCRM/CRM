@@ -36,31 +36,16 @@ Agent defaults, not named to Eric, who may veto them:
 
 ## PR 2: geocoding (#118)
 
-**Schema.** Adds to `bulk_route_stops` the location columns `properties` has (`location`, generated `latitude` and `longitude`, `geocoded_at`, `geocode_source`, `geocode_accuracy`), plus `geocode_status` (`pending` by default, `claimed`, `done`, `failed`), `geocode_error` and `geocode_claimed_at`; UPDATE grants on the address, value and location columns and on `invalid_reason` and `address_key`, which change when an address is fixed; an office update policy; and the new columns in the stops view and the overview counts. Problem rows are never geocoded.
+Planned in [bulk-routing-geocode.md](bulk-routing-geocode.md), which is the authority for it. What later parts use:
 
-- `claim_bulk_route_stops(p_organization_id, p_plan_id, p_limit)`: `security invoker`. Claims up to 25 pending stops with `for update skip locked`, so two tabs never look up the same stop. A claim older than 2 minutes can be taken again.
-- `geocode_usage` (`organization_id`, `day`, `lookups`; primary key on the first two): RLS on, no policies, all revoked from `anon` and `authenticated`.
-- `reserve_geocode_lookups(p_organization_id, p_requested, p_daily_limit)`: atomically grants what is left of today's (UTC) limit. Executable by `service_role` only.
-
-**Flow.** The plan page calls `bulkRoutes.geocodeNext` in a loop while stops are pending, so no request runs long. Closing the tab pauses it and reopening resumes. Each call:
-
-1. claims up to 25 stops;
-2. looks them all up in `geocode_cache`;
-3. reserves provider lookups for the misses only;
-4. looks up only as many as were granted, 4 at a time, and writes trusted results to the cache;
-5. writes each result to its stop with the user's session, and returns ungranted misses to `pending`.
-
-No provider call happens without a grant, and a failed reservation grants 0. When the limit is reached, the loop stops and the page says when it resumes. `geocodeAddressCached` (`src/server/trusted/geocode-cache.ts:38`) is split into a cache lookup and a provider step, keeping its signature. A null city becomes `''` in the geocoder's `AddressInput`, which `formatAddressQuery` already leaves out.
-
-**Procedures.** `geocodeNext`; `retryFailed`; `fixStop` (address, packages, minutes, notes: validated by `mapRow`'s rules, geocoded in the same order for its one address, and written with its new location in one update, so an old location never stays on a new address); `pinStop` (`geocode_source = 'manual'`, which wins until the address changes).
-
-**Screens.** Progress ("412 of 1,000 located"), a status for stops that aren't located in place of part 1's check icon, "Fix address" and "Place on map" per stop. The pin control is built on `MapView`.
-
-**Accepted when** a 1,000-row plan geocodes with progress and no request over about 20 seconds; reopening resumes; one failing row stops nothing; approximate stops are flagged as `isLowConfidence` defines; a fixed or pinned stop becomes usable; a grant of 0 makes no provider call.
+- `bulk_route_stops` has the location columns `properties` has, and `stop_status`: `invalid`, `waiting`, `failed`, `not_found`, `approximate` or `located`. A run takes `located` stops, and `approximate` ones when "Include approximate locations" is on.
+- A trigger drops a stop's location when its address changes. PR 5's re-upload can rely on it.
+- `src/server/trusted/locate-addresses.ts` is the only way bulk routes reach the geocoder. It reserves lookups first, with `reserve_geocode_lookups` and the 5,000 a day.
+- `fixStop` saves the row and the page's loop locates it. `pinStop` places it by hand, which wins until the address changes.
 
 ## PR 3: sizing (#119)
 
-**Inputs**: window start and end (09:00 to 17:00), minutes per stop (3), capacity (optional; blank means no limit), depot (optional, through the existing `AddressAutocomplete` or `locateDepot`, which follows PR 2's limit), return to depot (on), lunch break (off; 30 minutes, starting between 11:30 and 13:30), include approximate locations (off), leave out duplicate stops (off). The last inputs are saved on the plan. Times are wall-clock on the plan's date in `organizations.timezone`, converted by a DST-safe helper.
+**Inputs**: window start and end (09:00 to 17:00), minutes per stop (3), capacity (optional; blank means no limit), depot (optional; the existing `AddressAutocomplete` calls Geoapify from the browser, outside PR 2's limit, so PR 3's plan settles how the depot is located), return to depot (on), lunch break (off; 30 minutes, starting between 11:30 and 13:30), include approximate locations (off), leave out duplicate stops (off). The last inputs are saved on the plan. Times are wall-clock on the plan's date in `organizations.timezone`, converted by a DST-safe helper.
 
 ### Method
 
