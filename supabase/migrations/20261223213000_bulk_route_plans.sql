@@ -9,12 +9,13 @@
 create table public.bulk_route_plans (
   id uuid primary key default private.uuid_generate_v7(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
-  name text not null check (char_length(trim(name)) between 1 and 120),
+  name text not null check (char_length(name) <= 120 and trim(name) <> ''),
   plan_date date not null,
   country text not null check (country ~ '^[A-Z]{2}$'),
   source_headers text[] not null check (
     cardinality(source_headers) between 1 and 100
     and char_length(array_to_string(source_headers, '')) <= 20000
+    and array_position(source_headers, null) is null
   ),
   mapping jsonb not null check (
     jsonb_typeof(mapping) = 'object' and char_length(mapping::text) <= 8000
@@ -66,6 +67,7 @@ create table public.bulk_route_stops (
   raw_values text[] not null check (
     cardinality(raw_values) <= 100
     and char_length(array_to_string(raw_values, '')) <= 16000
+    and array_position(raw_values, null) is null
   ),
   -- Null means the row is usable.
   invalid_reason text check (char_length(invalid_reason) between 1 and 200),

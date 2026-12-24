@@ -220,6 +220,15 @@ describe('mapRow', () => {
     expect(reason(map({ notes: error }))).toBe(`Notes is ${error}`)
   })
 
+  it('keeps every reason within what the database takes', () => {
+    const cell = `#${'A'.repeat(500)}!`
+    for (const role of ['address', 'city', 'quantity'] as const) {
+      const result = map({ [role]: cell })
+      if (!result.ok) expect(result.reason.length).toBeLessThanOrEqual(200)
+    }
+    expect(map({ quantity: cell }).ok).toBe(false)
+  })
+
   it.each(['#5', '#5A', '# 5', '#B', 'Unit #N/A', '#n/a'])(
     'does not take %s for an error',
     (value) => {

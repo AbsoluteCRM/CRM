@@ -185,6 +185,7 @@ from (values
   ('source row 0', '{"source_row":0}'::jsonb),
   ('101 cells', jsonb_build_object('raw_values', array_fill('a'::text, array[101]))),
   ('16,001 characters of cells', jsonb_build_object('raw_values', array[repeat('a', 16001)])),
+  ('an empty value among the cells', '{"raw_values":["x",null]}'),
   ('a reason and an address', '{"invalid_reason":"Bad"}'),
   ('neither a reason nor an address', '{"address_line1":null,"address_key":null}'),
   ('an address without a key', '{"address_key":null}'),
@@ -204,8 +205,10 @@ from (values
 insert into _tap (line) select throws_ok(format('select pg_temp.try_plan(%L)', p), '23514', null, 'refused: ' || label)
 from (values
   ('a blank name', '{"name":"  "}'::jsonb), ('a long name', jsonb_build_object('name', repeat('a', 121))),
+  ('a name padded past the limit', jsonb_build_object('name', 'a' || repeat(' ', 120))),
   ('a lowercase country', '{"country":"ca"}'), ('a country name', '{"country":"CAN"}'),
   ('no headers', '{"source_headers":[]}'),
+  ('an empty value among the headers', '{"source_headers":["A",null]}'),
   ('101 headers', jsonb_build_object('source_headers', array_fill('a'::text, array[101]))),
   ('20,001 characters of headers', jsonb_build_object('source_headers', array[repeat('a', 20001)])),
   ('a mapping that isn''t an object', '{"mapping":[]}'),

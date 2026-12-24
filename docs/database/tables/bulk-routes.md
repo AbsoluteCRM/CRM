@@ -11,7 +11,7 @@ Migration: `bulk_route_plans` (`supabase/migrations/20261223213000_bulk_route_pl
 
 | Column           | Type      | Null | Default      | Notes                                                                               |
 | ---------------- | --------- | ---- | ------------ | ----------------------------------------------------------------------------------- |
-| `name`           | `text`    | no   |              | 1–120 chars, trimmed                                                                |
+| `name`           | `text`    | no   |              | 1–120 chars, not blank                                                              |
 | `plan_date`      | `date`    | no   |              | The day the routes are for                                                          |
 | `country`        | `text`    | no   |              | Two capitals, for every row                                                         |
 | `source_headers` | `text[]`  | no   |              | The file's column headings. 1–100, ≤ 20,000 chars together                          |
@@ -22,8 +22,8 @@ Migration: `bulk_route_plans` (`supabase/migrations/20261223213000_bulk_route_pl
 - `unique (organization_id, id)`; indexes `(organization_id, created_at desc)` and
   `(created_by)`.
 - There is no status column. A list with fewer stops than `row_total` is incomplete.
-- 100 plans per organization is checked in the procedure, not here. Two imports at the
-  same moment can pass it by one.
+- 100 plans per organization is checked in the procedure, not here. Imports started at
+  the same moment can pass it, and so can a direct API insert by office staff.
 
 ## `bulk_route_stops`
 

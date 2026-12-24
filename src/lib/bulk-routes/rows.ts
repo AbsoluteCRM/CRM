@@ -27,7 +27,8 @@ export type Stop = {
 
 export type MappedRow = { ok: true; stop: Stop } | { ok: false; reason: string }
 
-const EXCEL_ERROR = /^#(N\/A|GETTING_DATA|[A-Z][A-Z0-9_]*(\/0)?[!?])$/
+// The length keeps the reason within the 200 characters the database takes.
+const EXCEL_ERROR = /^#(N\/A|GETTING_DATA|[A-Z][A-Z0-9_]{0,40}(\/0)?[!?])$/
 
 class Problem extends Error {}
 

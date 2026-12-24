@@ -334,4 +334,4 @@ The Definition of done from the workflow, plus:
 
 ## Scope-change log
 
-_None._
+- 2026-12-24, from the security check, before the migration was applied: the name's limit counts spaces around it, and the header and cell arrays refuse null elements. An Excel error longer than 41 characters is ordinary text, so its reason can't pass the database's limit.
