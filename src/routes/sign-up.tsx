@@ -63,7 +63,7 @@ function SignUpPage() {
               className="w-full"
               onClick={async () => {
                 await signOut()
-                navigate({ to: '/' })
+                navigate({ to: '/sign-in' })
               }}
             >
               Sign out

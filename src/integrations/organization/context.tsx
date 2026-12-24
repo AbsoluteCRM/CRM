@@ -118,6 +118,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     }
   }, [])
   const loadVersion = useRef(0)
+  const latestReload = useRef(0)
   const queryClient = useQueryClient()
 
   // A FORBIDDEN from any request may mean this user's role changed. Reload
@@ -224,7 +225,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       reloadAndSelectOrganization: async (id) => {
         const requestedUser = userId
         if (!requestedUser) throw new Error('Sign in to open your team.')
-        const version = ++loadVersion.current
+        const reload = ++latestReload.current
+        const version = loadVersion.current
         const supabase = createSupabaseBrowserClient()
         const { data, error } = await fetchMemberships(supabase, requestedUser)
         if (error)
@@ -233,7 +235,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         if (
           auth.user?.id !== requestedUser ||
           currentUserId.current !== requestedUser ||
-          version !== loadVersion.current
+          version !== loadVersion.current ||
+          reload !== latestReload.current
         ) {
           throw new Error(
             'Your account changed. Sign in and open your team from the dashboard.',
@@ -244,6 +247,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
           throw new Error(
             'Your team is not available yet. Retry opening the team.',
           )
+        // Drop any load or refresh still running: its answer is older.
+        loadVersion.current += 1
         setState({
           userId: requestedUser,
           organizations: loaded,
