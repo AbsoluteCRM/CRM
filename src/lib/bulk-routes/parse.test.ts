@@ -240,14 +240,14 @@ describe('parseXlsx', () => {
     ['another zip', zipSync({ 'a.txt': encode('x') })],
   ])("can't read %s", async (_, bytes) => {
     await expect(parseXlsx(bytes)).rejects.toThrow(
-      new FileRefused("Couldn't read this file"),
+      new FileRefused('Couldn’t read this file'),
     )
   })
 
   it("can't read a corrupt directory", async () => {
     const bytes = await oneSheet([['Address']])
     await expect(parseXlsx(bytes.slice(0, -10))).rejects.toThrow(
-      "Couldn't read this file",
+      'Couldn’t read this file',
     )
   })
 })
@@ -272,7 +272,7 @@ describe('the size check', () => {
     await expect(parseXlsx(bytes)).rejects.toThrow(tooLarge)
     // Under the limit, the same trick gets past the size check.
     await expect(parseXlsx(storedZipDeclaringZero(MB, 24))).rejects.toThrow(
-      "Couldn't read this file",
+      'Couldn’t read this file',
     )
   })
 })

@@ -49,7 +49,7 @@ describe('the parse worker', () => {
     expect(await send({ id: 5, format: 'xlsx', bytes })).toEqual({
       id: 5,
       ok: false,
-      message: "Couldn't read this file",
+      message: 'Couldn’t read this file',
     })
   })
 })

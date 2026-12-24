@@ -8,6 +8,7 @@ import {
   MAX_COLUMNS,
   MAX_ROWS,
   MAX_UNZIPPED_BYTES,
+  UNREADABLE,
   cleanText,
   cutChars,
 } from './limits'
@@ -38,7 +39,7 @@ export type ParsedFile = {
 /** A file that can't be used. The message is for the user. */
 export class FileRefused extends Error {}
 
-export const UNREADABLE = "Couldn't read this file"
+export { UNREADABLE }
 const EMPTY = 'This file is empty'
 
 function toText(value: unknown) {

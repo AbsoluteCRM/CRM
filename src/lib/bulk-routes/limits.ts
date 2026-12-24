@@ -41,3 +41,8 @@ export function cleanText(value: string) {
     c === '\0' ? '' : '\uFFFD',
   )
 }
+
+// Here and not beside the parser, so a page can use them without loading it.
+/** A file with one column: the separator is a character no text holds. */
+export const NO_SEPARATOR = '\x1E'
+export const UNREADABLE = 'Couldn’t read this file'

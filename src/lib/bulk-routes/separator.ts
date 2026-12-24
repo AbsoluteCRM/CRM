@@ -2,9 +2,9 @@
 import Papa from 'papaparse'
 
 import { isAddressHeader } from './columns'
+import { NO_SEPARATOR } from './limits'
 
-/** A file with one column: the separator is a character no text holds. */
-export const NO_SEPARATOR: string = Papa.RECORD_SEP
+export { NO_SEPARATOR }
 
 const CANDIDATES = [',', ';', '\t', '|']
 

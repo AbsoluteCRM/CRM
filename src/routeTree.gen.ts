@@ -27,6 +27,9 @@ import { Route as AuthedTeamsRouteImport } from './routes/_authed/teams'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as PortalOrgSlugRouteImport } from './routes/portal/$orgSlug'
 import { Route as QTokenRouteImport } from './routes/q/$token'
+import { Route as AuthedBulkRoutesIndexRouteImport } from './routes/_authed/bulk-routes.index'
+import { Route as AuthedBulkRoutesPlanIdRouteImport } from './routes/_authed/bulk-routes.$planId'
+import { Route as AuthedBulkRoutesNewRouteImport } from './routes/_authed/bulk-routes.new'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
 import { Route as AuthedRouteBuilderSavedSavedRouteIdRouteImport } from './routes/_authed/route-builder_.saved.$savedRouteId'
 
@@ -119,6 +122,21 @@ const QTokenRoute = QTokenRouteImport.update({
   path: '/q/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedBulkRoutesIndexRoute = AuthedBulkRoutesIndexRouteImport.update({
+  id: '/bulk-routes/',
+  path: '/bulk-routes/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedBulkRoutesPlanIdRoute = AuthedBulkRoutesPlanIdRouteImport.update({
+  id: '/bulk-routes/$planId',
+  path: '/bulk-routes/$planId',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedBulkRoutesNewRoute = AuthedBulkRoutesNewRouteImport.update({
+  id: '/bulk-routes/new',
+  path: '/bulk-routes/new',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   id: '/api/trpc/$',
   path: '/api/trpc/$',
@@ -149,7 +167,10 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
+  '/bulk-routes/$planId': typeof AuthedBulkRoutesPlanIdRoute
+  '/bulk-routes/new': typeof AuthedBulkRoutesNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/bulk-routes/': typeof AuthedBulkRoutesIndexRoute
   '/route-builder/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRoutesByTo {
@@ -170,7 +191,10 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
+  '/bulk-routes/$planId': typeof AuthedBulkRoutesPlanIdRoute
+  '/bulk-routes/new': typeof AuthedBulkRoutesNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/bulk-routes': typeof AuthedBulkRoutesIndexRoute
   '/route-builder/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRoutesById {
@@ -193,7 +217,10 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/portal/$orgSlug': typeof PortalOrgSlugRoute
   '/q/$token': typeof QTokenRoute
+  '/_authed/bulk-routes/$planId': typeof AuthedBulkRoutesPlanIdRoute
+  '/_authed/bulk-routes/new': typeof AuthedBulkRoutesNewRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/_authed/bulk-routes/': typeof AuthedBulkRoutesIndexRoute
   '/_authed/route-builder_/saved/$savedRouteId': typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 export interface FileRouteTypes {
@@ -216,7 +243,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/portal/$orgSlug'
     | '/q/$token'
+    | '/bulk-routes/$planId'
+    | '/bulk-routes/new'
     | '/api/trpc/$'
+    | '/bulk-routes/'
     | '/route-builder/saved/$savedRouteId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -237,7 +267,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/portal/$orgSlug'
     | '/q/$token'
+    | '/bulk-routes/$planId'
+    | '/bulk-routes/new'
     | '/api/trpc/$'
+    | '/bulk-routes'
     | '/route-builder/saved/$savedRouteId'
   id:
     | '__root__'
@@ -259,7 +292,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/portal/$orgSlug'
     | '/q/$token'
+    | '/_authed/bulk-routes/$planId'
+    | '/_authed/bulk-routes/new'
     | '/api/trpc/$'
+    | '/_authed/bulk-routes/'
     | '/_authed/route-builder_/saved/$savedRouteId'
   fileRoutesById: FileRoutesById
 }
@@ -403,6 +439,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/bulk-routes/': {
+      id: '/_authed/bulk-routes/'
+      path: '/bulk-routes'
+      fullPath: '/bulk-routes/'
+      preLoaderRoute: typeof AuthedBulkRoutesIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/bulk-routes/$planId': {
+      id: '/_authed/bulk-routes/$planId'
+      path: '/bulk-routes/$planId'
+      fullPath: '/bulk-routes/$planId'
+      preLoaderRoute: typeof AuthedBulkRoutesPlanIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/bulk-routes/new': {
+      id: '/_authed/bulk-routes/new'
+      path: '/bulk-routes/new'
+      fullPath: '/bulk-routes/new'
+      preLoaderRoute: typeof AuthedBulkRoutesNewRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/api/trpc/$': {
       id: '/api/trpc/$'
       path: '/api/trpc/$'
@@ -431,6 +488,9 @@ interface AuthedRouteChildren {
   AuthedServicesRoute: typeof AuthedServicesRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTeamsRoute: typeof AuthedTeamsRoute
+  AuthedBulkRoutesPlanIdRoute: typeof AuthedBulkRoutesPlanIdRoute
+  AuthedBulkRoutesNewRoute: typeof AuthedBulkRoutesNewRoute
+  AuthedBulkRoutesIndexRoute: typeof AuthedBulkRoutesIndexRoute
   AuthedRouteBuilderSavedSavedRouteIdRoute: typeof AuthedRouteBuilderSavedSavedRouteIdRoute
 }
 
@@ -445,6 +505,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedServicesRoute: AuthedServicesRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTeamsRoute: AuthedTeamsRoute,
+  AuthedBulkRoutesPlanIdRoute: AuthedBulkRoutesPlanIdRoute,
+  AuthedBulkRoutesNewRoute: AuthedBulkRoutesNewRoute,
+  AuthedBulkRoutesIndexRoute: AuthedBulkRoutesIndexRoute,
   AuthedRouteBuilderSavedSavedRouteIdRoute:
     AuthedRouteBuilderSavedSavedRouteIdRoute,
 }
