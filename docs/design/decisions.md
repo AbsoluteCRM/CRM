@@ -322,6 +322,7 @@ Agent defaults, which Eric can change:
   still be showing after it.
 - **D4**: Sign out waits 5 seconds for the server, then signs out on this
   device only.
-- **D6**: after Sign out, the next sign-in in any tab that was signed in opens
-  the dashboard, not the page the last person had open. This lasts until that
-  sign-in or a reload.
+- **D6**: after Sign out, the next sign-in in any tab that had that session
+  opens the dashboard, not the page the last person had open. This lasts until
+  that sign-in or a reload. A session that ends any other way still returns to
+  its page.

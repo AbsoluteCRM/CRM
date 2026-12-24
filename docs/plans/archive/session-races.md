@@ -32,7 +32,7 @@ Agent defaults:
 - **D3**: After a network failure the session check is not retried (see B1).
 - **D4**: Sign-out waits 5 seconds in total for the server, then signs out on this device only. auth-js alone retries a token refresh for about 25 seconds offline, and waits as long as a hung request does. Until it ends, the person is still signed in.
 - **D5**: `/accept-invite` keeps people on the page after "Use another account", because they need the invitation. Q2 doesn't apply there.
-- **D6**: Once someone clicks Sign out, in any tab, a tab that was signed in doesn't return to a page from before, because the next person may be someone else. Sign-in opens the dashboard. This lasts until the next sign-in or a reload. A session that ends any other way, and a link opened while signed out, still return to the page. `request-alerts.md` asks for no more than that.
+- **D6**: When Sign out, in any tab, ends the session a tab had, that tab doesn't return to a page from before, because the next person may be someone else. Sign-in opens the dashboard. This lasts until the next sign-in or a reload. A session that ends any other way, even after an earlier Sign out, and a link opened while signed out, still return to the page. `request-alerts.md` asks for no more than that.
 
 ## Open questions
 
@@ -98,9 +98,9 @@ Three causes on `main`:
 
 **Fix**: a new `src/integrations/auth/sign-out.ts`, called by the auth context:
 
-1. For at most 5 seconds in total (D4), call `getSession()`, which refreshes an expired token, then `auth.admin.signOut(token, 'global')`. That is the request `signOut()` sends, with the person's own token and the publishable key, and no service key. Unlike `signOut()`, it never touches the stored session, so a late answer can't sign out the next person. If the refresh itself ends late, no logout is sent, because the stored session may be the next person's.
-2. Always delete this project's session cookies, whole or in parts (`.0`, `.1`), with `clearAuthCookiesAtScopes` from `@supabase/ssr`. The name, `sb-<first part of the host>-auth-token`, is built the way supabase-js builds it. Other cookies stay.
-3. Call `signOut()`. With no session stored it needs no server: auth-js discards any refresh still running, deletes the code verifiers, and sends `SIGNED_OUT` to this tab and the others.
+1. For at most 5 seconds in total (D4), call `getSession()`, which refreshes an expired token, then `auth.admin.signOut(token, 'global')`. That is the request `signOut()` sends, with the person's own token and the publishable key, and no service key. Unlike `signOut()`, it never touches the stored session, so a late answer can't sign out the next person. No logout is sent if the session it gets back isn't the one being signed out, because it is then the next person's.
+2. Whatever step 1 did, also an unexpected error, delete this project's session cookies, whole or in parts (`.0`, `.1`), with `clearAuthCookiesAtScopes` from `@supabase/ssr`. The name, `sb-<first part of the host>-auth-token`, is built the way supabase-js builds it. Other cookies stay.
+3. Store the session's id (D6) and call `signOut()`. With no session stored it needs no server: auth-js discards any refresh still running, deletes the code verifiers, and sends `SIGNED_OUT` to this tab and the others.
 4. Report "not reached" for a timeout or `isAuthRetryableFetchError`. Any other error is the server's answer, including the 401, 403 and 404 that auth-js also treats as signed out. The message would then be untrue, so it isn't shown.
 
 No public call does this alone: `_removeSession` is private, and every `signOut` scope hits the same early return.
@@ -109,7 +109,9 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 
 **Landing**: remove `navigate` from the header handler. The guard sends people from the app to `/sign-in`; sign-up navigates there itself.
 
-**Last page** (D6): `signOut` sets a mark in `localStorage`, which every tab can read, and in memory in case storage is blocked. A successful sign-in clears it; a wrong password doesn't. The auth context remembers whether this tab was signed in since it loaded, and `leftBySignOut()` is true when both hold. `_authed.tsx` then leaves `redirect` out, also after browser Back. `/sign-in` drops a `redirect` already in its address, whichever tab signed out.
+**Last page** (D6): just before the last step, sign-out stores the id of the session it ended (the token's `session_id`, which refreshes keep and every sign-in changes) in `localStorage`, and in memory in case storage is blocked or full. Nothing else is stored, and nothing needs clearing: no later session matches it. Each tab remembers the id of its last session, and the context's `leftBySignOut` is true when the two match. It is checked on every auth event, and when the stored id changes, because another tab's event can arrive first. `_authed.tsx` then leaves `redirect` out, also after browser Back. `/sign-in` drops a `redirect` already in its address, whichever tab signed out.
+
+**Overlapping sign-outs**: a second click joins the first. If the tab's session is another one by the end of the wait, someone has signed in on another tab, and sign-out leaves that session alone, on the server too.
 
 **Offline landing**: `/sign-in` is a separate file that may not be loaded yet, and the router reloads the page when it can't fetch one. `codeSplitGroupings: []` in `sign-in.tsx` puts the page (2.6 kB) in the main bundle.
 
@@ -117,30 +119,36 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 
 "Fails today" means it failed on the current source and passed with the fix.
 
-| File         | Story                                                                             | Proves                                                                        | Fails today                   |
-| ------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
-| auth         | `NetworkFailureKeepsUser`, `NetworkFailureFirst`                                  | B1: user and cached data stay; before any event, still loading                | Yes                           |
-| auth         | `InvalidSessionSignsOut`                                                          | A 403 `user_not_found` still signs out                                        | No, guards the fix            |
-| auth         | `LateCheckAfterSignOut`, `LateCheckAfterSwitch`                                   | B2, including an old user's rejection arriving after a new sign-in            | Yes                           |
-| organization | `LoadSurvivesFailedReload`, `LoadSurvivesUserCheck`, `LoadSurvivesMissingCompany` | B3, one per throw                                                             | Yes                           |
-| organization | `OlderReloadFirstLoses`                                                           | The older of two reloads loses even when it answers first                     | No, guards the fix            |
-| organization | `SwitchUserHidesCompany`, `SignOutHidesCompany`                                   | The `isCurrentUser` filter: no later value holds a company                    | No, asked for in #87's review |
-| organization | `SignOutDuringReload`                                                             | The `currentUserId` check: rejects with "Your account changed", saves nothing | No, asked for in #87's review |
-| layout       | `NetworkFailureKeepsPage`                                                         | B1 at the guard: still on `/clients?id=7`                                     | Yes                           |
-| layout       | `SignOutFailureShows`                                                             | B4, expired token: the message shows on `/sign-in`                            | Yes                           |
-| auth         | `SignOutFails`, `SignOutFailsWithoutEvent`                                        | The message, and that the next sign-in ends it; the second sends no event     | Yes                           |
-| sign-out     | `OfflineWithExpiredToken`                                                         | Cookies gone, other tab told, still signed out after a reload and back online | Yes                           |
-| sign-out     | `RefreshAnswersAfterSignOut`                                                      | A refresh that succeeds after the sign-out doesn't bring the session back     | Yes                           |
-| sign-out     | `OfflineWithValidToken`, `SignInEndsWarning`                                      | The message with a valid token; gone after the next sign-in                   | Yes                           |
-| sign-out     | `ServerAnswers`, `ServerRefusesRefresh`, `ServerRefusesSignOut`                   | Signed out with no message, because the server was reached                    | No, guards the fix            |
-| sign-out     | `LogoutNeverAnswers`                                                              | Signed out here, with the message, after 5 seconds                            | Yes                           |
-| sign-out     | `LogoutAnswersAfterNextSignIn`, `RefreshAnswersAfterNextSignIn`                   | A late answer doesn't sign out the next person                                | Yes                           |
-| layout       | `SignOutFromMenu`, `SignOutInAnotherTab`, `SignOutWithoutStorageForgetsThePage`   | D6: `/sign-in` without the last page                                          | Yes                           |
-| layout       | `BackAfterSignOutForgetsThePage`                                                  | D6: nor after a wrong password and browser Back                               | Yes                           |
-| layout       | `SessionEndsWhileMounted`, `LinkAfterSignOutReturns`                              | D6: `redirect` is kept when it should be                                      | No, guards the fix            |
-| sign-in      | `SignOutForgetsTheRequestedPage`, `SignOutInAnotherTabForgetsThePage`             | D6: `/sign-in` drops a `redirect` it already had                              | Yes                           |
-| auth         | `SignInEndsLeftBySignOut`                                                         | D6: a sign-in clears the mark                                                 | No, guards the fix            |
-| accept page  | `SignOutFailureStays`                                                             | The message stays on `/accept-invite` until the next sign-in                  | Yes                           |
+| File         | Story                                                                                   | Proves                                                                        | Fails today                   |
+| ------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
+| auth         | `NetworkFailureKeepsUser`, `NetworkFailureFirst`                                        | B1: user and cached data stay; before any event, still loading                | Yes                           |
+| auth         | `InvalidSessionSignsOut`                                                                | A 403 `user_not_found` still signs out                                        | No, guards the fix            |
+| auth         | `LateCheckAfterSignOut`, `LateCheckAfterSwitch`                                         | B2, including an old user's rejection arriving after a new sign-in            | Yes                           |
+| organization | `LoadSurvivesFailedReload`, `LoadSurvivesUserCheck`, `LoadSurvivesMissingCompany`       | B3, one per throw                                                             | Yes                           |
+| organization | `OlderReloadFirstLoses`                                                                 | The older of two reloads loses even when it answers first                     | No, guards the fix            |
+| organization | `SwitchUserHidesCompany`, `SignOutHidesCompany`                                         | The `isCurrentUser` filter: no later value holds a company                    | No, asked for in #87's review |
+| organization | `SignOutDuringReload`                                                                   | The `currentUserId` check: rejects with "Your account changed", saves nothing | No, asked for in #87's review |
+| layout       | `NetworkFailureKeepsPage`                                                               | B1 at the guard: still on `/clients?id=7`                                     | Yes                           |
+| layout       | `SignOutFailureShows`                                                                   | B4, expired token: the message shows on `/sign-in`                            | Yes                           |
+| auth         | `SignOutFails`, `SignOutFailsWithoutEvent`                                              | The message, and that the next sign-in ends it; the second sends no event     | Yes                           |
+| sign-out     | `OfflineWithExpiredToken`                                                               | Cookies gone, other tab told, still signed out after a reload and back online | Yes                           |
+| sign-out     | `RefreshAnswersAfterSignOut`                                                            | A refresh that succeeds after the sign-out doesn't bring the session back     | Yes                           |
+| sign-out     | `OfflineWithValidToken`, `SignInEndsWarning`                                            | The message with a valid token; gone after the next sign-in                   | Yes                           |
+| sign-out     | `ServerAnswers`, `ServerRefusesRefresh`, `ServerRefusesSignOut`                         | Signed out with no message, because the server was reached                    | No, guards the fix            |
+| sign-out     | `LogoutNeverAnswers`                                                                    | Signed out here, with the message, after 5 seconds                            | Yes                           |
+| sign-out     | `LogoutAnswersAfterNextSignIn`, `RefreshAnswersAfterNextSignIn`                         | A late answer doesn't sign out the next person                                | Yes                           |
+| sign-out     | `SecondClickJoinsFirst`                                                                 | One request, and the next person stays signed in                              | No, guards the fix            |
+| sign-out     | `NextSignInDuringWait`, `NextSignInDuringRefresh`                                       | Someone who signed in on another tab stays signed in, here and on the server  | No, guards the fix            |
+| sign-out     | `UnexpectedErrorStillSignsOut`                                                          | The cookies go whatever fails                                                 | No, guards the fix            |
+| sign-out     | `ReloadDuringWait`, `ConfirmationLinkAfterSignOut`                                      | D6: an earlier Sign out doesn't affect a session the server ends              | No, guards the fix            |
+| sign-out     | `RefusedRefreshIsStillSignOut`                                                          | D6: also when the refresh ends the session first; only the id is stored       | No, guards the fix            |
+| layout       | `SignOutFromMenu`, `SignOutInAnotherTab`                                                | D6: `/sign-in` without the last page                                          | Yes                           |
+| layout       | `SignOutWithoutStorageForgetsThePage`, `SignOutWithFullStorageForgetsThePage`           | D6: the same with storage blocked or full                                     | Yes                           |
+| layout       | `BackAfterSignOutForgetsThePage`                                                        | D6: nor after a wrong password and browser Back                               | Yes                           |
+| layout       | `SessionEndsWhileMounted`, `EndedSessionAfterSignOutReturns`, `LinkAfterSignOutReturns` | D6: `redirect` is kept when it should be                                      | No, guards the fix            |
+| sign-in      | `SignOutForgetsTheRequestedPage`, `SignOutInAnotherTabForgetsThePage`                   | D6: `/sign-in` drops a `redirect` it already had                              | Yes                           |
+| auth         | `SignInEndsLeftBySignOut`, `SignOutElsewhereStoredLate`                                 | D6: a new session doesn't match; another tab's id may arrive late             | No, guards the fix            |
+| accept page  | `SignOutFailureStays`                                                                   | The message stays on `/accept-invite` until the next sign-in                  | Yes                           |
 
 - The sign-out stories (`auth/sign-out.stories.tsx`) run the real auth-js and `@supabase/ssr` clients with real, split cookies. Only `fetch` is a stand-in. A second client is the other tab, and a new client is the reload.
 - The guard stories need `signOutWarning`, so on `main`'s source they fail only because it doesn't exist there.
@@ -152,13 +160,13 @@ No public call does this alone: `_removeSession` is private, and every `signOut`
 ### Acceptance criteria
 
 1. The "Fails today" stories fail on `main`'s source and pass on the branch.
-2. Each edit makes the named story fail, then is reverted: ignore every `getUser` error (`InvalidSessionSignsOut`); drop the change count (`LateCheckAfterSignOut`); drop `latestReload` (`OlderReloadFirstLoses`); drop the raise before `setState` (`ReloadBeatsFirstLoad`); drop the `currentUserId` check (`SignOutDuringReload`); drop the `isCurrentUser` filter (`SwitchUserHidesCompany`); drop the sign-in `Alert` (`SignOutFailureShows`); keep the cookies, drop the last `signOut()`, or drop the time limit (`OfflineWithExpiredToken`); use `auth.signOut()` for the request (`LogoutAnswersAfterNextSignIn`); drop the check for a late refresh (`RefreshAnswersAfterNextSignIn`); always send `redirect` (`BackAfterSignOutForgetsThePage`); keep one in the address (`SignOutInAnotherTabForgetsThePage`); trust the mark alone (`LinkAfterSignOutReturns`); report every error as not reached (`ServerRefusesRefresh`); drop the clearing on sign-in (`SignInEndsWarning`); use the page's own `error` state (`SignOutFailureStays`).
+2. Each edit makes the named story fail, then is reverted: ignore every `getUser` error (`InvalidSessionSignsOut`); drop the change count (`LateCheckAfterSignOut`); drop `latestReload` (`OlderReloadFirstLoses`); drop the raise before `setState` (`ReloadBeatsFirstLoad`); drop the `currentUserId` check (`SignOutDuringReload`); drop the `isCurrentUser` filter (`SwitchUserHidesCompany`); drop the sign-in `Alert` (`SignOutFailureShows`); keep the cookies, drop the last `signOut()`, or drop the time limit (`OfflineWithExpiredToken`); use `auth.signOut()` for the request (`LogoutAnswersAfterNextSignIn`); drop the check on the token's session (`NextSignInDuringRefresh`) or on the tab's (`NextSignInDuringWait`); don't join clicks (`SecondClickJoinsFirst`); don't catch errors (`UnexpectedErrorStillSignsOut`); always send `redirect` (`BackAfterSignOutForgetsThePage`); keep one in the address (`SignOutInAnotherTabForgetsThePage`); match any stored id (`EndedSessionAfterSignOutReturns`); store it at the click (`ReloadDuringWait`) or after the event (`SignOutFromMenu`); ignore `localStorage` (`SignOutInAnotherTab`), the memory copy (`SignOutWithFullStorageForgetsThePage`) or the storage event (`SignOutElsewhereStoredLate`); report every error as not reached (`ServerRefusesRefresh`); drop the clearing on sign-in (`SignInEndsWarning`); use the page's own `error` state (`SignOutFailureStays`).
 3. The six story files pass five runs in a row.
 4. `pnpm build` makes no separate `sign-in-*.js` file.
 
 ## Commits
 
-The prototype commits on this branch were kept and are the build: B1 to B4, their stories, the decision entry and the screen record. The last commit archives this plan.
+The prototype commits on this branch were kept and are the build: B1 to B4, their stories, the decision entry and the screen record. The review fixes follow the commit that archives this plan.
 
 ## Unhappy paths
 
@@ -168,9 +176,9 @@ The prototype commits on this branch were kept and are the build: B1 to B4, thei
 - **The auth server answers with a 5xx**: counts as not reached, because auth-js can't tell it from a gateway failure.
 - **The tab is closed during the wait of up to 5 seconds**: the person stays signed in.
 - **`/sign-in` is reloaded after Sign out, then browser Back**: the tab no longer knows it was signed in, so sign-in returns to that page.
-- **The browser blocks `localStorage`**: other tabs still carry their page to `/sign-in`.
+- **`localStorage` is blocked or full**: other tabs still carry their page to `/sign-in`.
 - **The logout request arrives late**: it ends every session the person has at that moment, including one they started again meanwhile. They sign in once more.
-- **Another tab signs in as someone else during the wait**: that person is signed out on this device too, and signs in again.
+- **Another tab signs in as someone else during the wait**: that person stays signed in. The message doesn't show, and the first person's other devices may still be signed in.
 - **A `/q` request already running at sign-out**: the quote page's server functions may refresh an expired token and send the session cookie back after it was deleted. tRPC can't: it streams, so its headers are gone before the refresh. Needs a browser that reaches our server but not Supabase. Not handled.
 - A 429 from the page-load check still signs out, as today, because it isn't a retryable error in this client.
 
@@ -209,3 +217,4 @@ On NixOS, set `PLAYWRIGHT_LIBS` to the library folders Chromium needs. Leave it 
 ## Scope-change log
 
 - **2026-12-23**: the third audit found that a tab already on `/sign-in` kept its `redirect` after Sign out in another tab. Fixed under D6. Eric waived a fourth audit and sent the work to code review.
+- **2026-12-24**: the code review found that the stored sign-out mark could outlive its sign-out, so a session the server ended later lost its return page. The mark now names the session (D6). Overlapping sign-outs are joined.
