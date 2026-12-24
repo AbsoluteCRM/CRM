@@ -1,6 +1,7 @@
 { pkgs, ... }:
 let
   # nixpkgs' ICU carries 2026a, from before Alberta stopped changing its clocks.
+  # Drop this pin once nixpkgs' ICU has 2026f or newer.
   icuTimeZones = pkgs.fetchFromGitHub {
     owner = "unicode-org";
     repo = "icu-data";

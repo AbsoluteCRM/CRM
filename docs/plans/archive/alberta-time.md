@@ -125,10 +125,12 @@ An optimizer stop is also listed when an hour earlier would fall before its wind
 
 A stop that Jobs' "Optimize route" timed is right or an hour late, depending on Node's rules that day. That button also rewrites a route's times but may change the order, so it is not the fix.
 
+**Odd values.** One company's row must never stop the script for the others, and staff can store almost any date or time. So visits, routes and stops dated 2200 or later are left out and counted per company as `outside`; no sum is done on a time that could be out of range; an impossible time is listed as such, and a very long name is cut in the report.
+
 ### Triggers and locks
 
 - `visits.before_update` would mark every repaired visit as an exception, and `set_updated_at` on the three tables would stamp them. Moving a published run then fails with "Shared or changed stops require review". So the script switches off those four triggers and no others.
-- It first locks `optimization_runs`, `visits`, `routes` and `route_stops` against writers, and gives up after 5 seconds. It refuses while an optimizer run less than an hour old is queued or running (the app gives up on a run after 15 minutes).
+- It first locks `optimization_runs`, `visits`, `routes` and `route_stops` against writers, and gives up after 5 seconds. `repair` and `undo` refuse while an optimizer run less than an hour old (the app gives up after 15 minutes) is queued or running in a company with rows in the undo table. This one wait is on purpose: the run's result would be counted from the other times. Other companies' runs don't matter.
 - `undo` puts a row back only when both its times are exactly what the repair left, empty ones included. A route optimized since the repair, or a stop saved since then, keeps its times. It lists every row it left alone, and every visit someone saved in between.
 - No trigger, guard, estimate or fingerprint in the quote and route-value migrations reads a visit's or stop's times or `updated_at`.
 - Before it ends, `repair` compares every row with the saved list: the shift is exactly one hour, `updated_at` and `is_exception` equal the values recorded before it, and no `late` row is left. Otherwise it raises, and everything rolls back, triggers and table included.
@@ -177,6 +179,7 @@ A newer Node doesn't fix this: nixpkgs builds Node against its own ICU, and Node
 { pkgs, ... }:
 let
   # nixpkgs' ICU carries 2026a, from before Alberta stopped changing its clocks.
+  # Drop this pin once nixpkgs' ICU has 2026f or newer.
   icuTimeZones = pkgs.fetchFromGitHub {
     owner = "unicode-org";
     repo = "icu-data";
@@ -202,18 +205,18 @@ in
 
 The coordinator runs the script from the reviewed commit with `execute_sql`, whole file in one call, changing only the step on its first line of SQL.
 
-| #   | Who         | Step                                                                                                                                                                                                                                                                  | Stop if                                                                                                                                                         |
-| --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed. Merge through the usual gate                                                                                                                                                                       | any of them fails                                                                                                                                               |
-| 2   | Eric        | Look in the dashboard under Settings > General > "Upgrade project" that 17.11.0.003 or newer is offered, without starting it. Then pull `main`, stop the app, open a new `devenv shell`, and run the [clock check](#clock-check) there. Start the app from that shell | no such version is offered; it doesn't print 8:00                                                                                                               |
-| 3   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                                                                                                                                   | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies                |
-| 4   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                                                                                                                                     | the dashboard offers nothing at or above 17.11.0.003                                                                                                            |
-| 5   | Coordinator | `check` straight away, and compare `cron.job` with step 3. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list                                                                                        | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 3 by more than the visits made since                                      |
-| 6   | Eric        | Answer the crew list (see below), and yes to the repair                                                                                                                                                                                                               | no yes                                                                                                                                                          |
-| 7   | Coordinator | `check` once more, then `repair`                                                                                                                                                                                                                                      | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)                         |
-| 8   | Eric        | Open one repaired visit in Jobs, Calendar and Route Builder                                                                                                                                                                                                           | a wrong time in Jobs or Calendar: the coordinator runs `undo`. Only Route Builder wrong: the browser's own clock data is old, so check in another browser first |
-| 9   | Eric        | Set wrong listed visits right in Jobs. For a wrong stop on a published route, yes to the coordinator's statement                                                                                                                                                      |                                                                                                                                                                 |
-| 10  | Coordinator | After two working days: `finish`. Record the run in the PR description: dates, script commit, Postgres version, and whether each step passed. **No counts, company names, ids or addresses**: the repo is public. Eric gets those privately                           | Eric has reported a wrong time                                                                                                                                  |
+| #   | Who         | Step                                                                                                                                                                                                                                                                                                                                                                                     | Stop if                                                                                                                                                         |
+| --- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Coordinator | Commits 1 to 4 pushed, CI green, `reviewer` and `security` passed. Merge through the usual gate                                                                                                                                                                                                                                                                                          | any of them fails                                                                                                                                               |
+| 2   | Eric        | Look in the dashboard under Settings > General > "Upgrade project" that 17.11.0.003 or newer is offered, without starting it. Then pull `main`, stop the app, open a new `devenv shell`, and run the [clock check](#clock-check) there. Start the app from that shell                                                                                                                    | no such version is offered; it doesn't print 8:00                                                                                                               |
+| 3   | Coordinator | `check`. Also save `select jobname, schedule, active from cron.job`                                                                                                                                                                                                                                                                                                                      | a zone other than Edmonton that also changed; "may switch triggers off" is not true; more than 10 stops, or any route, listed for real companies                |
+| 4   | Eric        | In the evening, back up, then upgrade (see below)                                                                                                                                                                                                                                                                                                                                        | the dashboard offers nothing at or above 17.11.0.003                                                                                                            |
+| 5   | Coordinator | `check` straight away, and compare `cron.job` with step 3. Send Eric the counts per company, the number of as-needed visits not repaired, the crews edited since, and the list. Any `outside` rows go to Eric too: the script doesn't look at them                                                                                                                                       | noon UTC is not 06:00; a cron job is missing or inactive; the counts differ from step 3 by more than the visits made since                                      |
+| 6   | Eric        | Answer the crew list (see below), and yes to the repair                                                                                                                                                                                                                                                                                                                                  | no yes                                                                                                                                                          |
+| 7   | Coordinator | `check` once more, then `repair`                                                                                                                                                                                                                                                                                                                                                         | the counts differ from the ones Eric saw; `repair` raises (nothing changed; after a lock timeout or a running optimizer, try once more)                         |
+| 8   | Eric        | Open one repaired visit in Jobs, Calendar and Route Builder                                                                                                                                                                                                                                                                                                                              | a wrong time in Jobs or Calendar: the coordinator runs `undo`. Only Route Builder wrong: the browser's own clock data is old, so check in another browser first |
+| 9   | Eric        | Set wrong listed visits right in Jobs. For a wrong stop on a published route, yes to the coordinator's statement                                                                                                                                                                                                                                                                         |                                                                                                                                                                 |
+| 10  | Coordinator | After two working days: `check`, and send Eric its full list privately, because afterwards it lists fewer rows. Then `finish`, and Eric deletes the backup folder (see below). Record the run in the PR description: dates, script commit, Postgres version, and whether each step passed. **No counts, company names, ids or addresses**: the repo is public. Eric gets those privately | Eric has reported a wrong time                                                                                                                                  |
 
 **From step 2 until the repair**, winter visits can show an hour late (9:00 for 8:00), because the app's clock is right and the stored times aren't yet. Don't correct them, and don't change visit times or crew start times in that window. If the run stops there, the coordinator tells Eric what comes next.
 
@@ -248,25 +251,26 @@ For each crew listed, Eric says whether its start was moved one hour later. If n
    ```bash
    pnpm dlx supabase@3.6.0 login
    pnpm dlx supabase@3.6.0 link
-   mkdir -p -m 700 ~/absolute-backup
+   mkdir -p ~/absolute-backup && chmod 700 ~/absolute-backup
    pnpm dlx supabase@3.6.0 db dump --remote --role-only -f ~/absolute-backup/roles.sql
    pnpm dlx supabase@3.6.0 db dump --remote -f ~/absolute-backup/schema.sql
    pnpm dlx supabase@3.6.0 db dump --remote --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes -f ~/absolute-backup/data.sql
    ls -l ~/absolute-backup
    tail -n 1 ~/absolute-backup/data.sql
+   pnpm dlx supabase@3.6.0 unlink
    ```
 
-   `login` opens the browser and `link` asks which project. No password is typed: the CLI makes a temporary database login. The last line printed must be `RESET ALL;`, and no file may be empty.
+   `login` opens the browser and `link` asks which project. No password is typed: the CLI makes a temporary database login. `tail` must print `RESET ALL;`, and no file may be empty. `unlink` matters: `link` stores the project's old Postgres version in `supabase/.temp`, and local database tests would then run on it and fail.
 
    If the first command can't start on NixOS, use devenv's own CLI (2.111.0): run the same commands from an empty folder outside the repo, with `supabase` for `pnpm dlx supabase@3.6.0` and `--linked` for `--remote`.
 
-   If a dump asks for or fails on the password, run this, paste the database password (it isn't shown or saved in the history), and repeat the dumps:
+   If a dump asks for or fails on the password, run this, paste the database password (it isn't shown or saved in the history), and repeat from `link`:
 
    ```bash
    read -rs SUPABASE_DB_PASSWORD && export SUPABASE_DB_PASSWORD
    ```
 
-   Keep the folder out of the repo: it holds customer data.
+   Keep the folder out of the repo: it holds customer data, user records with password hashes, and sign-in sessions. Delete it after `finish`: `rm -r ~/absolute-backup`.
 
 3. In the dashboard: Settings > General > "Upgrade project".
 
@@ -279,10 +283,16 @@ For each crew listed, Eric says whether its start was moved one hour later. If n
 
 To restore into a new project, apply `supabase/migrations/` from current `main` first and then load the data. Loading `schema.sql` instead gives API roles more rights than the migrations do, and no cron jobs.
 
+Copy the new project's address from Connect > Session pooler and take the password out of it. `read` asks for the password instead, so it stays out of the shell history and the process list.
+
 ```bash
+cd ~/absolute-backup
+read -rs PGPASSWORD && export PGPASSWORD
+NEW_DB_URL='<the address, without the password>'
 psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql \
   --command 'SET session_replication_role = replica' \
   --command 'delete from storage.buckets' --file data.sql --dbname "$NEW_DB_URL"
+unset PGPASSWORD
 ```
 
 The `SET` comes first: Storage refuses direct deletes while its triggers are on. The migrations add one bucket, which `data.sql` holds too.
@@ -367,6 +377,8 @@ Done on throwaway containers. The old rows were written on `supabase/postgres` 1
 - `repair` gives up on a lock held over 5 seconds, waits for a shorter one and sees its change, and a save that arrives during the repair waits and then lands with its triggers on. It refuses on 17.6.1.156 and during an optimizer run.
 - The route value estimate, its fingerprint and the saved route preview are the same before and after `repair`. A published run can be moved after `repair` and after `undo`.
 - The stop correction moves only the named stop. It refuses a repaired stop, an unlisted stop, a wrong current time, a later time, more than an hour, an empty time, an unknown id, a draft route, the same stop twice, one bad entry among good ones, the unfilled template, and a second run.
+- Odd values, saved with an office user's own rights before the repair and again after it: a visit and route dated 294277, in the last year a date can hold, and at infinity; first, last and infinite times on visits, routes and stops; the widest window on a cancelled visit; a late route with no real end; 24:00 starts; a job without a start time; names of 200,000 characters. In each case all four steps finish, the other late rows are repaired, and `undo` is exact. The script before this change fails 11 of these 17 cases: six stop it, and five give an empty note, a false count or an uncut name.
+- An optimizer run in a Toronto company blocks neither `repair` nor `undo`; one in an Alberta company with rows blocks both.
 - `anon`, `authenticated` and `service_role` can't read the undo table.
 - Backup: CLI 3.6.0 dumped a running 17.6.1.156 with the three commands, run through `pnpm dlx`, using a database URL in place of `--remote`. devenv's CLI 2.111.0 dumped the same data from an empty folder. The restore above loaded it into a new 17.6.1.156 and a new 17.12.0.006, each with the same real Auth and Storage migrations, then ours. Row counts and checksums match for every table in `public`, `private`, `auth`, `storage` and the migration history, except the run times in Storage's own migration log. So do grants, triggers, cron jobs and storage policies. With the delete before the `SET`, the restore stops with nothing loaded.
 - The pgTAP assertion is true on 17.12.0.006 and false on 17.6.1.156.
@@ -375,8 +387,8 @@ Done on throwaway containers. The old rows were written on `supabase/postgres` 1
 
 Also not tested, because it needs the hosted project or Eric's computer: which rules Node has there; whether `pnpm dlx supabase@3.6.0` starts on NixOS; `supabase login`, `link`, the temporary database login and the password fallback; hosted Auth and Storage, which may be on other versions than the ones used here; signing in after a restore; Supabase's own upgrade; and whether hosted `cron` survives it.
 
-The 17 harness tests passed again on the committed script. Still to do: the hosted run after the merge.
+All 36 harness tests, 19 of them for the odd values and the optimizer check, passed on the committed script, on databases built from scratch. `supabase link` itself was not run; with the version file it leaves behind, CLI 3.6.0 picks that Postgres for local databases, and `unlink` removes the file. Still to do: the hosted run after the merge.
 
 ## Scope-change log
 
-_None._
+- **2026-12-24, after the security review.** One visit or route dated past the year 294276, in any company, stopped every step for all of them. A cancelled visit with an extreme window, and an extreme time on a visit, route or stop, did the same. The script now handles these as described under "Odd values". An optimizer run now blocks only when its company has rows to repair or undo. Also added: `chmod`, `unlink`, the password step and when to delete the backup; the full list before `finish`; when to drop the devenv pin.

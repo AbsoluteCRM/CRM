@@ -21,6 +21,8 @@ select set_config('alberta.step', 'check', false);
 --   review  can't tell: leave it and list it
 --   early   a summer visit an hour before its job's time: leave it and count it
 -- It works from fixed rules, so it answers the same before and after the upgrade.
+-- One company's odd row must not stop the others: dates from 2200 on are left out
+-- and counted, and times are never moved or subtracted before their range is known.
 create or replace function pg_temp.alberta_rows()
 returns table (organization_id uuid, table_name text, row_id uuid, status text, day date,
                class text, start_at timestamptz, end_at timestamptz, end_shifts boolean,
@@ -36,13 +38,13 @@ language sql stable set search_path = '' as $$
     join public.routes r on r.organization_id = s.organization_id and r.id = s.route_id
     join public.organizations g on g.id = s.organization_id and g.timezone = 'America/Edmonton'
     left join public.optimization_runs o on o.organization_id = r.organization_id and o.id = r.optimization_run_id
-    where r.route_date >= date '2026-11-01'
+    where r.route_date >= date '2026-11-01' and r.route_date < date '2200-01-01'
   ), booked as (
     select v.*, j.visit_duration_minutes, j.window_minutes, v.scheduled_date + j.window_start as wall
     from public.visits v
     join public.organizations g on g.id = v.organization_id and g.timezone = 'America/Edmonton'
     join public.jobs j on j.organization_id = v.organization_id and j.id = v.job_id
-    where v.scheduled_date >= date '2026-11-01' and v.window_start is not null
+    where v.scheduled_date >= date '2026-11-01' and v.scheduled_date < date '2200-01-01' and v.window_start is not null
   ), dated as (
     select b.*,
       (b.wall at time zone 'UTC') + interval '6 hours' as right_at,
@@ -57,7 +59,7 @@ language sql stable set search_path = '' as $$
       (b.status in ('skipped', 'cancelled')
           and b.scheduled_date = coalesce(b.occurrence_date, b.retired_occurrence)
           and b.duration_minutes = b.visit_duration_minutes
-          and b.window_end - b.window_start = make_interval(mins => b.window_minutes)
+          and extract(epoch from b.window_end) - extract(epoch from b.window_start) = b.window_minutes * 60
           and not exists (select 1 from stops s where s.organization_id = b.organization_id
             and s.visit_id = b.id and not s.as_inserted and not s.by_optimizer)) as as_closed
     from booked b
@@ -81,7 +83,7 @@ language sql stable set search_path = '' as $$
     cross join lateral (select
       ((r.route_date + c.default_start_time) at time zone 'UTC') + interval '6 hours' as right_at,
       (r.route_date + c.default_start_time) at time zone 'MST7MDT,M3.2.0,M11.1.0' as stale_at) w
-    where r.route_date >= date '2026-11-01' and r.planned_start is not null
+    where r.route_date >= date '2026-11-01' and r.route_date < date '2200-01-01' and r.planned_start is not null
   ), timed as (
     select s.*, r.class as route_class, v.class as visit_class,
       coalesce(s.planned_arrival = v.window_start, false) as at_window,
@@ -92,8 +94,9 @@ language sql stable set search_path = '' as $$
         -- Counted from the route's late start. If an hour earlier would be
         -- before the window opens, the plan needs a person.
         when r.class = 'late' and (s.by_optimizer or s.as_inserted)
-          and (v.window_start is null or s.planned_arrival - interval '1 hour'
-            >= v.window_start - case when v.class = 'late' then interval '1 hour' else interval '0' end)
+          and s.planned_arrival >= '2026-01-01Z' and s.planned_arrival < '2201-01-01Z'
+          and (v.window_start is null or extract(epoch from s.planned_arrival)
+            >= extract(epoch from v.window_start) + case when v.class = 'late' then 0 else 3600 end)
           then 'late'
         when r.class = 'right' and (s.by_optimizer or s.as_inserted) then 'right'
         -- Set in Jobs ("Optimize route", counted from 08:00) or changed since.
@@ -134,6 +137,14 @@ language sql stable set search_path = '' as $$
   from classed c where c.route_class in ('late', 'review') or c.visit_class in ('late', 'review')
 $$;
 
+-- A time as people in Alberta read it: UTC-6 on every date listed here.
+create or replace function pg_temp.alberta_shows(t timestamptz, format text) returns text
+language sql stable set search_path = '' as $$
+  select case when t is null then 'no time'
+    when t >= '1900-01-01Z' and t < '2300-01-01Z' then to_char(t at time zone interval '-06:00', format)
+    else 'an impossible time' end
+$$;
+
 create temp table if not exists alberta_report (
   line integer generated always as identity, section text, company text, item text, day date,
   status text, class text, n bigint, note text, row_id uuid);
@@ -171,10 +182,6 @@ begin
     set local lock_timeout = '5s';
     lock table public.optimization_runs, public.visits, public.routes, public.route_stops
       in share row exclusive mode;
-    if exists (select 1 from public.optimization_runs where status in ('queued', 'running')
-      and created_at > now() - interval '1 hour') then
-      raise exception 'a route optimization is running: wait for it, then run this again';
-    end if;
     alter table public.visits disable trigger before_update;
     alter table public.visits disable trigger set_updated_at;
     alter table public.routes disable trigger set_updated_at;
@@ -200,6 +207,13 @@ begin
       select r.organization_id, r.table_name, r.row_id, r.class = 'late', r.class = 'late' and r.end_shifts,
         r.start_at, r.end_at, r.run_id, r.old_updated_at, r.old_is_exception
       from pg_temp.alberta_rows() r where r.class in ('late', 'review', 'edited');
+    end if;
+
+    -- Its result would be counted from the old times. Other companies don't matter.
+    if exists (select 1 from public.optimization_runs o where o.status in ('queued', 'running')
+      and o.created_at > now() - interval '1 hour'
+      and exists (select 1 from private.alberta_time_undo u where u.organization_id = o.organization_id)) then
+      raise exception 'a route optimization is running: wait for it, then run this again';
     end if;
 
     -- Repair: old times to an hour earlier. Undo: the other way, and only where
@@ -265,24 +279,24 @@ begin
     -- What people did between the repair and the undo.
     if step = 'undo' then
       insert into alberta_report (section, company, item, day, status, note, row_id)
-      select 'saved since', o.name, x.item, x.day, x.status, x.now_shows || ', ' ||
+      select 'saved since', left(o.name, 80), x.item, x.day, x.status, x.now_shows || ', ' ||
         case when not u.shifted then 'never repaired' when m.row_id is null then 'left alone' else 'put back' end, u.row_id
       from private.alberta_time_undo u
       join public.organizations o on o.id = u.organization_id
       left join alberta_moved m on m.table_name = u.table_name and m.row_id = u.row_id
       cross join lateral (
         select 'visit ' || j.number as item, v.scheduled_date as day, v.status::text as status,
-          'shows ' || coalesce(to_char(v.window_start at time zone o.timezone, 'HH24:MI'), 'no time') as now_shows, v.updated_at
+          'shows ' || pg_temp.alberta_shows(v.window_start, 'HH24:MI') as now_shows, v.updated_at
         from public.visits v join public.jobs j on j.id = v.job_id
         where u.table_name = 'visits' and v.id = u.row_id
         union all
-        select 'route ' || c.name, r.route_date, r.status::text,
-          'starts ' || coalesce(to_char(r.planned_start at time zone o.timezone, 'HH24:MI'), 'no time'), r.updated_at
+        select 'route ' || left(c.name, 80), r.route_date, r.status::text,
+          'starts ' || pg_temp.alberta_shows(r.planned_start, 'HH24:MI'), r.updated_at
         from public.routes r join public.crews c on c.id = r.crew_id
         where u.table_name = 'routes' and r.id = u.row_id
         union all
-        select 'route ' || c.name || ', stop ' || s.sequence, r.route_date, r.status::text,
-          'arrival shows ' || coalesce(to_char(s.planned_arrival at time zone o.timezone, 'HH24:MI'), 'no time'), s.updated_at
+        select 'route ' || left(c.name, 80) || ', stop ' || s.sequence, r.route_date, r.status::text,
+          'arrival shows ' || pg_temp.alberta_shows(s.planned_arrival, 'HH24:MI'), s.updated_at
         from public.route_stops s join public.routes r on r.id = s.route_id join public.crews c on c.id = r.crew_id
         where u.table_name = 'route_stops' and s.id = u.row_id) x
       where x.updated_at <> u.old_updated_at or (u.shifted and m.row_id is null)
@@ -305,7 +319,7 @@ begin
       where oid in ('public.visits'::regclass, 'public.routes'::regclass, 'public.route_stops'::regclass, 'public.optimization_runs'::regclass))),
     ('triggers off (must be 0)', (select count(*)::text from pg_trigger where tgenabled <> 'O' and not tgisinternal
       and tgrelid in ('public.visits'::regclass, 'public.routes'::regclass, 'public.route_stops'::regclass))),
-    ('optimizer runs under way (must be 0)', (select count(*)::text from public.optimization_runs
+    ('optimizer runs under way, all companies (0: none can block)', (select count(*)::text from public.optimization_runs
       where status in ('queued', 'running') and created_at > now() - interval '1 hour')),
     ('as-needed visits on the list: saved since they were made, so not repaired', (select count(*)::text
       from pg_temp.alberta_rows() r join public.visits v on v.id = r.row_id
@@ -313,15 +327,29 @@ begin
     ('undo table exists', has_undo::text)) x(item, note);
 
   insert into alberta_report (section, company, item, status, class, n, note)
-  select 'count', o.name, r.table_name, r.status, r.class, count(*), min(r.day) || ' to ' || max(r.day)
+  select 'count', left(o.name, 80), r.table_name, r.status, r.class, count(*), min(r.day) || ' to ' || max(r.day)
   from pg_temp.alberta_rows() r join public.organizations o on o.id = r.organization_id
   group by 1, 2, 3, 4, 5 order by 2, 3, 5, 4;
+
+  insert into alberta_report (section, company, item, class, n, note)
+  select 'count', left(o.name, 80), x.item, 'outside', count(*), 'dated 2200 or later, not looked at'
+  from (select v.organization_id, 'visits' as item from public.visits v
+      where v.scheduled_date >= date '2200-01-01' and v.window_start is not null
+    union all
+    select r.organization_id, 'routes' from public.routes r
+      where r.route_date >= date '2200-01-01' and r.planned_start is not null
+    union all
+    select s.organization_id, 'route_stops' from public.route_stops s
+      join public.routes r on r.organization_id = s.organization_id and r.id = s.route_id
+      where r.route_date >= date '2200-01-01' and s.planned_arrival is not null) x
+  join public.organizations o on o.id = x.organization_id and o.timezone = 'America/Edmonton'
+  group by 2, 3 order by 2, 3;
 
   -- Before the repair: a route older than its crew's last edit can read right
   -- only because the crew's start time was moved an hour later since.
   if step = 'check' and not has_undo then
     insert into alberta_report (section, company, item, n, note, row_id)
-    select 'crew edited', o.name, c.name, count(*), 'crew starts ' || to_char(c.default_start_time, 'HH24:MI')
+    select 'crew edited', left(o.name, 80), left(c.name, 80), count(*), 'crew starts ' || to_char(c.default_start_time, 'HH24:MI')
       || '; its older routes that read right: ' || min(r.day) || ' to ' || max(r.day), c.id
     from pg_temp.alberta_rows() r join public.routes t on t.id = r.row_id
     join public.crews c on c.id = t.crew_id and c.updated_at > t.created_at
@@ -339,22 +367,22 @@ begin
     insert into alberta_listed select r.table_name, r.row_id from pg_temp.alberta_rows() r where r.class in ('review', 'edited');
   end if;
   insert into alberta_report (section, company, item, day, status, note, row_id)
-  select 'look at', o.name, 'visit ' || j.number, v.scheduled_date, v.status::text,
-    'shows ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time')
-      || ', last saved ' || to_char(v.updated_at at time zone interval '-06:00', 'YYYY-MM-DD'), v.id
+  select 'look at', left(o.name, 80), 'visit ' || j.number, v.scheduled_date, v.status::text,
+    'shows ' || pg_temp.alberta_shows(v.window_start, 'HH24:MI') || ', job says ' || coalesce(to_char(j.window_start, 'HH24:MI'), 'no time')
+      || ', last saved ' || pg_temp.alberta_shows(v.updated_at, 'YYYY-MM-DD'), v.id
   from alberta_listed l join public.visits v on v.id = l.row_id
   join public.jobs j on j.id = v.job_id join public.organizations o on o.id = v.organization_id
   where l.table_name = 'visits'
   union all
-  select 'look at', o.name, 'route ' || c.name, r.route_date, r.status::text,
-    'starts ' || to_char(r.planned_start at time zone interval '-06:00', 'HH24:MI') || ', crew starts ' || to_char(c.default_start_time, 'HH24:MI'), r.id
+  select 'look at', left(o.name, 80), 'route ' || left(c.name, 80), r.route_date, r.status::text,
+    'starts ' || pg_temp.alberta_shows(r.planned_start, 'HH24:MI') || ', crew starts ' || to_char(c.default_start_time, 'HH24:MI'), r.id
   from alberta_listed l join public.routes r on r.id = l.row_id
   join public.crews c on c.id = r.crew_id join public.organizations o on o.id = r.organization_id
   where l.table_name = 'routes'
   union all
-  select 'look at', o.name, 'route ' || c.name || ', stop ' || s.sequence || ', visit ' || j.number, r.route_date, r.status::text,
-    'arrival shows ' || to_char(s.planned_arrival at time zone interval '-06:00', 'YYYY-MM-DD HH24:MI:SS-06')
-      || coalesce(', window opens ' || to_char(v.window_start at time zone interval '-06:00', 'HH24:MI'), ', no window'), s.id
+  select 'look at', left(o.name, 80), 'route ' || left(c.name, 80) || ', stop ' || s.sequence || ', visit ' || j.number, r.route_date, r.status::text,
+    'arrival shows ' || pg_temp.alberta_shows(s.planned_arrival, 'YYYY-MM-DD HH24:MI:SS-06')
+      || case when v.window_start is null then ', no window' else ', window opens ' || pg_temp.alberta_shows(v.window_start, 'HH24:MI') end, s.id
   from alberta_listed l join public.route_stops s on s.id = l.row_id
   join public.routes r on r.id = s.route_id join public.crews c on c.id = r.crew_id
   join public.visits v on v.id = s.visit_id join public.jobs j on j.id = v.job_id
