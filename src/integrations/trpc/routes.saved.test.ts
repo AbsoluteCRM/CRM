@@ -167,6 +167,28 @@ describe('saved route reads and authorization', () => {
       ])
     },
   )
+  it('uses direct stop relationships even when valuation tables link the same records', async () => {
+    fake.results.saved_routes = [{ data: [], error: null }]
+    fake.results.jobs = [{ data: [], error: null }]
+    const routes = caller().routes
+    await routes.savedList({ organizationId: ORG })
+    await expect(
+      routes.savedDetail({ organizationId: ORG, savedRouteId: SAVED }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await routes.savedJobOptions({ organizationId: ORG })
+
+    const stops =
+      'saved_route_jobs!saved_route_jobs_organization_id_saved_route_id_fkey'
+    const jobKey = 'saved_route_jobs_organization_id_job_id_fkey'
+    const [list, detail] = fake.callsTo('saved_routes.select')
+    expect(list[1]).toContain(`${stops}(count)`)
+    expect(detail[1]).toContain(`${stops}(`)
+    expect(detail[1]).toContain(`jobs!${jobKey}(`)
+    expect(fake.callsTo('jobs.select')[0][1]).toContain(
+      `claimed:saved_route_jobs!${jobKey}()`,
+    )
+  })
+
   it('excludes active assignments before paging jobs', async () => {
     fake.results.jobs = [{ data: [], error: null }]
     await caller().routes.savedJobOptions({ organizationId: ORG })

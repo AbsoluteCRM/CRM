@@ -70,6 +70,10 @@ const schedule = z
   })
 
 const routeFields = 'id, name, revision, default_crew_id'
+// Route valuation tables also connect routes, stops and jobs. Follow the direct keys.
+const routeStops =
+  'saved_route_jobs!saved_route_jobs_organization_id_saved_route_id_fkey'
+const stopJobKey = 'saved_route_jobs_organization_id_job_id_fkey'
 const scheduleFields =
   'saved_route_schedules(cadence, weekdays, month_day, start_date, end_date, publish_mode, lead_days)'
 const jobFields =
@@ -525,7 +529,7 @@ export const savedRoutesRouter = {
     .query(async ({ ctx, input }) => {
       let query = ctx.supabase
         .from('saved_routes')
-        .select(`${routeFields}, ${scheduleFields}, saved_route_jobs(count)`)
+        .select(`${routeFields}, ${scheduleFields}, ${routeStops}(count)`)
         .eq('organization_id', ctx.organizationId)
         .is('archived_at', null)
         .order('id', { ascending: false })
@@ -559,7 +563,7 @@ export const savedRoutesRouter = {
       const { data, error } = await ctx.supabase
         .from('saved_routes')
         .select(
-          `${routeFields}, ${scheduleFields}, saved_route_jobs(position, alternate, jobs(${jobFields}))`,
+          `${routeFields}, ${scheduleFields}, ${routeStops}(position, alternate, jobs!${stopJobKey}(${jobFields}))`,
         )
         .eq('organization_id', ctx.organizationId)
         .eq('id', input.savedRouteId)
@@ -670,7 +674,7 @@ export const savedRoutesRouter = {
       let query = ctx.supabase
         .from('jobs')
         .select(
-          `${jobFields}, claimed:saved_route_jobs(), matching_client:clients(), matching_property:properties()`,
+          `${jobFields}, claimed:saved_route_jobs!${stopJobKey}(), matching_client:clients(), matching_property:properties()`,
         )
         .eq('organization_id', ctx.organizationId)
         .eq('claimed.active', true)
